@@ -10,10 +10,10 @@
 #include <drogon/HttpController.h>
 #include "infrastructure/filters/SecurityAuditFilter.h"
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 class MediaController : public drogon::HttpController<MediaController> {
 public:

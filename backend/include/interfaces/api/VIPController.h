@@ -14,10 +14,11 @@
 
 #include <drogon/HttpController.h>
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpController;
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief VIP 会员 HTTP 控制器

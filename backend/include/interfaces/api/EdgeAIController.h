@@ -28,11 +28,13 @@
 #include "utils/ResponseUtil.h"
 #include "utils/ErrorCode.h"
 
-using namespace drogon;
 using namespace heartlake::utils;
 
 namespace heartlake {
 namespace controllers {
+using drogon::HttpController;
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * 边缘AI HTTP控制器

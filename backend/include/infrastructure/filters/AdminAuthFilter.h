@@ -19,10 +19,12 @@
 
 #include <drogon/HttpFilter.h>
 
-using namespace drogon;
-
 namespace heartlake {
 namespace filters {
+using drogon::HttpFilter;
+using drogon::HttpRequestPtr;
+using drogon::FilterCallback;
+using drogon::FilterChainCallback;
 
 /**
  * @brief 管理员 PASETO 认证过滤器

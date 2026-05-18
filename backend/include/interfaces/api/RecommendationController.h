@@ -25,11 +25,14 @@
 #include <algorithm>
 #include <unordered_map>
 
-using namespace drogon;
 using namespace heartlake::utils;
 
 namespace heartlake {
 namespace controllers {
+using drogon::HttpController;
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
+using drogon::orm::DbClientPtr;
 
 /**
  * @brief 智能推荐 HTTP 控制器

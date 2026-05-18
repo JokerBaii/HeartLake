@@ -14,10 +14,10 @@
 #include <drogon/HttpController.h>
 #include <chrono>
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief 服务健康检查 HTTP 控制器

@@ -15,10 +15,10 @@
 #include <drogon/HttpController.h>
 #include "infrastructure/filters/SecurityAuditFilter.h"
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief 差分隐私统计 HTTP 控制器

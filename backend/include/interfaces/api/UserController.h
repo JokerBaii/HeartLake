@@ -16,10 +16,10 @@
 
 #include <drogon/HttpController.h>
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief 用户认证与信息 HTTP 控制器

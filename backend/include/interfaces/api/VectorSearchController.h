@@ -18,10 +18,10 @@
 #include "infrastructure/filters/SecurityAuditFilter.h"
 #include "infrastructure/filters/AdminAuthFilter.h"
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief 向量搜索与推荐 HTTP 控制器

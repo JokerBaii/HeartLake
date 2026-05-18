@@ -22,10 +22,12 @@
 #include <chrono>
 #include <mutex>
 
-using namespace drogon;
-
 namespace heartlake {
 namespace filters {
+using drogon::HttpFilter;
+using drogon::HttpRequestPtr;
+using drogon::FilterCallback;
+using drogon::FilterChainCallback;
 
 /**
  * @brief 通用速率限制过滤器

@@ -20,10 +20,10 @@
 #include <drogon/HttpController.h>
 #include "infrastructure/filters/AdminAuthFilter.h"
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief 管理后台运营 HTTP 控制器

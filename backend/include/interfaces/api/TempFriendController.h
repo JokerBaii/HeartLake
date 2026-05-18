@@ -15,10 +15,10 @@
 
 #include <drogon/HttpController.h>
 
-using namespace drogon;
-
 namespace heartlake {
 namespace controllers {
+using drogon::HttpRequestPtr;
+using drogon::HttpResponsePtr;
 
 /**
  * @brief 临时好友 HTTP 控制器
