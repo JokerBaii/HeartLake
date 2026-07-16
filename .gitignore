@@ -4,11 +4,54 @@
 !**/.env.example
 .env.server-lite
 
+# Sensitive config
+backend/config.json
+backend/config.runtime.json
+
 # Build artifacts
 build/
 dist/
-node_modules/
+out/
 .cache/
+.runtime/
+Testing/
+output/
+
+# Node generated
+node_modules/
+admin/node_modules/
+admin/dist/
+
+# Flutter generated
+frontend/.dart_tool/
+frontend/.packages
+frontend/build/
+frontend/windows/flutter/ephemeral/
+
+# C++ / CMake build
+backend/build/
+backend/build-*/
+backend/.cache/
+.cmake/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Rust build
+backend/quic_gateway/target/
+
+# ONNX Runtime large binaries
+backend/third_party/onnxruntime-*/
+
+# Logs / runtime files
+logs/
+*.log
+*.rdb
+*.pid
+
+# Uploads
+uploads/
 
 # IDE
 .vscode/
@@ -20,49 +63,15 @@ node_modules/
 .DS_Store
 Thumbs.db
 
-# Logs
-logs/
-*.log
-.runtime/
-*.rdb
-*.pid
+# Python cache
+**/__pycache__/
+*.pyc
 
-# Uploads
-uploads/
-
-# Flutter
-frontend/.dart_tool/
-frontend/.packages
-frontend/build/
-
-# C++ build
-backend/build/
-backend/build-*/
-backend/.cache/
-compile_commands.json
-
-# Rust build
-backend/quic_gateway/target/
-
-# ONNX Runtime (large binaries)
-backend/third_party/onnxruntime-*/
-
-# CI workflow
-.github/workflows/
-
-# Sensitive config
-backend/config.json
-backend/config.runtime.json
-
-# Testing & temporary
-Testing/
+# Test / temporary tools
 .claude/
 .codex/
 .playwright-mcp/
 **/.playwright-cli/
-**/__pycache__/
-*.pyc
-output/
 admin/public/__dev_*.html
 papers/
 *_rows.json
@@ -73,3 +82,6 @@ papers/
 # Local soft-copyright application materials
 softcopyright/
 *.~lock.*
+
+# Optional: ignore CI workflows if this repo does not need GitHub Actions
+.github/workflows/
