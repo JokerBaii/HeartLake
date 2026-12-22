@@ -1,6 +1,7 @@
 /**
  * ReportController 模块实现
  */
+#include "utils/Pagination.h"
 #include "interfaces/api/ReportController.h"
 #include "interfaces/api/BroadcastWebSocketController.h"
 #include "utils/AdminRealtimeNotifier.h"
@@ -14,18 +15,6 @@
 using namespace heartlake::controllers;
 using namespace heartlake::utils;
 
-namespace {
-int extractWindowTotal(const drogon::orm::Result &result,
-                       const std::string &column = "total_count") {
-    return result.empty() || result[0][column].isNull()
-               ? 0
-               : result[0][column].as<int>();
-}
-
-int64_t paginationOffset(int page, int pageSize) {
-    return static_cast<int64_t>(page - 1) * static_cast<int64_t>(pageSize);
-}
-} // namespace
 
 void ReportController::createReport(const HttpRequestPtr &req,
                                    std::function<void(const HttpResponsePtr &)> &&callback) {
@@ -124,7 +113,7 @@ void ReportController::getMyReports(const HttpRequestPtr &req,
         auto [page, page_size] = safePagination(req);
 
         auto dbClient = drogon::app().getDbClient("default");
-        const int64_t offset = paginationOffset(page, page_size);
+        const int64_t offset = heartlake::utils::paginationOffset(page, page_size);
         auto result = dbClient->execSqlSync(
             "SELECT report_id, target_type, target_id, reason, description, status, created_at, "
             "COUNT(*) OVER() AS total_count "
@@ -136,7 +125,7 @@ void ReportController::getMyReports(const HttpRequestPtr &req,
             callback(ResponseUtil::badRequest("页码超出范围，请返回上一页重试"));
             return;
         }
-        const int total = extractWindowTotal(result);
+        const int total = heartlake::utils::extractWindowTotal(result);
         
         Json::Value reports(Json::arrayValue);
         for (const auto &row : result) {

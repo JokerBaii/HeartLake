@@ -32,6 +32,9 @@ namespace utils {
  */
 class ResponseUtil {
 public:
+  static Json::Value buildStaticCollectionPayload(const std::string &primaryKey,
+                                                   const Json::Value &items);
+
   /**
    * 成功响应
    * @param data 响应数据

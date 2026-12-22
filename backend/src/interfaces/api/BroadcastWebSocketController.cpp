@@ -10,6 +10,7 @@
  */
 #include "interfaces/api/BroadcastWebSocketController.h"
 #include "utils/PasetoUtil.h"
+#include "utils/RBACManager.h"
 #include "utils/RealtimeEvent.h"
 #include <sstream>
 
@@ -18,6 +19,11 @@ namespace heartlake::controllers {
 using Hub = realtime::WebSocketHub;
 
 namespace {
+struct SocketIdentity {
+    std::string id;
+    bool readOnly = false;
+};
+
 void sendAuthSuccess(const drogon::WebSocketConnectionPtr &conn,
                      const std::string &userId) {
     Json::Value ok;
@@ -69,24 +75,32 @@ void BroadcastWebSocketController::handleNewConnection(
         return;
     }
 
-    std::string userId;
+    auto identity = std::make_shared<SocketIdentity>();
     try {
-        userId = utils::PasetoUtil::verifyToken(token, utils::PasetoUtil::getKey());
-    } catch (const std::exception& e) {
-        LOG_WARN << "WebSocket 连接被拒绝：token 验证失败 - " << e.what();
+        identity->id = utils::PasetoUtil::verifyToken(token, utils::PasetoUtil::getKey());
+    } catch (const std::exception&) {
+        // 后台使用独立的管理令牌，仅接收广播，不参与用户房间。
+        std::string adminId, role;
+        try {
+            if (utils::PasetoUtil::verifyAdminToken(
+                    token, utils::PasetoUtil::getAdminKey(), adminId, role) &&
+                !adminId.empty() && utils::RBACManager::getInstance().checkPathPermission(
+                    role, "/api/admin/stats/realtime", "GET")) {
+                identity->id = "admin:" + adminId;
+                identity->readOnly = true;
+            }
+        } catch (const std::exception& e) {
+            LOG_WARN << "WebSocket 管理端认证失败: " << e.what();
+        }
+    }
+    if (identity->id.empty()) {
         conn->shutdown(drogon::CloseCode::kViolation, "认证失败：无效 token");
         return;
     }
 
-    if (userId.empty()) {
-        LOG_WARN << "WebSocket 连接被拒绝：token 解析出空用户ID";
-        conn->shutdown(drogon::CloseCode::kViolation, "认证失败：无效用户");
-        return;
-    }
-
-    Hub::getInstance().addConnection(conn, userId);
-    conn->setContext(std::make_shared<std::string>(userId));
-    sendAuthSuccess(conn, userId);
+    Hub::getInstance().addConnection(conn, identity->id);
+    conn->setContext(identity);
+    sendAuthSuccess(conn, identity->id);
 }
 
 void BroadcastWebSocketController::handleConnectionClosed(const drogon::WebSocketConnectionPtr& conn) {
@@ -126,8 +140,7 @@ void BroadcastWebSocketController::handleNewMessage(
     const std::string msgType = json["type"].asString();
 
     // 获取已认证的用户ID，用于房间级别权限控制
-    auto ctx = conn->getContext<std::string>();
-    std::string connUserId = ctx ? *ctx : "";
+    auto ctx = conn->getContext<SocketIdentity>();
 
     if (msgType == "ping") {
         Json::Value pong;
@@ -137,11 +150,16 @@ void BroadcastWebSocketController::handleNewMessage(
     }
 
     // 仅允许已认证连接处理业务消息
-    if (connUserId.empty()) {
+    if (!ctx || ctx->id.empty()) {
         conn->shutdown(drogon::CloseCode::kViolation, "认证失败：无效连接上下文");
         return;
     }
 
+    if (ctx->readOnly) {
+        sendWsError(conn, "管理端连接仅支持接收广播");
+        return;
+    }
+    const auto &connUserId = ctx->id;
     if (msgType == "join") {
         std::string room = json["room"].asString();
         if (room.empty()) {

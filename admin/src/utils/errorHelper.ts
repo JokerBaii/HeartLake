@@ -97,7 +97,9 @@ export function getBusinessMessage(code: number): string | undefined {
  * @param fallback - 默认提示文案
  * @returns 用户友好的错误提示
  */
-export function getErrorMessage(error: BusinessError, fallback = '操作失败，请稍后重试'): string {
+export function getErrorMessage(cause: unknown, fallback = '操作失败，请稍后重试'): string {
+  if (!cause || typeof cause !== 'object') return fallback
+  const error = cause as Partial<BusinessError>
   // 1. 优先检查业务错误码
   const bizCode = error?._businessCode
   if (bizCode) {

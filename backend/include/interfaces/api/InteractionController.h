@@ -33,59 +33,59 @@ public:
   METHOD_LIST_BEGIN
 
   ADD_METHOD_TO(InteractionController::createRipple, "/api/stones/{1}/ripples",
-                Post, "heartlake::filters::SecurityAuditFilter");
+                drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::createBoat, "/api/stones/{1}/boats",
-                Post, "heartlake::filters::SecurityAuditFilter");
+                drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-  ADD_METHOD_TO(InteractionController::getBoats, "/api/stones/{1}/boats", Get,
+  ADD_METHOD_TO(InteractionController::getBoats, "/api/stones/{1}/boats", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::getNotifications, "/api/notifications",
-                Get, "heartlake::filters::SecurityAuditFilter");
+                drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::markNotificationRead,
-                "/api/notifications/{1}/read", Post,
+                "/api/notifications/{1}/read", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::markAllNotificationsRead,
-                "/api/notifications/read-all", Post,
+                "/api/notifications/read-all", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::getUnreadCount,
-                "/api/notifications/unread-count", Get,
+                "/api/notifications/unread-count", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::createConnectionForStone,
-                "/api/stones/{1}/connections", Post,
+                "/api/stones/{1}/connections", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::createConnection, "/api/connections",
-                Post, "heartlake::filters::SecurityAuditFilter");
+                drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::upgradeConnectionToFriend,
-                "/api/connections/{1}/friend", Post,
+                "/api/connections/{1}/friend", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::getConnectionMessages,
-                "/api/connections/{1}/messages", Get,
+                "/api/connections/{1}/messages", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::createConnectionMessage,
-                "/api/connections/{1}/messages", Post,
+                "/api/connections/{1}/messages", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::getMyRipples,
-                "/api/interactions/my/ripples", Get,
+                "/api/interactions/my/ripples", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(InteractionController::getMyBoats, "/api/interactions/my/boats",
-                Get, "heartlake::filters::SecurityAuditFilter");
+                drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-  ADD_METHOD_TO(InteractionController::deleteBoat, "/api/boats/{1}", Delete,
+  ADD_METHOD_TO(InteractionController::deleteBoat, "/api/boats/{1}", drogon::Delete,
                 "heartlake::filters::SecurityAuditFilter");
 
-  ADD_METHOD_TO(InteractionController::deleteRipple, "/api/ripples/{1}", Delete,
+  ADD_METHOD_TO(InteractionController::deleteRipple, "/api/ripples/{1}", drogon::Delete,
                 "heartlake::filters::SecurityAuditFilter");
 
   METHOD_LIST_END

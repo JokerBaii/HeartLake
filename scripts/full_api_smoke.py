@@ -7,7 +7,7 @@ import secrets
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from lib.smoke_report import RouteResult, write_report
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Sequence, Set
 
@@ -93,23 +93,11 @@ def resolve_admin_login_credentials() -> tuple[str, str]:
     return username, password
 
 
-@dataclass
-class RouteResult:
-    name: str
-    method: str
-    path: str
-    status: int
-    kind: str
-    note: str = ""
-
-
 class SmokeRunner:
-    def __init__(self, base_url: str, timeout: float, admin_token: Optional[str]) -> None:
+    def __init__(self, base_url: str, timeout: float) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
-        self.admin_token = admin_token
         self.results: list[RouteResult] = []
-        self.ctx: Dict[str, Any] = {}
 
     def user_session(self, token: Optional[str], device_name: str = "Codex Smoke") -> requests.Session:
         session = requests.Session()
@@ -239,12 +227,6 @@ class SmokeRunner:
             "recovery_key": data.get("recovery_key", ""),
         }
 
-    def summary(self) -> Dict[str, int]:
-        counts = {"pass": 0, "expected_rejection": 0, "fail": 0, "skipped": 0}
-        for item in self.results:
-            counts[item.kind] = counts.get(item.kind, 0) + 1
-        return counts
-
     def create_admin_session(self, username: str, password: str) -> tuple[Optional[requests.Session], str]:
         bootstrap = self.user_session(None, "Codex Smoke Admin Login")
         response = bootstrap.post(
@@ -308,7 +290,7 @@ def main() -> int:
     admin_key = os.environ.get("ADMIN_PASETO_KEY", "").strip()
     admin_username, admin_password = resolve_admin_login_credentials()
     admin_token = build_admin_token(admin_key) if admin_key else None
-    smoke = SmokeRunner(args.base_url, args.timeout, None)
+    smoke = SmokeRunner(args.base_url, args.timeout)
 
     public = smoke.user_session(None)
     admin = None
@@ -339,17 +321,6 @@ def main() -> int:
         user_d = smoke.create_user("d")
         user_e = smoke.create_user("e")
         user_f = smoke.create_user("f")
-        smoke.ctx.update(
-            {
-                "user_a": user_a,
-                "user_b": user_b,
-                "user_c": user_c,
-                "user_d": user_d,
-                "user_e": user_e,
-                "user_f": user_f,
-            }
-        )
-
         # Auth lifecycle
         _, recover_payload = smoke.must(
             "auth_recover_a",
@@ -359,8 +330,7 @@ def main() -> int:
             json_body={"recovery_key": user_a["recovery_key"], "device_id": user_a["device_id"] + "-recover"},
         )
         recovered = unwrap_data(recover_payload)
-        smoke.ctx["user_a_recovered_session_id"] = recovered.get("session_id")
-        smoke.ctx["user_a_recovered_token"] = recovered.get("token")
+        recover_session_id = recovered.get("session_id")
         smoke.must(
             "auth_refresh_a",
             "POST",
@@ -433,7 +403,6 @@ def main() -> int:
             ok_statuses={200},
         )
         devices = has_collection_items(devices_payload, "devices")
-        recover_session_id = smoke.ctx.get("user_a_recovered_session_id")
         if recover_session_id:
             smoke.request(
                 "account_remove_device",
@@ -1354,53 +1323,10 @@ def main() -> int:
         )
     except Exception as exc:
         print(f"FATAL: {exc}", file=sys.stderr)
+        if not smoke.results or smoke.results[-1].kind != "fail":
+            smoke.results.append(RouteResult("runner", "", "", 0, "fail", type(exc).__name__))
 
-    counts = smoke.summary()
-    failures = [r for r in smoke.results if r.kind == "fail"]
-    skipped = [r for r in smoke.results if r.kind == "skipped"]
-
-    print(json.dumps(
-        {
-            "base_url": args.base_url,
-            "counts": counts,
-            "failures": [
-                {
-                    "name": r.name,
-                    "method": r.method,
-                    "path": r.path,
-                    "status": r.status,
-                    "note": r.note,
-                }
-                for r in failures
-            ],
-            "skipped": [
-                {
-                    "name": r.name,
-                    "method": r.method,
-                    "path": r.path,
-                    "reason": r.note,
-                }
-                for r in skipped
-            ],
-        },
-        ensure_ascii=False,
-        indent=2,
-    ))
-
-    if args.report_json:
-        with open(args.report_json, "w", encoding="utf-8") as fh:
-            json.dump(
-                {
-                    "base_url": args.base_url,
-                    "results": [r.__dict__ for r in smoke.results],
-                    "counts": counts,
-                },
-                fh,
-                ensure_ascii=False,
-                indent=2,
-            )
-
-    return 1 if failures else 0
+    return write_report(args.base_url, smoke.results, args.report_json)
 
 
 if __name__ == "__main__":

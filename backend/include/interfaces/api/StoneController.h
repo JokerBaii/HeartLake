@@ -41,21 +41,21 @@ class StoneController : public drogon::HttpController<StoneController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(StoneController::createStone, "/api/stones", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(StoneController::createStone, "/api/stones", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(StoneController::getStones, "/api/lake/stones", Get);
+    ADD_METHOD_TO(StoneController::getStones, "/api/lake/stones", drogon::Get);
 
-    ADD_METHOD_TO(StoneController::getMyStones, "/api/stones/my", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(StoneController::getMyStones, "/api/stones/my", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(StoneController::getStoneById, "/api/stones/{1}", Get);
+    ADD_METHOD_TO(StoneController::getStoneById, "/api/stones/{1}", drogon::Get);
 
-    ADD_METHOD_TO(StoneController::deleteStone, "/api/stones/{1}", Delete, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(StoneController::deleteStone, "/api/stones/{1}", drogon::Delete, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(StoneController::getLakeWeather, "/api/lake/weather", Get);
+    ADD_METHOD_TO(StoneController::getLakeWeather, "/api/lake/weather", drogon::Get);
 
     // 健康检查已迁移到 HealthController（/api/health + /api/health/detailed）
 
-    ADD_METHOD_TO(StoneController::searchResonance, "/api/stones/{1}/resonance", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(StoneController::searchResonance, "/api/stones/{1}/resonance", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END
 

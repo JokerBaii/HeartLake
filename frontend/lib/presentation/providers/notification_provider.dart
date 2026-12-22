@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/notification_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/websocket_manager.dart';
@@ -58,21 +59,6 @@ class NotificationProvider with ChangeNotifier {
   })  : _notificationService = notificationService ?? sl<NotificationService>(),
         _wsManager = wsManager ?? WebSocketManager() {
     _setupWebSocketListener();
-  }
-
-  void _reportProviderError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
   }
 
   /// 注册 WebSocket 事件监听器
@@ -191,7 +177,7 @@ class NotificationProvider with ChangeNotifier {
         _errorMessage = null;
       } else {
         final message = result['message']?.toString() ?? '加载未读数量失败';
-        _reportProviderError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'NotificationProvider.loadUnreadCount',
@@ -199,7 +185,7 @@ class NotificationProvider with ChangeNotifier {
         _errorMessage = message;
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'NotificationProvider.loadUnreadCount',
@@ -228,7 +214,7 @@ class NotificationProvider with ChangeNotifier {
         notifyListeners();
       } else {
         final message = result['message']?.toString() ?? '标记通知已读失败';
-        _reportProviderError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'NotificationProvider.markAsRead',
@@ -237,7 +223,7 @@ class NotificationProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'NotificationProvider.markAsRead',
@@ -263,7 +249,7 @@ class NotificationProvider with ChangeNotifier {
         notifyListeners();
       } else {
         final message = result['message']?.toString() ?? '标记所有通知已读失败';
-        _reportProviderError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'NotificationProvider.markAllAsRead',
@@ -272,7 +258,7 @@ class NotificationProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'NotificationProvider.markAllAsRead',
@@ -362,7 +348,7 @@ class NotificationProvider with ChangeNotifier {
         _errorMessage = null;
       } else {
         final message = result['message']?.toString() ?? '加载通知列表失败';
-        _reportProviderError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'NotificationProvider.loadNotifications',
@@ -370,7 +356,7 @@ class NotificationProvider with ChangeNotifier {
         _errorMessage = message;
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'NotificationProvider.loadNotifications',

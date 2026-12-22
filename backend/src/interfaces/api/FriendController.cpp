@@ -55,7 +55,7 @@ static bool hasActiveTempFriendship(
     auto result = db->execSqlSync(
         "SELECT 1 FROM temp_friends "
         "WHERE status = 'active' "
-        "  AND expires_at >= NOW() "
+        "  AND (expires_at IS NULL OR expires_at > NOW()) "
         "  AND ((user1_id = $1 AND user2_id = $2) "
         "    OR (user1_id = $2 AND user2_id = $1)) "
         "LIMIT 1",

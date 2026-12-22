@@ -36,11 +36,11 @@ class GuardianController : public HttpController<GuardianController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(GuardianController::getStats, "/api/guardian/stats", Get, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(GuardianController::getStats, "/api/guardian", Get, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(GuardianController::transferLamp, "/api/guardian/transfer-lamp", Post, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(GuardianController::getEmotionInsights, "/api/guardian/insights", Get, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(GuardianController::chat, "/api/guardian/chat", Post, "heartlake::filters::SecurityAuditFilter", "heartlake::filters::RateLimitFilter");
+    ADD_METHOD_TO(GuardianController::getStats, "/api/guardian/stats", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(GuardianController::getStats, "/api/guardian", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(GuardianController::transferLamp, "/api/guardian/transfer-lamp", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(GuardianController::getEmotionInsights, "/api/guardian/insights", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(GuardianController::chat, "/api/guardian/chat", drogon::Post, "heartlake::filters::SecurityAuditFilter", "heartlake::filters::RateLimitFilter");
 
     METHOD_LIST_END
 

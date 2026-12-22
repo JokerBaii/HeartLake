@@ -2,6 +2,7 @@
 //
 // AI陪伴对话页面，集成EdgeAI情感分析与内容审核。
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/edge_ai_service.dart';
 import '../../data/datasources/lake_god_service.dart';
 import '../../di/service_locator.dart';
@@ -56,21 +57,6 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   /// 初始化会话：并行加载历史消息和情绪脉搏，历史加载失败时降级只加载脉搏
   Future<void> _initSession() async {
     final results = await Future.wait([
@@ -123,7 +109,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
       }
       return true;
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'LakeGodChatScreen._loadHistory');
+      reportAppError(error, stackTrace, 'LakeGodChatScreen._loadHistory');
       if (mounted) {
         setState(() {
           _historyError = '历史消息加载失败，请稍后重试';
@@ -153,7 +139,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
       }
       return false;
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'LakeGodChatScreen._loadEmotionPulse');
+      reportAppError(error, stackTrace, 'LakeGodChatScreen._loadEmotionPulse');
       return false;
     } finally {
       if (mounted) setState(() => _isPulseLoading = false);
@@ -256,7 +242,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
 
       await _loadEmotionPulse();
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'LakeGodChatScreen._sendMessage');
+      reportAppError(error, stackTrace, 'LakeGodChatScreen._sendMessage');
       if (mounted) {
         final messenger = ScaffoldMessenger.of(context);
         setState(() => _isSending = false);

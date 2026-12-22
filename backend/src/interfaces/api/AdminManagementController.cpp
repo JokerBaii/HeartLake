@@ -6,6 +6,7 @@
  * 举报审核流转、敏感词维护、系统配置读写、广播消息下发、操作日志查询等。
  * 所有查询均使用参数化 SQL 防注入，状态值通过白名单校验。
  */
+#include "utils/Pagination.h"
 #include "interfaces/api/AdminManagementController.h"
 #include "interfaces/api/BroadcastWebSocketController.h"
 #include "utils/BusinessRules.h"
@@ -64,7 +65,7 @@ void writeOperationLog(const HttpRequestPtr& req,
                        const std::string& targetId = "",
                        const std::string& detail = "") {
     try {
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         const auto ipAddress = req ? req->peerAddr().toIp() : "";
         dbClient->execSqlSync(
             "INSERT INTO operation_logs (admin_id, action, target_type, target_id, detail, ip_address, created_at) "
@@ -93,13 +94,6 @@ HttpResponsePtr collectionResponse(const Json::Value& items,
         ResponseUtil::buildCollectionPayload(primaryKey, items, total, page, pageSize));
 }
 
-int extractWindowTotal(const drogon::orm::Result& result,
-                       const std::string& column = "total_count") {
-    return result.empty() || result[0][column].isNull()
-        ? 0
-        : result[0][column].as<int>();
-}
-
 drogon::orm::Result execSqlWithStringParamsAndPagination(
     const drogon::orm::DbClientPtr &dbClient,
     const std::string &sql,
@@ -118,7 +112,7 @@ drogon::orm::Result execSqlWithStringParamsAndPagination(
 
 int resolveWindowTotalOrFail(const drogon::orm::Result &result,
                              int64_t offset) {
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
     if (!result.empty() || offset <= 0) {
         return total;
     }
@@ -139,7 +133,7 @@ void AdminManagementController::getUsers(const HttpRequestPtr &req,
         const auto status = req->getParameter("status");
         const auto search = req->getParameter("search");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
 
         // 使用参数化查询防止SQL注入
         std::string countSql = "SELECT COUNT(*) as total FROM users u WHERE 1=1";
@@ -258,7 +252,7 @@ void AdminManagementController::getUserDetail(const HttpRequestPtr &,
                                               std::function<void(const HttpResponsePtr &)> &&callback,
                                               const std::string &userId) {
     try {
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "SELECT u.user_id, u.username, u.nickname, u.status, u.created_at, u.last_active_at, "
             "COALESCE(st.stones_count, 0) as stones_count, "
@@ -318,7 +312,7 @@ void AdminManagementController::updateUserStatus(const HttpRequestPtr &req,
             return;
         }
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "UPDATE users SET status = $1, updated_at = NOW() "
             "WHERE user_id = $2 RETURNING user_id",
@@ -342,7 +336,7 @@ void AdminManagementController::banUser(const HttpRequestPtr &req,
         auto json = req->getJsonObject();
         const auto reason = json && json->isMember("reason") ? (*json)["reason"].asString() : "";
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "UPDATE users SET status = 'banned', updated_at = NOW() "
             "WHERE user_id = $1 RETURNING user_id",
@@ -364,7 +358,7 @@ void AdminManagementController::unbanUser(const HttpRequestPtr &req,
                                           const std::string &userId) {
     try {
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "UPDATE users SET status = 'active', updated_at = NOW() "
             "WHERE user_id = $1 RETURNING user_id",
@@ -389,7 +383,7 @@ void AdminManagementController::getContents(const HttpRequestPtr &req,
         const auto status = req->getParameter("status");
         const auto keyword = req->getParameter("keyword");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         const std::string baseFeedSql =
             "FROM ("
             "  SELECT s.stone_id AS content_id, 'stone' AS content_type, "
@@ -490,7 +484,7 @@ void AdminManagementController::getStones(const HttpRequestPtr &req,
         const auto status = req->getParameter("status");
         const auto keyword = req->getParameter("keyword");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         std::string countSql = "SELECT COUNT(*) as total FROM stones s LEFT JOIN users u ON s.user_id = u.user_id WHERE 1=1";
         std::string querySql =
             "SELECT s.stone_id, s.content, s.mood_type, s.is_anonymous, "
@@ -566,7 +560,7 @@ void AdminManagementController::getStoneDetail(const HttpRequestPtr &,
                                                std::function<void(const HttpResponsePtr &)> &&callback,
                                                const std::string &stoneId) {
     try {
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "SELECT s.stone_id, s.content, s.mood_type, s.is_anonymous, "
             "s.ripple_count, s.boat_count, s.status, s.created_at, u.nickname "
@@ -602,7 +596,7 @@ void AdminManagementController::deleteStone(const HttpRequestPtr &req,
         auto json = req->getJsonObject();
         const auto reason = json && json->isMember("reason") ? (*json)["reason"].asString() : "后台删除石头";
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "UPDATE stones SET status = 'deleted', deleted_at = NOW(), updated_at = NOW() "
             "WHERE stone_id = $1 RETURNING stone_id",
@@ -627,7 +621,7 @@ void AdminManagementController::getBoats(const HttpRequestPtr &req,
         const auto status = req->getParameter("status");
         const auto keyword = req->getParameter("keyword");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         std::string countSql =
             "SELECT COUNT(*) as total "
             "FROM paper_boats b LEFT JOIN users u ON b.sender_id = u.user_id WHERE 1=1";
@@ -705,7 +699,7 @@ void AdminManagementController::deleteBoat(const HttpRequestPtr &req,
         auto json = req->getJsonObject();
         const auto reason = json && json->isMember("reason") ? (*json)["reason"].asString() : "后台删除纸船";
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "WITH updated_boat AS ("
             "  UPDATE paper_boats "
@@ -740,7 +734,7 @@ void AdminManagementController::getPendingModeration(const HttpRequestPtr &req,
         auto [page, pageSize] = safePagination(req);
         int offset = (page - 1) * pageSize;
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "SELECT r.report_id, r.target_type, r.target_id, r.reason, r.created_at, "
             "s.content as stone_content, b.content as boat_content, "
@@ -787,7 +781,7 @@ void AdminManagementController::approveContent(const HttpRequestPtr &req,
                                                const std::string &moderationId) {
     try {
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto trans = dbClient->newTransaction();
         auto reportResult = trans->execSqlSync(
             "SELECT report_id, target_type, target_id, reason, status "
@@ -843,7 +837,7 @@ void AdminManagementController::rejectContent(const HttpRequestPtr &req,
 
     try {
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto trans = dbClient->newTransaction();
         auto reportResult = trans->execSqlSync(
             "SELECT report_id, target_type, target_id, status "
@@ -899,7 +893,7 @@ void AdminManagementController::getModerationHistory(const HttpRequestPtr &req,
         const int64_t offset = static_cast<int64_t>(page - 1) * pageSize;
         const auto resultFilter = req->getParameter("result");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         std::string countSql = "SELECT COUNT(*) as total FROM moderation_logs ml WHERE 1=1";
         std::string querySql =
             "SELECT ml.log_id, ml.action, ml.reason, ml.operator_id, ml.created_at, ml.target_type, ml.target_id, "
@@ -958,7 +952,7 @@ void AdminManagementController::getReports(const HttpRequestPtr &req,
         const auto status = req->getParameter("status");
         const auto reason = req->getParameter("type");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         std::string countSql = "SELECT COUNT(*) as total FROM reports r WHERE 1=1";
         std::string querySql =
             "SELECT r.report_id, r.reporter_id, r.target_type, r.target_id, r.reason, r.description, r.status, r.created_at, "
@@ -1026,7 +1020,7 @@ void AdminManagementController::getReportDetail(const HttpRequestPtr &,
                                                 std::function<void(const HttpResponsePtr &)> &&callback,
                                                 const std::string &reportId) {
     try {
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "SELECT report_id, reporter_id, target_type, target_id, reason, description, status, created_at FROM reports WHERE report_id = $1",
             reportId
@@ -1066,7 +1060,7 @@ void AdminManagementController::handleReport(const HttpRequestPtr &req,
 
     try {
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "UPDATE reports SET status = $1, handled_by = $2, handled_at = NOW() "
             "WHERE report_id = $3 RETURNING report_id",
@@ -1099,7 +1093,7 @@ void AdminManagementController::getSensitiveWords(const HttpRequestPtr &req,
         const auto keyword = req->getParameter("keyword");
         const auto level = req->getParameter("level");
 
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         std::string whereClause = " WHERE 1=1";
         std::vector<std::string> params;
 
@@ -1174,7 +1168,7 @@ void AdminManagementController::addSensitiveWord(const HttpRequestPtr &req,
 
     try {
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         dbClient->execSqlSync(
             "INSERT INTO sensitive_words (word, level, category, is_active, created_at) VALUES ($1, $2, $3, $4, NOW())",
             (*json)["word"].asString(),
@@ -1202,7 +1196,7 @@ void AdminManagementController::updateSensitiveWord(const HttpRequestPtr &req,
     try {
         int wordId = std::stoi(id);
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "UPDATE sensitive_words SET word = $1, level = $2, category = $3, is_active = $4 "
             "WHERE id = $5 RETURNING id",
@@ -1234,7 +1228,7 @@ void AdminManagementController::deleteSensitiveWord(const HttpRequestPtr &req,
     try {
         int wordId = std::stoi(id);
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto result = dbClient->execSqlSync(
             "DELETE FROM sensitive_words WHERE id = $1 RETURNING id", wordId);
         if (result.empty()) {
@@ -1301,7 +1295,7 @@ void AdminManagementController::broadcastMessage(const HttpRequestPtr &req,
 
     try {
         auto adminId = req->getAttributes()->get<std::string>("admin_id");
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         dbClient->execSqlSync(
             "INSERT INTO broadcast_messages (title, content, level, created_at) VALUES ($1, $2, $3, NOW())",
             "", (*json)["message"].asString(), (*json).get("level", "info").asString()
@@ -1319,7 +1313,7 @@ void AdminManagementController::broadcastMessage(const HttpRequestPtr &req,
 void AdminManagementController::getBroadcastHistory(const HttpRequestPtr &req,
                                                     std::function<void(const HttpResponsePtr &)> &&callback) {
     try {
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto [page, pageSize] = safePagination(req);
 
         auto result = dbClient->execSqlSync(
@@ -1353,7 +1347,7 @@ void AdminManagementController::getBroadcastHistory(const HttpRequestPtr &req,
 void AdminManagementController::getOperationLogs(const HttpRequestPtr &req,
                                                  std::function<void(const HttpResponsePtr &)> &&callback) {
     try {
-        auto dbClient = app().getDbClient("default");
+        auto dbClient = drogon::app().getDbClient("default");
         auto [page, pageSize] = safePagination(req);
         const int64_t offset = static_cast<int64_t>(page - 1) * pageSize;
 

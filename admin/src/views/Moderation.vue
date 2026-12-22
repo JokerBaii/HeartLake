@@ -11,59 +11,10 @@
 
 <template>
   <div class="moderation-page ops-page ops-page--compact">
-    <OpsDashboardDeck
-      compact
-      eyebrow="守护"
-      title="温暖守护"
-      :heading-chip="`${moderationScore} 分 ${moderationLabel}`"
-      metric-label="待复核队列"
-      :metric-value="summaryItems[0]?.value || '0'"
-      metric-unit="条"
-      :metric-description="moderationOverviewDescription"
-      section-note="守护重点"
-      :overview-cards="moderationOverviewCards"
-      :focus-card="moderationFocusCard"
-      rhythm-eyebrow="风险"
-      rhythm-title="风险分布"
-      :rhythm-chip="`${highRiskPendingCount} 高危`"
-      :rhythm-badge="`${formatCount(Number(pagination.total || 0))} 条待复核`"
-      :rhythm-items="moderationRhythmItems"
-      activity-eyebrow="情报"
-      activity-title="风险情报"
-      :activity-chip="moderationSignals[0]?.value || '秩序平稳'"
-      :activity-rows="moderationActivityRows"
-      guide-title="复核建议"
-      :guide-chip="moderationLabel"
-      :guide-headline="moderationGuideHeadline"
-      :guide-copy="moderationGuideCopy"
-      guide-pulse-label="当前守护评分"
-      :guide-pulse-value="`${moderationScore} 分`"
-      :guide-pulse-note="moderationGuidePulseNote"
-      :guide-items="moderationGuideItems"
-    >
-      <template #actions>
-        <button type="button" class="overview-action" @click="fetchPending">刷新队列</button>
-        <button type="button" class="overview-action" @click="fetchHistory">回看历史</button>
-      </template>
-    </OpsDashboardDeck>
-
     <el-card shadow="never" class="table-card ops-table-card">
-      <div class="ops-soft-toolbar">
-        <div class="moderation-table-copy">
-          <h3>审核工作区</h3>
-          <p>待审与历史共用一张工作台，便于快速回看决策。</p>
-          <div class="ops-toolbar-meta">
-            <span class="ops-toolbar-meta__item"
-              >待复核 {{ formatCount(Number(pagination.total || 0)) }} 条</span
-            >
-            <span class="ops-toolbar-meta__item">高风险 {{ highRiskPendingCount }} 条</span>
-            <span class="ops-toolbar-meta__item">守护评分 {{ moderationScore }} 分</span>
-          </div>
-        </div>
-      </div>
-
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="待审核" name="pending">
+          <el-button :loading="loading" @click="fetchPending">刷新</el-button>
           <el-alert
             v-if="pendingError"
             :title="pendingError"
@@ -72,7 +23,7 @@
             show-icon
             class="ops-inline-alert"
           />
-          <el-table v-loading="loading" :data="pendingList" stripe aria-label="待审核内容列表">
+          <el-table v-loading="loading" :data="pendingList" aria-label="待审核内容列表">
             <el-table-column prop="moderation_id" label="ID" width="80" />
             <el-table-column label="类型" width="80">
               <template #default="{ row }">
@@ -111,7 +62,12 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="created_at" label="提交时间" width="170" />
+            <el-table-column
+              prop="created_at"
+              :formatter="dateColumn"
+              label="提交时间"
+              width="170"
+            />
             <el-table-column label="操作" width="180" fixed="right">
               <template #default="{ row }">
                 <el-button type="success" link @click="handleApprove(row)"> 通过 </el-button>
@@ -127,12 +83,8 @@
             </template>
           </el-table>
           <div class="pagination-wrapper">
-            <el-pagination
-              v-model:current-page="pagination.page"
-              v-model:page-size="pagination.pageSize"
-              :total="pagination.total"
-              :page-sizes="[10, 20, 50]"
-              layout="total, sizes, prev, pager, next"
+            <TablePagination
+              :pagination="pagination"
               @size-change="handlePendingSizeChange"
               @current-change="handlePendingCurrentChange"
             />
@@ -162,7 +114,7 @@
             </el-form>
           </div>
 
-          <el-table v-loading="historyLoading" :data="historyList" stripe aria-label="审核历史列表">
+          <el-table v-loading="historyLoading" :data="historyList" aria-label="审核历史列表">
             <el-table-column prop="moderation_id" label="ID" width="80" />
             <el-table-column label="内容摘要" min-width="200">
               <template #default="{ row }">
@@ -177,7 +129,12 @@
               </template>
             </el-table-column>
             <el-table-column prop="moderator" label="操作人" width="100" />
-            <el-table-column prop="moderated_at" label="处理时间" width="170" />
+            <el-table-column
+              prop="moderated_at"
+              :formatter="dateColumn"
+              label="处理时间"
+              width="170"
+            />
             <template #empty>
               <el-empty
                 :description="historyError ? '审核历史暂未刷新出来' : '当前没有审核历史'"
@@ -186,12 +143,9 @@
             </template>
           </el-table>
           <div class="pagination-wrapper">
-            <el-pagination
-              v-model:current-page="historyPagination.page"
-              v-model:page-size="historyPagination.pageSize"
-              :total="historyPagination.total"
-              :page-sizes="[20, 50]"
-              layout="total, sizes, prev, pager, next"
+            <TablePagination
+              :pagination="historyPagination"
+              :sizes="[20, 50]"
               @size-change="handleHistorySizeChange"
               @current-change="handleHistoryCurrentChange"
             />
@@ -236,20 +190,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted } from 'vue'
+import { dateColumn } from '@/utils/tableDate'
+import TablePagination from '@/components/TablePagination.vue'
+import { promptReason } from '@/utils/promptReason'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { isRequestCanceled } from '@/api'
-import OpsDashboardDeck from '@/components/OpsDashboardDeck.vue'
 import { normalizeCollectionResponse } from '@/utils/collectionPayload'
 import { getErrorMessage } from '@/utils/errorHelper'
 import { useTablePagination } from '@/composables/useTablePagination'
-import {
-  createDeckActivityRows,
-  createDeckFocusCard,
-  createDeckGuideItems,
-  createDeckOverviewCards,
-  createDeckRhythmItems,
-} from '@/utils/opsDashboardDeck'
 import type { ModerationItem } from '@/types'
 
 const activeTab = ref('pending')
@@ -263,8 +212,6 @@ const pendingError = ref('')
 const historyError = ref('')
 
 const historyFilters = reactive({ result: '' })
-
-const formatCount = (value: number) => value.toLocaleString()
 
 const {
   pagination,
@@ -280,35 +227,6 @@ const {
 } = useTablePagination(fetchHistory, {
   filters: historyFilters,
   defaultFilters: { result: '' },
-})
-
-const summaryItems = computed(() => {
-  return [
-    {
-      label: '待复核队列',
-      value: formatCount(Number(pagination.total || 0)),
-      note: '当前仍等待人工复核的内容',
-      tone: 'rose' as const,
-    },
-    {
-      label: '高风险提示',
-      value: formatCount(pendingPageStats.value.highRiskCount),
-      note: '当前页风险分较高的条目',
-      tone: 'amber' as const,
-    },
-    {
-      label: '历史通过',
-      value: formatCount(historyPageStats.value.approvedCount),
-      note: '当前页审核历史中的通过条目',
-      tone: 'sage' as const,
-    },
-    {
-      label: '历史拒绝',
-      value: formatCount(historyPageStats.value.rejectedCount),
-      note: '当前页审核历史中的拦截条目',
-      tone: 'lake' as const,
-    },
-  ]
 })
 
 const getRiskPercent = (score?: number) =>
@@ -329,196 +247,6 @@ const getRiskColor = (score?: number) => {
   if (percent >= 30) return '#8c8f52'
   return '#49735a'
 }
-
-const pendingPageStats = computed(() => {
-  let highRiskCount = 0
-  let mediumRiskCount = 0
-  let lowRiskCount = 0
-  const reasonCounter = new Map<string, number>()
-
-  pendingList.value.forEach((item) => {
-    const percent = getRiskPercent(item.ai_score)
-    if (percent >= 85) highRiskCount += 1
-    else if (percent >= 60) mediumRiskCount += 1
-    else lowRiskCount += 1
-
-    const reason = item.ai_reason || '系统识别'
-    reasonCounter.set(reason, (reasonCounter.get(reason) || 0) + 1)
-  })
-
-  let dominantReason = '系统识别'
-  let dominantReasonCount = 0
-  reasonCounter.forEach((count, reason) => {
-    if (count >= dominantReasonCount) {
-      dominantReason = reason
-      dominantReasonCount = count
-    }
-  })
-
-  return {
-    highRiskCount,
-    mediumRiskCount,
-    lowRiskCount,
-    dominantReason,
-    dominantReasonCount,
-  }
-})
-
-const historyPageStats = computed(() => {
-  let approvedCount = 0
-  let rejectedCount = 0
-
-  historyList.value.forEach((item) => {
-    if ((item as ModerationItem & { result?: string }).result === 'approved') approvedCount += 1
-    if ((item as ModerationItem & { result?: string }).result === 'rejected') rejectedCount += 1
-  })
-
-  return { approvedCount, rejectedCount }
-})
-
-const highRiskPendingCount = computed(() => pendingPageStats.value.highRiskCount)
-const mediumRiskPendingCount = computed(() => pendingPageStats.value.mediumRiskCount)
-const lowRiskPendingCount = computed(() => pendingPageStats.value.lowRiskCount)
-
-const moderationVizBars = computed(() => [
-  {
-    label: '高危',
-    value: highRiskPendingCount.value,
-    display: formatCount(highRiskPendingCount.value),
-  },
-  {
-    label: '中危',
-    value: mediumRiskPendingCount.value,
-    display: formatCount(mediumRiskPendingCount.value),
-  },
-  {
-    label: '低危',
-    value: lowRiskPendingCount.value,
-    display: formatCount(lowRiskPendingCount.value),
-  },
-  {
-    label: '历史',
-    value: historyList.value.length,
-    display: formatCount(historyList.value.length),
-  },
-])
-
-const moderationScore = computed(() => {
-  const reviewedCount = historyList.value.length
-  const approvalRate = reviewedCount ? historyPageStats.value.approvedCount / reviewedCount : 0
-  return Math.max(
-    28,
-    Math.min(96, Math.round(68 + approvalRate * 22 - highRiskPendingCount.value * 4)),
-  )
-})
-
-const moderationLabel = computed(() => {
-  if (moderationScore.value >= 80) return '稳健'
-  if (moderationScore.value >= 58) return '复核中'
-  return '紧张'
-})
-
-const dominantReason = computed(() => {
-  return {
-    reason: pendingPageStats.value.dominantReason,
-    count: pendingPageStats.value.dominantReasonCount,
-  }
-})
-
-const moderationSignals = computed(() => {
-  const highRiskCount = pendingPageStats.value.highRiskCount
-  const reviewedCount = historyList.value.length
-  const approvedCount = historyPageStats.value.approvedCount
-  const approvalRate = reviewedCount
-    ? `${Math.round((approvedCount / reviewedCount) * 100)}%`
-    : '0%'
-
-  return [
-    {
-      label: '队列温度',
-      value: highRiskCount > 0 ? '需要优先干预' : '秩序平稳',
-      note:
-        highRiskCount > 0
-          ? `当前仍有 ${formatCount(highRiskCount)} 条高危内容等待人工复核。`
-          : '当前页暂未出现高危条目，可以更关注边界判断与误伤风险。',
-      badge: `待复核 ${formatCount(Number(pagination.total || 0))}`,
-      tone: 'rose' as const,
-    },
-    {
-      label: '主要触发',
-      value: dominantReason.value.reason,
-      note:
-        dominantReason.value.count > 0
-          ? `${formatCount(dominantReason.value.count)} 条内容触发了同类原因。`
-          : '当前没有待审核内容，触发原因将随新队列更新。',
-      badge: activeTab.value === 'pending' ? '待审核视角' : '历史视角',
-      tone: 'amber' as const,
-    },
-    {
-      label: '人工倾向',
-      value: approvalRate,
-      note: reviewedCount
-        ? `当前历史页共回看 ${formatCount(reviewedCount)} 条记录。`
-        : '切到审核历史后会显示这一页的人审通过占比。',
-      badge: `通过 ${formatCount(approvedCount)}`,
-      tone: 'sage' as const,
-    },
-  ]
-})
-
-const moderationGuideHeadline = computed(() => {
-  if (highRiskPendingCount.value > 0) return '高危条目仍在队列里，先处理边界最清晰的一批'
-  if (historyList.value.length > 0) return '队列相对平稳，可以抽时间回看历史通过率和误伤边界'
-  return '当前队列较轻，保持巡看即可，重点等待新的触发原因出现'
-})
-
-const moderationGuideCopy = computed(() => {
-  if (highRiskPendingCount.value > 0) {
-    return `当前页仍有 ${formatCount(highRiskPendingCount.value)} 条高危内容等待人工复核，建议先处理风险分最高且触发原因最集中的条目。`
-  }
-  if (historyList.value.length > 0) {
-    return `当前已回看 ${formatCount(historyList.value.length)} 条历史记录，可以顺手检查通过与拒绝比例是否仍符合当前边界标准。`
-  }
-  return '当前没有明显堆积，保持对新入队内容的持续巡看即可。'
-})
-
-const moderationOverviewDescription = computed(() => {
-  if (highRiskPendingCount.value > 0) {
-    return `查看待审核队列与审核历史，结合触发原因完成人工复核，当前优先处理 ${formatCount(highRiskPendingCount.value)} 条高危内容。`
-  }
-  return '查看待审核队列与审核历史，结合触发原因完成人工复核，保证社区秩序与表达边界。'
-})
-
-const moderationOverviewCards = computed(() =>
-  createDeckOverviewCards(summaryItems.value.slice(1, 3)),
-)
-const moderationFocusCard = computed(() =>
-  createDeckFocusCard(summaryItems.value[3], '当前历史视角中被人工拒绝拦截的条目数量。'),
-)
-const moderationRhythmItems = computed(() => createDeckRhythmItems(moderationVizBars.value))
-const moderationActivityRows = computed(() => createDeckActivityRows(moderationSignals.value))
-const moderationGuidePulseNote = computed(
-  () => `高危 ${formatCount(highRiskPendingCount.value)} 条 · ${moderationLabel.value}`,
-)
-const moderationGuideItems = computed(() =>
-  createDeckGuideItems([
-    {
-      label: '高危队列',
-      value: `${formatCount(highRiskPendingCount.value)} 条`,
-      note: '先处理边界最清晰且风险分最高的一批内容。',
-    },
-    {
-      label: '历史回看',
-      value: `${formatCount(historyList.value.length)} 条`,
-      note: '历史越充分，越容易校准当前人审标准。',
-    },
-    {
-      label: '守护评分',
-      value: `${moderationScore.value} 分`,
-      note: '结合高危密度和历史通过率形成当前判断。',
-    },
-  ]),
-)
 
 async function fetchPending() {
   loading.value = true
@@ -568,6 +296,12 @@ const handleTabChange = (tab: string) => {
   fetchHistory()
 }
 
+function moderationId(row: ModerationItem) {
+  const id = String(row.moderation_id ?? row.content_id ?? '').trim()
+  if (!id) ElMessage.error('缺少审核条目 ID')
+  return id
+}
+
 // 审核通过添加二次确认
 const handleApprove = async (row: ModerationItem) => {
   try {
@@ -579,7 +313,8 @@ const handleApprove = async (row: ModerationItem) => {
   } catch {
     return
   }
-  const itemId = row.moderation_id || row.content_id
+  const itemId = moderationId(row)
+  if (!itemId) return
   try {
     await api.approveContent(itemId)
     ElMessage.success('已通过')
@@ -590,14 +325,10 @@ const handleApprove = async (row: ModerationItem) => {
 }
 
 const handleReject = async (row: ModerationItem) => {
-  const { value: reason } = await ElMessageBox.prompt('请输入拒绝原因', '拒绝内容', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    inputPattern: /\S+/,
-    inputErrorMessage: '请输入原因',
-  }).catch(() => ({ value: null }))
+  const reason = await promptReason('拒绝内容', '拒绝', 1)
   if (!reason) return
-  const itemId = row.moderation_id || row.content_id
+  const itemId = moderationId(row)
+  if (!itemId) return
   try {
     await api.rejectContent(itemId, reason)
     ElMessage.success('已拒绝')

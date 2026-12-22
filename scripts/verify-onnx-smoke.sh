@@ -29,45 +29,24 @@ MODEL_ROOT="${EDGE_AI_MODEL_PATH:-${BACKEND_DIR}/models}"
 VOCAB_PATH="${EDGE_AI_VOCAB_PATH:-${BACKEND_DIR}/models/vocab.txt}"
 ONNX_ROOT="${BACKEND_ONNX_ROOT:-${OnnxRuntime_ROOT:-${ONNXRUNTIME_ROOT:-${BACKEND_DIR}/third_party/onnxruntime-linux-x64-1.22.0}}}"
 CXX_BIN="$(resolve_compiler "${BACKEND_CXX:-${CXX:-}}" g++)"
-GTEST_DIR="${BACKEND_GTEST_DIR:-}"
 
-if [[ -z "${GTEST_DIR}" && -f "/usr/lib64/cmake/GTest/GTestConfig.cmake" ]]; then
-  GTEST_DIR="/usr/lib64/cmake/GTest"
-fi
-
-if [[ ! -f "${MODEL_ROOT}/sentiment_zh.onnx" ]]; then
-  echo "[onnx-smoke] skip: missing ${MODEL_ROOT}/sentiment_zh.onnx"
-  exit 0
-fi
-
-if [[ ! -f "${VOCAB_PATH}" ]]; then
-  echo "[onnx-smoke] skip: missing ${VOCAB_PATH}"
-  exit 0
-fi
-
-if [[ ! -d "${ONNX_ROOT}/lib" ]]; then
-  echo "[onnx-smoke] skip: missing ONNX runtime lib dir ${ONNX_ROOT}/lib"
-  exit 0
-fi
+for path in "${MODEL_ROOT}/sentiment_zh.onnx" "${VOCAB_PATH}" "${ONNX_ROOT}/lib"; do
+  if [[ ! -e "${path}" ]]; then
+    echo "[onnx-smoke] missing ${path}" >&2
+    exit 1
+  fi
+done
 
 echo "[onnx-smoke] configure ${BUILD_DIR} with OnnxRuntime_ROOT=${ONNX_ROOT}"
 cmake -S "${BACKEND_DIR}" -B "${BACKEND_DIR}/${BUILD_DIR}" \
   ${CXX_BIN:+-DCMAKE_CXX_COMPILER="${CXX_BIN}"} \
-  ${GTEST_DIR:+-DGTest_DIR="${GTEST_DIR}"} \
+  -DHEARTLAKE_BUILD_TESTS=ON \
   -DCMAKE_BUILD_TYPE=Release \
   -DHEARTLAKE_USE_ONNX=ON \
   -DOnnxRuntime_ROOT="${ONNX_ROOT}" >/dev/null
 
-echo "[onnx-smoke] build benchmark_edge_ai (-j${BUILD_JOBS})"
-cmake --build "${BACKEND_DIR}/${BUILD_DIR}" -j"${BUILD_JOBS}" --target benchmark_edge_ai >/dev/null
+echo "[onnx-smoke] build onnx_smoke (-j${BUILD_JOBS})"
+cmake --build "${BACKEND_DIR}/${BUILD_DIR}" -j"${BUILD_JOBS}" --target onnx_smoke >/dev/null
 
-export EDGE_AI_ONNX_ENABLED=true
-export EDGE_AI_ONNX_THREADS="${EDGE_AI_ONNX_THREADS:-1}"
 export EDGE_AI_ONNX_SESSION_POOL="${EDGE_AI_ONNX_SESSION_POOL:-1}"
-export EDGE_AI_MODEL_PATH="${MODEL_ROOT}"
-export EDGE_AI_VOCAB_PATH="${VOCAB_PATH}"
-export LD_LIBRARY_PATH="${ONNX_ROOT}/lib:${LD_LIBRARY_PATH:-}"
-
-echo "[onnx-smoke] run SentimentAccuracyBenchmark"
-"${BACKEND_DIR}/${BUILD_DIR}/benchmark_edge_ai" \
-  --gtest_filter=EdgeAIBenchmark.SentimentAccuracyBenchmark
+"${BACKEND_DIR}/${BUILD_DIR}/onnx_smoke" "${MODEL_ROOT}/sentiment_zh.onnx" "${VOCAB_PATH}"

@@ -56,7 +56,7 @@ public:
      * 的健康状态与版本信息。
      */
     ADD_METHOD_TO(EdgeAIController::getStatus,
-                  "/api/edge-ai/status", Get,
+                  "/api/edge-ai/status", drogon::Get,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -67,7 +67,7 @@ public:
      * 隐私预算消耗速率等运行时指标。
      */
     ADD_METHOD_TO(EdgeAIController::getMetrics,
-                  "/api/edge-ai/metrics", Get,
+                  "/api/edge-ai/metrics", drogon::Get,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -83,7 +83,7 @@ public:
      * @endcode
      */
     ADD_METHOD_TO(EdgeAIController::analyzeLocal,
-                  "/api/edge-ai/analyze", Post,
+                  "/api/edge-ai/analyze", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -99,7 +99,7 @@ public:
      * @endcode
      */
     ADD_METHOD_TO(EdgeAIController::moderateLocal,
-                  "/api/edge-ai/moderate", Post,
+                  "/api/edge-ai/moderate", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -114,7 +114,7 @@ public:
      * 情绪分布、平均分数、参与用户数等。
      */
     ADD_METHOD_TO(EdgeAIController::getEmotionPulse,
-                  "/api/edge-ai/emotion-pulse", Get,
+                  "/api/edge-ai/emotion-pulse", drogon::Get,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -132,7 +132,7 @@ public:
      * @endcode
      */
     ADD_METHOD_TO(EdgeAIController::federatedAggregate,
-                  "/api/edge-ai/federated/aggregate", Post,
+                  "/api/edge-ai/federated/aggregate", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -143,7 +143,7 @@ public:
      * 预算消耗速率以及预计耗尽时间。
      */
     ADD_METHOD_TO(EdgeAIController::getPrivacyBudget,
-                  "/api/edge-ai/privacy-budget", Get,
+                  "/api/edge-ai/privacy-budget", drogon::Get,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -161,7 +161,7 @@ public:
      * @endcode
      */
     ADD_METHOD_TO(EdgeAIController::vectorSearch,
-                  "/api/edge-ai/vector-search", Post,
+                  "/api/edge-ai/vector-search", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -175,7 +175,7 @@ public:
      * @endcode
      */
     ADD_METHOD_TO(EdgeAIController::vectorInsert,
-                  "/api/edge-ai/vector-insert", Post,
+                  "/api/edge-ai/vector-insert", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     /**
@@ -189,7 +189,7 @@ public:
      * @endcode
      */
     ADD_METHOD_TO(EdgeAIController::submitEmotionSample,
-                  "/api/edge-ai/emotion-sample", Post,
+                  "/api/edge-ai/emotion-sample", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     // ==================== 管理接口（需要 PASETO 令牌） ====================
@@ -199,7 +199,7 @@ public:
      * @route GET /api/admin/edge-ai/status
      */
     ADD_METHOD_TO(EdgeAIController::getStatus,
-                  "/api/admin/edge-ai/status", Get, Options,
+                  "/api/admin/edge-ai/status", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -207,7 +207,7 @@ public:
      * @route GET /api/admin/edge-ai/metrics
      */
     ADD_METHOD_TO(EdgeAIController::getMetrics,
-                  "/api/admin/edge-ai/metrics", Get, Options,
+                  "/api/admin/edge-ai/metrics", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -215,7 +215,7 @@ public:
      * @route POST /api/admin/edge-ai/analyze
      */
     ADD_METHOD_TO(EdgeAIController::analyzeLocal,
-                  "/api/admin/edge-ai/analyze", Post, Options,
+                  "/api/admin/edge-ai/analyze", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -223,7 +223,7 @@ public:
      * @route POST /api/admin/edge-ai/moderate
      */
     ADD_METHOD_TO(EdgeAIController::moderateLocal,
-                  "/api/admin/edge-ai/moderate", Post, Options,
+                  "/api/admin/edge-ai/moderate", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -231,7 +231,7 @@ public:
      * @route GET /api/admin/edge-ai/emotion-pulse
      */
     ADD_METHOD_TO(EdgeAIController::getEmotionPulse,
-                  "/api/admin/edge-ai/emotion-pulse", Get, Options,
+                  "/api/admin/edge-ai/emotion-pulse", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -239,7 +239,7 @@ public:
      * @route POST /api/admin/edge-ai/federated/aggregate
      */
     ADD_METHOD_TO(EdgeAIController::federatedAggregate,
-                  "/api/admin/edge-ai/federated/aggregate", Post, Options,
+                  "/api/admin/edge-ai/federated/aggregate", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -247,7 +247,7 @@ public:
      * @route GET /api/admin/edge-ai/privacy-budget
      */
     ADD_METHOD_TO(EdgeAIController::getPrivacyBudget,
-                  "/api/admin/edge-ai/privacy-budget", Get, Options,
+                  "/api/admin/edge-ai/privacy-budget", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -255,15 +255,15 @@ public:
      * @route POST /api/admin/edge-ai/vector-search
      */
     ADD_METHOD_TO(EdgeAIController::vectorSearch,
-                  "/api/admin/edge-ai/vector-search", Post, Options,
+                  "/api/admin/edge-ai/vector-search", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     ADD_METHOD_TO(EdgeAIController::vectorInsert,
-                  "/api/admin/edge-ai/vector-insert", Post, Options,
+                  "/api/admin/edge-ai/vector-insert", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     ADD_METHOD_TO(EdgeAIController::submitEmotionSample,
-                  "/api/admin/edge-ai/emotion-sample", Post, Options,
+                  "/api/admin/edge-ai/emotion-sample", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -271,7 +271,7 @@ public:
      * @route GET /api/admin/edge-ai/pulse-history?count=10
      */
     ADD_METHOD_TO(EdgeAIController::getPulseHistory,
-                  "/api/admin/edge-ai/pulse-history", Get, Options,
+                  "/api/admin/edge-ai/pulse-history", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -279,7 +279,7 @@ public:
      * @route POST /api/admin/edge-ai/federated/submit
      */
     ADD_METHOD_TO(EdgeAIController::submitLocalModel,
-                  "/api/admin/edge-ai/federated/submit", Post, Options,
+                  "/api/admin/edge-ai/federated/submit", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -287,7 +287,7 @@ public:
      * @route POST /api/admin/edge-ai/privacy/reset
      */
     ADD_METHOD_TO(EdgeAIController::resetPrivacyBudget,
-                  "/api/admin/edge-ai/privacy/reset", Post, Options,
+                  "/api/admin/edge-ai/privacy/reset", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -295,7 +295,7 @@ public:
      * @route POST /api/admin/edge-ai/nodes/register
      */
     ADD_METHOD_TO(EdgeAIController::registerNode,
-                  "/api/admin/edge-ai/nodes/register", Post, Options,
+                  "/api/admin/edge-ai/nodes/register", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -303,7 +303,7 @@ public:
      * @route PUT /api/admin/edge-ai/nodes/status
      */
     ADD_METHOD_TO(EdgeAIController::updateNodeStatus,
-                  "/api/admin/edge-ai/nodes/status", Put, Options,
+                  "/api/admin/edge-ai/nodes/status", drogon::Put, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -311,7 +311,7 @@ public:
      * @route GET /api/admin/edge-ai/nodes/best
      */
     ADD_METHOD_TO(EdgeAIController::selectBestNode,
-                  "/api/admin/edge-ai/nodes/best", Get, Options,
+                  "/api/admin/edge-ai/nodes/best", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -319,7 +319,7 @@ public:
      * @route POST /api/admin/edge-ai/quantized-forward
      */
     ADD_METHOD_TO(EdgeAIController::quantizedForward,
-                  "/api/admin/edge-ai/quantized-forward", Post, Options,
+                  "/api/admin/edge-ai/quantized-forward", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -327,7 +327,7 @@ public:
      * @route POST /api/admin/edge-ai/privacy/add-noise
      */
     ADD_METHOD_TO(EdgeAIController::addNoise,
-                  "/api/admin/edge-ai/privacy/add-noise", Post, Options,
+                  "/api/admin/edge-ai/privacy/add-noise", drogon::Post, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -339,7 +339,7 @@ public:
      * 需要管理员 PASETO 令牌鉴权。
      */
     ADD_METHOD_TO(EdgeAIController::getAdminConfig,
-                  "/api/admin/edge-ai/config", Get, Options,
+                  "/api/admin/edge-ai/config", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -375,7 +375,7 @@ public:
      * 需要管理员 PASETO 令牌鉴权。
      */
     ADD_METHOD_TO(EdgeAIController::updateAdminConfig,
-                  "/api/admin/edge-ai/config", Put, Options,
+                  "/api/admin/edge-ai/config", drogon::Put, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     /**
@@ -383,15 +383,15 @@ public:
      * @route POST /api/edge-ai/summary
      */
     ADD_METHOD_TO(EdgeAIController::generateSummary,
-                  "/api/edge-ai/summary", Post,
+                  "/api/edge-ai/summary", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(EdgeAIController::lakeGodChat,
-                  "/api/lake-god/chat", Post,
+                  "/api/lake-god/chat", drogon::Post,
                   "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(EdgeAIController::lakeGodHistory,
-                  "/api/lake-god/history", Get,
+                  "/api/lake-god/history", drogon::Get,
                   "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END

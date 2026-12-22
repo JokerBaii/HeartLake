@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/guardian_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
@@ -60,21 +61,6 @@ class _GuardianScreenState extends State<GuardianScreen>
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   Future<void> _loadStats() async {
     try {
       final stats = await _service.getStats();
@@ -97,7 +83,7 @@ class _GuardianScreenState extends State<GuardianScreen>
       final missingKeys =
           requiredKeys.where((key) => !normalized.containsKey(key)).toList();
       if (missingKeys.isNotEmpty) {
-        _reportUiError(
+        reportAppError(
           StateError('守护者统计缺少字段: ${missingKeys.join(', ')}'),
           StackTrace.current,
           'GuardianScreen._loadStats',
@@ -124,7 +110,7 @@ class _GuardianScreenState extends State<GuardianScreen>
       if (isGuardian is! bool ||
           canTransferLamp is! bool ||
           invalidNumericKeys.isNotEmpty) {
-        _reportUiError(
+        reportAppError(
           StateError(
             '守护者统计字段类型非法: '
             'is_guardian=$isGuardian, '
@@ -148,7 +134,7 @@ class _GuardianScreenState extends State<GuardianScreen>
       });
       _animController.forward();
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'GuardianScreen._loadStats');
+      reportAppError(error, stackTrace, 'GuardianScreen._loadStats');
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -172,7 +158,7 @@ class _GuardianScreenState extends State<GuardianScreen>
               _insights = normalized;
               _insightsError = null;
             } else {
-              _reportUiError(
+              reportAppError(
                 StateError('情感洞察响应缺少有效内容'),
                 StackTrace.current,
                 'GuardianScreen._loadInsights',
@@ -190,7 +176,7 @@ class _GuardianScreenState extends State<GuardianScreen>
         });
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'GuardianScreen._loadInsights');
+      reportAppError(error, stackTrace, 'GuardianScreen._loadInsights');
       if (mounted) {
         setState(() {
           _insights = null;
@@ -460,7 +446,7 @@ class _GuardianScreenState extends State<GuardianScreen>
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'GuardianScreen._showTransferDialog');
+      reportAppError(error, stackTrace, 'GuardianScreen._showTransferDialog');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('好友列表加载失败，可手动输入用户ID')),
@@ -578,7 +564,7 @@ class _GuardianScreenState extends State<GuardianScreen>
           if (success) _loadStats();
         }
       } catch (error, stackTrace) {
-        _reportUiError(error, stackTrace, 'GuardianScreen.transferLamp');
+        reportAppError(error, stackTrace, 'GuardianScreen.transferLamp');
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(

@@ -39,10 +39,10 @@ public:
   METHOD_LIST_BEGIN
 
   /// 基础健康检查 — 返回服务状态、版本号和当前时间戳
-  ADD_METHOD_TO(HealthController::health, "/api/health", Get);
+  ADD_METHOD_TO(HealthController::health, "/api/health", drogon::Get);
 
   /// 详细健康检查 — 额外探测数据库、Redis 连接及系统资源
-  ADD_METHOD_TO(HealthController::healthDetailed, "/api/health/detailed", Get);
+  ADD_METHOD_TO(HealthController::healthDetailed, "/api/health/detailed", drogon::Get);
 
   METHOD_LIST_END
 

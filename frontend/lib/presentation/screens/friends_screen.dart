@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
 import '../providers/friend_provider.dart';
@@ -20,7 +21,7 @@ import 'user_detail_screen.dart';
 /// - 下拉刷新好友列表
 /// - WebSocket 实时监听好友变动（添加/删除）自动刷新
 /// - 点击好友进入聊天、查看详情、复制ID、删除好友
-/// - 临时好友入口（24小时有效期机制）
+/// - 互动联系人入口
 /// - 列表项交错淡入动画 + 漂浮小船装饰动画
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -70,21 +71,6 @@ class _FriendsScreenState extends State<FriendsScreen>
   String? _extractFriendId(Map<String, dynamic> friend) =>
       extractFriendEntityId(friend);
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   /// 加载好友列表，加载完成后触发列表交错淡入动画
   Future<void> _loadFriends() async {
     _listAnimController.reset();
@@ -108,7 +94,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'FriendsScreen._loadFriends');
+      reportAppError(error, stackTrace, 'FriendsScreen._loadFriends');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('加载好友列表失败，请稍后重试')),
@@ -116,7 +102,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
-  /// 构建好友列表主界面，包含水面背景、漂浮小船、临时好友入口和好友列表
+  /// 构建好友列表主界面，包含水面背景、漂浮小船、互动联系人入口和好友列表
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -171,7 +157,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                 right: 16,
               ),
               children: [
-                // 临时好友入口
+                // 互动联系人入口
                 Card(
                   color: isDark
                       ? const Color(0xFF16213E).withValues(alpha: 0.95)
@@ -185,8 +171,8 @@ class _FriendsScreenState extends State<FriendsScreen>
                       backgroundColor: Colors.orange,
                       child: Icon(Icons.access_time, color: Colors.white),
                     ),
-                    title: const Text('临时好友'),
-                    subtitle: const Text('24小时有效期，可升级为永久好友'),
+                    title: const Text('互动联系人'),
+                    subtitle: const Text('通过纸船认识的人'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       Navigator.push(
@@ -431,7 +417,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                   }
                 }
               } catch (error, stackTrace) {
-                _reportUiError(
+                reportAppError(
                   error,
                   stackTrace,
                   'FriendsScreen._confirmDeleteFriend',

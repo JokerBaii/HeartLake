@@ -34,21 +34,21 @@ public:
   METHOD_LIST_BEGIN
 
   // ---- 认证 ----
-  ADD_METHOD_TO(UserController::anonymousLogin, "/api/auth/anonymous", Post);
-  ADD_METHOD_TO(UserController::recoverWithKey, "/api/auth/recover", Post);
-  ADD_METHOD_TO(UserController::refreshToken, "/api/auth/refresh", Post);
-  ADD_METHOD_TO(UserController::deleteAccount, "/api/auth/delete-account", Post);
+  ADD_METHOD_TO(UserController::anonymousLogin, "/api/auth/anonymous", drogon::Post);
+  ADD_METHOD_TO(UserController::recoverWithKey, "/api/auth/recover", drogon::Post);
+  ADD_METHOD_TO(UserController::refreshToken, "/api/auth/refresh", drogon::Post);
+  ADD_METHOD_TO(UserController::deleteAccount, "/api/auth/delete-account", drogon::Post);
 
   // ---- 用户信息 ----
-  ADD_METHOD_TO(UserController::getUserInfo, "/api/users/{1}", Get);
-  ADD_METHOD_TO(UserController::getUserStats, "/api/users/{1}/stats", Get);
-  ADD_METHOD_TO(UserController::searchUsers, "/api/users/search", Get);
-  ADD_METHOD_TO(UserController::getMyBoats, "/api/users/my/boats", Get);
-  ADD_METHOD_TO(UserController::updateProfile, "/api/users/my/profile", Put);
+  ADD_METHOD_TO(UserController::getUserInfo, "/api/users/{1}", drogon::Get);
+  ADD_METHOD_TO(UserController::getUserStats, "/api/users/{1}/stats", drogon::Get);
+  ADD_METHOD_TO(UserController::searchUsers, "/api/users/search", drogon::Get);
+  ADD_METHOD_TO(UserController::getMyBoats, "/api/users/my/boats", drogon::Get);
+  ADD_METHOD_TO(UserController::updateProfile, "/api/users/my/profile", drogon::Put);
 
   // ---- 情绪数据 ----
-  ADD_METHOD_TO(UserController::getEmotionCalendar, "/api/users/my/emotion-calendar", Get);
-  ADD_METHOD_TO(UserController::getEmotionHeatmap, "/api/users/my/emotion-heatmap", Get);
+  ADD_METHOD_TO(UserController::getEmotionCalendar, "/api/users/my/emotion-calendar", drogon::Get);
+  ADD_METHOD_TO(UserController::getEmotionHeatmap, "/api/users/my/emotion-heatmap", drogon::Get);
 
   METHOD_LIST_END
 

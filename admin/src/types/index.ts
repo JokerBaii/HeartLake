@@ -121,6 +121,10 @@ export interface SensitiveWord {
 
 /** 管理员操作日志，用于审计追踪 */
 export interface OperationLog {
+  admin_id?: string
+  target_type?: string
+  target_id?: string | number
+  details?: string
   id: string | number
   operator: string
   action: string
@@ -138,16 +142,6 @@ export interface DashboardStats {
   today_stones: number
   online_users?: number
   pending_reports: number
-}
-
-/** WebSocket 推送的实时统计增量 */
-export interface RealtimeStats {
-  total_users?: number
-  online_users: number
-  today_stones?: number
-  pending_reports?: number
-  new_report?: number
-  new_moderation?: number
 }
 
 /** 用户增长曲线数据点 */
@@ -188,6 +182,7 @@ export interface TrendingTopic {
 
 /** 热门内容条目，用于 AI 趋势面板 */
 export interface TrendingContentItem {
+  mood?: string
   id: string | number
   content: string
   likes?: number
@@ -244,60 +239,7 @@ export interface ResonanceStats {
   successRate: number
 }
 
-// ── Edge AI ──
-
-/** EdgeAI 子系统状态描述 */
-export interface EdgeAISubsystem {
-  name: string
-  /** running / stopped / degraded */
-  status: string
-  uptime?: number
-  version?: string
-  [key: string]: unknown
-}
-
-/** EdgeAI 整体状态，包含各子系统列表 */
-export interface EdgeAIStatus {
-  subsystems: EdgeAISubsystem[]
-  overall_status: string
-  [key: string]: unknown
-}
-
-/** EdgeAI 性能指标快照 */
-export interface EdgeAIMetrics {
-  cpu_usage?: number
-  memory_usage?: number
-  requests_per_second?: number
-  avg_latency_ms?: number
-  [key: string]: unknown
-}
-
-// ── 系统设置 ──
-
-/** 系统全局配置，对应 GET /admin/config 中的 system 段 */
-export interface SystemConfig {
-  site_name?: string
-  max_stone_length?: number
-  max_daily_stones?: number
-  [key: string]: unknown
-}
-
-/** AI 模块配置 */
-export interface AIConfig {
-  enabled?: boolean
-  model?: string
-  sensitivity?: number
-  [key: string]: unknown
-}
-
 // ── WebSocket ──
-
-/** WebSocket 消息帧结构 */
-export interface WSMessage {
-  type: string
-  data?: unknown
-  token?: string
-}
 
 /** WebSocket 事件监听回调签名 */
 export type WSListener = (data: unknown) => void
@@ -319,27 +261,6 @@ export interface TablePaginationOptions<F = Record<string, unknown>> {
   defaultFilters?: F | null
   /** 搜索前校验钩子，返回 false 可阻止本次搜索 */
   beforeSearch?: (() => boolean | void) | null
-}
-
-// ── 情绪脉搏 ──
-
-/** 情绪温度仪表盘数据 */
-export interface EmotionPulseData {
-  temperature?: number
-  value?: number
-  label?: string
-}
-
-/** 情绪趋势折线数据点（积极/中性/消极三维） */
-export interface EmotionTrendItem {
-  date?: string
-  day?: string
-  positive?: number
-  pos?: number
-  neutral?: number
-  neu?: number
-  negative?: number
-  neg?: number
 }
 
 // ── 敏感码范围 ──
@@ -425,12 +346,5 @@ export interface SaveConfigPayload {
 /** 联邦学习手动聚合请求体 */
 export interface FederatedAggregationParams {
   round?: number
-  [key: string]: unknown
-}
-
-/** HNSW 向量搜索请求体 */
-export interface VectorSearchParams {
-  query: string
-  top_k?: number
   [key: string]: unknown
 }

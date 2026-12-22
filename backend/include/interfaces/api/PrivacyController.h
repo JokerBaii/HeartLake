@@ -32,10 +32,10 @@ public:
     METHOD_LIST_BEGIN
 
     /// 差分隐私保护的湖面情绪统计
-    ADD_METHOD_TO(PrivacyController::getPrivacyStats, "/api/lake/privacy-stats", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(PrivacyController::getPrivacyStats, "/api/lake/privacy-stats", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     /// 隐私预算消耗报告
-    ADD_METHOD_TO(PrivacyController::getPrivacyReport, "/api/lake/privacy-report", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(PrivacyController::getPrivacyReport, "/api/lake/privacy-report", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END
 

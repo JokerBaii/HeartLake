@@ -40,10 +40,10 @@ class PaperBoatController : public drogon::HttpController<PaperBoatController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(PaperBoatController::replyToStone, "/api/boats/reply", Post, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(PaperBoatController::getBoatDetail, "/api/boats/{1}", Get, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(PaperBoatController::getMySentBoats, "/api/boats/sent", Get, "heartlake::filters::SecurityAuditFilter");
-    ADD_METHOD_TO(PaperBoatController::getMyReceivedBoats, "/api/boats/received", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(PaperBoatController::replyToStone, "/api/boats/reply", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(PaperBoatController::getBoatDetail, "/api/boats/{1}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(PaperBoatController::getMySentBoats, "/api/boats/sent", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(PaperBoatController::getMyReceivedBoats, "/api/boats/received", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END
 

@@ -1,3 +1,5 @@
+#include "utils/StringUtils.h"
+#include "utils/Pagination.h"
 #include "interfaces/api/AccountController.h"
 #include "infrastructure/services/DataExportService.h"
 #include "utils/IdGenerator.h"
@@ -15,27 +17,12 @@ using namespace heartlake::controllers;
 using namespace heartlake::utils;
 
 namespace {
-std::string trimAscii(const std::string &value) {
-  size_t start = 0;
-  while (start < value.size() &&
-         std::isspace(static_cast<unsigned char>(value[start]))) {
-    ++start;
-  }
-
-  size_t end = value.size();
-  while (end > start &&
-         std::isspace(static_cast<unsigned char>(value[end - 1]))) {
-    --end;
-  }
-  return value.substr(start, end - start);
-}
-
 std::string normalizeNickname(const std::string &raw) {
-  return Validator::sanitizeHtml(trimAscii(raw));
+  return Validator::sanitizeHtml(heartlake::utils::trimAscii(raw));
 }
 
 std::string normalizeUpperToken(const std::string &raw) {
-  auto token = trimAscii(raw);
+  auto token = heartlake::utils::trimAscii(raw);
   std::transform(token.begin(), token.end(), token.begin(),
                  [](unsigned char c) {
                    return static_cast<char>(std::toupper(c));
@@ -68,7 +55,7 @@ bool requireBoolField(const Json::Value &json, const char *key) {
   if (v.isBool()) return v.asBool();
   if (v.isInt() || v.isUInt()) return v.asInt() != 0;
   if (v.isString()) {
-    auto s = trimAscii(v.asString());
+    auto s = heartlake::utils::trimAscii(v.asString());
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
       return static_cast<char>(std::tolower(c));
     });
@@ -86,7 +73,7 @@ std::string requireVisibilityField(const Json::Value &json) {
   std::string visibility;
   const auto &value = json["profile_visibility"];
   if (value.isString()) {
-    visibility = trimAscii(value.asString());
+    visibility = heartlake::utils::trimAscii(value.asString());
   } else if (value.isBool()) {
     visibility = value.asBool() ? "public" : "private";
   } else if (value.isInt() || value.isUInt()) {
@@ -104,13 +91,6 @@ std::string requireVisibilityField(const Json::Value &json) {
     throw std::invalid_argument("字段取值无效: profile_visibility");
   }
   return visibility;
-}
-
-int extractWindowTotal(const drogon::orm::Result &result) {
-  if (result.empty() || result[0]["total_count"].isNull()) {
-    return 0;
-  }
-  return result[0]["total_count"].as<int>();
 }
 
 ValidationResult validateAvatarUrlOrMediaPath(const std::string &avatarUrl) {
@@ -139,7 +119,7 @@ void AccountController::getAccountInfo(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     auto result =
         dbClient->execSqlSync("SELECT user_id, username, nickname, avatar_url, "
@@ -212,7 +192,7 @@ void AccountController::updateAvatar(
       return;
     }
 
-    std::string avatarUrl = trimAscii(avatarNode.asString());
+    std::string avatarUrl = heartlake::utils::trimAscii(avatarNode.asString());
     if (!avatarUrl.empty()) {
       auto avatarValidation = validateAvatarUrlOrMediaPath(avatarUrl);
       if (!avatarValidation) {
@@ -220,7 +200,7 @@ void AccountController::updateAvatar(
         return;
       }
     }
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     dbClient->execSqlSync(
         "UPDATE users SET avatar_url = NULLIF($1, ''), updated_at = NOW() "
@@ -253,7 +233,7 @@ void AccountController::updateProfile(
       return;
     }
 
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     std::vector<std::string> updates;
     std::vector<std::string> params;
     Json::Value updatedData(Json::objectValue);
@@ -297,7 +277,7 @@ void AccountController::updateProfile(
         callback(ResponseUtil::badRequest("头像地址格式不正确"));
         return;
       }
-      std::string avatarUrl = trimAscii(avatarNode.asString());
+      std::string avatarUrl = heartlake::utils::trimAscii(avatarNode.asString());
       if (!avatarUrl.empty()) {
         auto avatarValidation = validateAvatarUrlOrMediaPath(avatarUrl);
         if (!avatarValidation) {
@@ -315,7 +295,7 @@ void AccountController::updateProfile(
         callback(ResponseUtil::badRequest("性别格式不正确"));
         return;
       }
-      std::string gender = trimAscii((*json)["gender"].asString());
+      std::string gender = heartlake::utils::trimAscii((*json)["gender"].asString());
       auto genderValidation = Validator::length(gender, 0, 32, "性别");
       if (!genderValidation) {
         callback(ResponseUtil::badRequest(genderValidation.errorMessage));
@@ -333,7 +313,7 @@ void AccountController::updateProfile(
       }
       updates.push_back("birthday = NULLIF($" + std::to_string(paramIndex++) +
                         ", '')::date");
-      const auto birthday = trimAscii((*json)["birthday"].asString());
+      const auto birthday = heartlake::utils::trimAscii((*json)["birthday"].asString());
       params.push_back(birthday);
       updatedData["birthday"] = birthday;
     }
@@ -342,7 +322,7 @@ void AccountController::updateProfile(
         callback(ResponseUtil::badRequest("地区格式不正确"));
         return;
       }
-      std::string location = trimAscii((*json)["location"].asString());
+      std::string location = heartlake::utils::trimAscii((*json)["location"].asString());
       auto locationValidation = Validator::length(location, 0, 128, "地区");
       if (!locationValidation) {
         callback(ResponseUtil::badRequest(locationValidation.errorMessage));
@@ -358,7 +338,7 @@ void AccountController::updateProfile(
         callback(ResponseUtil::badRequest("邮箱格式不正确"));
         return;
       }
-      std::string email = trimAscii((*json)["email"].asString());
+      std::string email = heartlake::utils::trimAscii((*json)["email"].asString());
       if (!email.empty()) {
         auto emailValidation = Validator::email(email);
         if (!emailValidation) {
@@ -423,7 +403,7 @@ void AccountController::getAccountStats(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     Json::Value data;
 
@@ -476,7 +456,7 @@ void AccountController::getLoginDevices(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     const auto [page, pageSize] = safePagination(req);
     const int64_t offset = static_cast<int64_t>(page - 1) * pageSize;
 
@@ -511,7 +491,7 @@ void AccountController::getLoginDevices(
       return;
     }
 
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
 
     callback(ResponseUtil::success(ResponseUtil::buildCollectionPayload(
         "devices", devices, total, page, pageSize)));
@@ -533,7 +513,7 @@ void AccountController::removeDevice(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     // 直接删除会话记录，避免移除设备后仍出现在设备列表中
     auto result =
@@ -566,7 +546,7 @@ void AccountController::getLoginLogs(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     const auto [page, pageSize] = safePagination(req);
     const int64_t offset = static_cast<int64_t>(page - 1) * pageSize;
 
@@ -598,7 +578,7 @@ void AccountController::getLoginLogs(
       return;
     }
 
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
 
     callback(ResponseUtil::success(ResponseUtil::buildCollectionPayload(
         "logs", logs, total, page, pageSize)));
@@ -619,7 +599,7 @@ void AccountController::getSecurityEvents(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     const auto [page, pageSize] = safePagination(req);
     const int64_t offset = static_cast<int64_t>(page - 1) * pageSize;
 
@@ -649,7 +629,7 @@ void AccountController::getSecurityEvents(
       return;
     }
 
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
 
     callback(ResponseUtil::success(ResponseUtil::buildCollectionPayload(
         "events", events, total, page, pageSize)));
@@ -672,7 +652,7 @@ void AccountController::getPrivacySettings(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     auto result = dbClient->execSqlSync(
         "SELECT profile_visibility, show_online_status, allow_friend_request, "
@@ -718,7 +698,7 @@ void AccountController::updatePrivacySettings(
       return;
     }
 
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     std::string visibility = requireVisibilityField(*json);
     bool showOnline = requireBoolField(*json, "show_online_status");
@@ -769,7 +749,7 @@ void AccountController::getBlockedUsers(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     auto [page, pageSize] = safePagination(req);
     int64_t offset = static_cast<int64_t>(page - 1) * pageSize;
 
@@ -798,7 +778,7 @@ void AccountController::getBlockedUsers(
       return;
     }
 
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
 
     callback(ResponseUtil::success(ResponseUtil::buildCollectionPayload(
         "blocked_users", users, total, page, pageSize)));
@@ -825,7 +805,7 @@ void AccountController::blockUser(
       return;
     }
 
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     auto result = dbClient->execSqlSync(
         "WITH target AS ("
         "  SELECT user_id FROM users WHERE user_id = $2"
@@ -868,7 +848,7 @@ void AccountController::unblockUser(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     dbClient->execSqlSync(
         "DELETE FROM user_blocks WHERE user_id = $1 AND blocked_user_id = $2",
@@ -898,7 +878,7 @@ void AccountController::exportData(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     std::string taskId = IdGenerator::generateUserId();
 
@@ -938,7 +918,7 @@ void AccountController::getExportStatus(
       return;
     }
     auto userId = *userIdOpt;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     auto result = dbClient->execSqlSync(
         "SELECT task_id, status, download_url, created_at, completed_at "
@@ -987,7 +967,7 @@ void AccountController::deactivateAccount(
       return;
     }
 
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     auto result = dbClient->execSqlSync(
         "UPDATE users "
         "SET status = 'deactivated', updated_at = NOW() "
@@ -1029,7 +1009,7 @@ void AccountController::deleteAccountPermanently(
       return;
     }
 
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
     auto trans = dbClient->newTransaction();
 
     // 按依赖顺序删除关联数据

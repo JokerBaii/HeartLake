@@ -1,5 +1,6 @@
 // GitHub 风格情绪贡献热力图组件
 
+import '../../utils/emotion_score.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../utils/mood_colors.dart';
@@ -84,14 +85,9 @@ class _EmotionHeatmapState extends State<EmotionHeatmap>
   Color _getCellColor(Map<String, dynamic>? dayData) {
     if (dayData == null) return Colors.grey.shade200;
 
-    final score = _normalizedScore(dayData);
-    final sentimentScore = _sentimentScore(dayData);
-    final mood = dayData['mood'] as String?;
-    final moodType = mood != null
-        ? MoodColors.fromString(mood)
-        : sentimentScore != null
-            ? MoodColors.fromSentimentScore(sentimentScore)
-            : null;
+    final score = normalizedDayScore(dayData);
+    final moodType =
+        MoodColors.resolve(dayData['mood'] as String?, daySentimentScore(dayData));
     if (moodType == null) return Colors.grey.shade200;
 
     final config = MoodColors.getConfig(moodType);
@@ -101,30 +97,6 @@ class _EmotionHeatmapState extends State<EmotionHeatmap>
     // 用 score 控制饱和度
     final intensity = score.clamp(0.2, 1.0);
     return Color.lerp(Colors.grey.shade100, config.primary, intensity)!;
-  }
-
-  double? _normalizedScore(Map<String, dynamic> dayData) {
-    final score = dayData['score'];
-    if (score is num) {
-      return score.toDouble().clamp(0.0, 1.0);
-    }
-    final rawScore = dayData['raw_score'];
-    if (rawScore is num) {
-      return ((rawScore.toDouble().clamp(-1.0, 1.0) + 1) / 2).clamp(0.0, 1.0);
-    }
-    return null;
-  }
-
-  double? _sentimentScore(Map<String, dynamic> dayData) {
-    final rawScore = dayData['raw_score'];
-    if (rawScore is num) {
-      return rawScore.toDouble().clamp(-1.0, 1.0);
-    }
-    final score = _normalizedScore(dayData);
-    if (score == null) {
-      return null;
-    }
-    return (score * 2 - 1).clamp(-1.0, 1.0);
   }
 
   /// 格式化日期为 YYYY-MM-DD
@@ -409,14 +381,9 @@ class _EmotionHeatmapState extends State<EmotionHeatmap>
       );
     }
 
-    final score = _normalizedScore(dayData);
-    final sentimentScore = _sentimentScore(dayData);
-    final mood = dayData['mood'] as String?;
-    final moodType = mood != null
-        ? MoodColors.fromString(mood)
-        : sentimentScore != null
-            ? MoodColors.fromSentimentScore(sentimentScore)
-            : null;
+    final score = normalizedDayScore(dayData);
+    final moodType =
+        MoodColors.resolve(dayData['mood'] as String?, daySentimentScore(dayData));
     if (moodType == null) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),

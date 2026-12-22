@@ -12,6 +12,7 @@
  *   - getUsersBatch 使用 PostgreSQL ANY(text[]) 批量查询，减少大批量场景的往返次数
  */
 
+#include "utils/Pagination.h"
 #include "application/UserApplicationService.h"
 #include "utils/BusinessRules.h"
 #include "utils/RequestHelper.h"
@@ -71,13 +72,6 @@ execSqlSyncWithStringParams(const drogon::orm::DbClientPtr &dbClient,
   default:
     throw std::invalid_argument("SQL 参数数量超出支持范围");
   }
-}
-
-int extractWindowTotal(const drogon::orm::Result &result,
-                       const std::string &column = "total_count") {
-  return result.empty() || result[0][column].isNull()
-             ? 0
-             : result[0][column].as<int>();
 }
 
 void addUserAliases(Json::Value &user) {
@@ -357,7 +351,7 @@ Json::Value UserApplicationService::searchUsers(const std::string &keyword,
       throw std::out_of_range("搜索页码超出范围");
     }
 
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
 
     return buildPaginatedUsersResponse(users, total, page, pageSize);
 

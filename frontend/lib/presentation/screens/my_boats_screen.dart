@@ -3,6 +3,7 @@
 // 展示当前用户发送的所有纸船（评论）记录。
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/interaction_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/websocket_manager.dart';
@@ -118,21 +119,6 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
     _rebuildBoatIndices();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   bool _removeBoatById(String boatId) {
     final index = _boatIndexById[boatId];
     if (index == null) return false;
@@ -195,7 +181,7 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
         }
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'MyBoatsScreen._loadMyBoats');
+      reportAppError(error, stackTrace, 'MyBoatsScreen._loadMyBoats');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -425,7 +411,7 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
                                       ),
                                     );
                                   } catch (error, stackTrace) {
-                                    _reportUiError(
+                                    reportAppError(
                                       error,
                                       stackTrace,
                                       'MyBoatsScreen.openStoneDetail',

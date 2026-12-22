@@ -19,12 +19,6 @@ constexpr const char kTempFriendAliasedColumns[] =
     "tf.temp_friend_id, tf.user1_id, tf.user2_id, tf.source, tf.source_id, "
     "tf.status, tf.upgraded_to_friend, tf.created_at, tf.expires_at";
 
-int readRemainingSeconds(const drogon::orm::Row &row) {
-  return row["seconds_remaining"].isNull()
-             ? 0
-             : clampRemainingSeconds(row["seconds_remaining"].as<int>());
-}
-
 void emitTempFriendLifecycleEvent(
     const std::string &eventType, const std::string &tempFriendId,
     const std::string &user1Id, const std::string &user2Id,
@@ -74,7 +68,7 @@ void TempFriendController::getMyTempFriends(
       return;
     }
     auto &currentUserId = *userIdOpt2;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     // 查询临时好友列表
     auto querySql =
@@ -91,14 +85,13 @@ void TempFriendController::getMyTempFriends(
         "CASE "
         "  WHEN tf.user1_id = $1 THEN u2.avatar_url "
         "  ELSE u1.avatar_url "
-        "END as friend_avatar, "
-        "EXTRACT(EPOCH FROM (tf.expires_at - NOW())) as seconds_remaining "
+        "END as friend_avatar "
         "FROM temp_friends tf "
         "LEFT JOIN users u1 ON tf.user1_id = u1.user_id "
         "LEFT JOIN users u2 ON tf.user2_id = u2.user_id "
         "WHERE (tf.user1_id = $1 OR tf.user2_id = $1) "
         "AND tf.status = 'active' "
-        "AND tf.expires_at >= NOW() "
+        "AND (tf.expires_at IS NULL OR tf.expires_at > NOW()) "
         "ORDER BY tf.created_at DESC";
 
     auto result = dbClient->execSqlSync(querySql, currentUserId);
@@ -118,10 +111,7 @@ void TempFriendController::getMyTempFriends(
                                      : row["friend_avatar"].as<std::string>();
       friend_["source"] = row["source"].as<std::string>();
       friend_["created_at"] = row["created_at"].as<std::string>();
-      friend_["expires_at"] = row["expires_at"].as<std::string>();
-      int secRemaining = readRemainingSeconds(row);
-      friend_["seconds_remaining"] = secRemaining;
-      friend_["hours_remaining"] = remainingHoursFromSeconds(secRemaining);
+      friend_["expires_at"] = row["expires_at"].isNull() ? Json::Value() : Json::Value(row["expires_at"].as<std::string>());
 
       friends.append(friend_);
     }
@@ -149,18 +139,17 @@ void TempFriendController::getTempFriendDetail(
       return;
     }
     auto &currentUserId = *userIdOpt4;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     auto querySql =
         std::string("SELECT ") + kTempFriendAliasedColumns +
         ", "
         "CASE "
-        "  WHEN tf.status = 'active' AND tf.expires_at < NOW() THEN 'expired' "
+        "  WHEN tf.status = 'active' AND tf.expires_at <= NOW() THEN 'expired' "
         "  ELSE tf.status "
         "END AS effective_status, "
         "u1.nickname as user1_nickname, u1.avatar_url as user1_avatar, "
-        "u2.nickname as user2_nickname, u2.avatar_url as user2_avatar, "
-        "EXTRACT(EPOCH FROM (tf.expires_at - NOW())) as seconds_remaining "
+        "u2.nickname as user2_nickname, u2.avatar_url as user2_avatar "
         "FROM temp_friends tf "
         "LEFT JOIN users u1 ON tf.user1_id = u1.user_id "
         "LEFT JOIN users u2 ON tf.user2_id = u2.user_id "
@@ -180,10 +169,7 @@ void TempFriendController::getTempFriendDetail(
     data["status"] = row["effective_status"].as<std::string>();
     data["source"] = row["source"].as<std::string>();
     data["created_at"] = row["created_at"].as<std::string>();
-    data["expires_at"] = row["expires_at"].as<std::string>();
-    int secRemaining = readRemainingSeconds(row);
-    data["seconds_remaining"] = secRemaining;
-    data["hours_remaining"] = remainingHoursFromSeconds(secRemaining);
+    data["expires_at"] = row["expires_at"].isNull() ? Json::Value() : Json::Value(row["expires_at"].as<std::string>());
     data["upgraded_to_friend"] = row["upgraded_to_friend"].as<bool>();
 
     // 判断对方是谁
@@ -241,7 +227,7 @@ void TempFriendController::deleteTempFriend(
       return;
     }
     auto &currentUserId = *userIdOpt5;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     // 更新状态为expired而不是删除
     auto updateSql = "UPDATE temp_friends "
@@ -249,7 +235,7 @@ void TempFriendController::deleteTempFriend(
                      "WHERE temp_friend_id = $1 "
                      "AND (user1_id = $2 OR user2_id = $2) "
                      "AND status = 'active' "
-                     "AND expires_at >= NOW() "
+                     "AND (expires_at IS NULL OR expires_at > NOW()) "
                      "RETURNING temp_friend_id, user1_id, user2_id";
 
     auto result = dbClient->execSqlSync(updateSql, tempFriendId, currentUserId);
@@ -288,18 +274,17 @@ void TempFriendController::checkTempFriendStatus(
       return;
     }
     auto &currentUserId = *userIdOpt6;
-    auto dbClient = app().getDbClient("default");
+    auto dbClient = drogon::app().getDbClient("default");
 
     // 检查临时好友关系
     auto querySql =
         std::string("SELECT ") + kTempFriendAliasedColumns +
-        ", "
-        "EXTRACT(EPOCH FROM (tf.expires_at - NOW())) as seconds_remaining "
+        " "
         "FROM temp_friends tf "
         "WHERE ((tf.user1_id = $1 AND tf.user2_id = $2) "
         "OR (tf.user1_id = $2 AND tf.user2_id = $1)) "
         "AND tf.status = 'active' "
-        "AND tf.expires_at >= NOW()";
+        "AND (tf.expires_at IS NULL OR tf.expires_at > NOW())";
 
     auto result = dbClient->execSqlSync(querySql, currentUserId, targetUserId);
 
@@ -308,10 +293,7 @@ void TempFriendController::checkTempFriendStatus(
       auto row = *rowOpt;
       data["is_temp_friend"] = true;
       data["temp_friend_id"] = row["temp_friend_id"].as<std::string>();
-      data["expires_at"] = row["expires_at"].as<std::string>();
-      int secRemaining = readRemainingSeconds(row);
-      data["seconds_remaining"] = secRemaining;
-      data["hours_remaining"] = remainingHoursFromSeconds(secRemaining);
+      data["expires_at"] = row["expires_at"].isNull() ? Json::Value() : Json::Value(row["expires_at"].as<std::string>());
     } else {
       data["is_temp_friend"] = false;
     }

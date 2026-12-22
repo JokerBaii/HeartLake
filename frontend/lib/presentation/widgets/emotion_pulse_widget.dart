@@ -1,6 +1,7 @@
 // 情绪脉搏 - 光遇风格呼吸光球
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/edge_ai_service.dart';
 import '../../di/service_locator.dart';
 
@@ -48,21 +49,6 @@ class _EmotionPulseWidgetState extends State<EmotionPulseWidget>
     'surprised': Color(0xFFFFAB40),
     'neutral': Color(0xFF90CAF9),
   };
-
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   void _showLoadFailure(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -141,7 +127,7 @@ class _EmotionPulseWidgetState extends State<EmotionPulseWidget>
         _loadErrorMessage = null;
       });
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'EmotionPulseWidget._loadPulse');
+      reportAppError(error, stackTrace, 'EmotionPulseWidget._loadPulse');
       if (!mounted) return;
       setState(() {
         _loadErrorMessage = '情绪脉搏加载失败，请稍后重试';

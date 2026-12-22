@@ -1,7 +1,7 @@
 // 互动服务
 //
 // 处理石头的涟漪（点赞）和纸船（评论）等社交互动操作，
-// 以及限时会话、消息收发和内容删除功能。
+// 以及匿名会话、消息收发和内容删除功能。
 // 对示例石头（showcase_stone_ 前缀）做只读保护，禁止互动操作。
 // 依赖 BaseService 提供的 HTTP 方法，依赖 StoneService 代理石头删除。
 
@@ -39,7 +39,7 @@ abstract class InteractionDataSource {
 
 /// 互动服务
 ///
-/// 封装涟漪、纸船、限时会话等社交互动接口。
+/// 封装涟漪、纸船、匿名会话等社交互动接口。
 /// 所有写操作会先校验输入参数，并对示例石头做只读拦截。
 class InteractionService extends BaseService implements InteractionDataSource {
   @override
@@ -205,9 +205,9 @@ class InteractionService extends BaseService implements InteractionDataSource {
     };
   }
 
-  /// 发起限时会话（基于石头作者建立临时连接）
+  /// 发起匿名会话（基于石头作者建立连接）
   ///
-  /// 用户通过石头发起与作者的限时聊天，后端会创建一个有过期时间的 connection。
+  /// 从石头发起与作者的聊天。
   @override
   Future<Map<String, dynamic>> createConnectionByStone(String stoneId) async {
     if (_isReadonlyShowcaseStone(stoneId)) {

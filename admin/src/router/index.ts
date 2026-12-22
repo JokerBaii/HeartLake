@@ -18,7 +18,7 @@ declare module 'vue-router' {
   }
 }
 import { useAppStore } from '@/stores'
-import { clearPendingRequests } from "@/api"
+import { clearPendingRequests } from '@/api/pending'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -29,15 +29,15 @@ const router = createRouter({
       component: () => import('@/layouts/MainLayout.vue'),
       redirect: '/dashboard',
       children: [
-        { path: 'dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '湖面总览', requiresAuth: true } },
-        { path: 'users', component: () => import('@/views/Users.vue'), meta: { title: '旅人关怀', requiresAuth: true, requiredRole: 'admin' } },
-        { path: 'content', component: () => import('@/views/Content.vue'), meta: { title: '石头与纸船', requiresAuth: true, requiredRole: 'admin' } },
-        { path: 'moderation', component: () => import('@/views/Moderation.vue'), meta: { title: '温暖守护', requiresAuth: true, requiredRole: 'admin' } },
-        { path: 'reports', component: () => import('@/views/Reports.vue'), meta: { title: '求助处理', requiresAuth: true, requiredRole: 'admin' } },
-        { path: 'sensitive-words', component: () => import('@/views/SensitiveWords.vue'), meta: { title: '风险词典', requiresAuth: true, requiredRole: 'admin' } },
-        { path: 'logs', component: () => import('@/views/Logs.vue'), meta: { title: '服务记录', requiresAuth: true, requiredRole: 'admin' } },
-        { path: 'settings', component: () => import('@/views/Settings.vue'), meta: { title: '系统偏好', requiresAuth: true, requiredRole: 'super_admin' } },
-        { path: 'edge-ai', component: () => import('@/views/EdgeAI.vue'), meta: { title: '智能辅助', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '概览', requiresAuth: true } },
+        { path: 'users', component: () => import('@/views/Users.vue'), meta: { title: '用户管理', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'content', component: () => import('@/views/Content.vue'), meta: { title: '内容管理', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'moderation', component: () => import('@/views/Moderation.vue'), meta: { title: '内容审核', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'reports', component: () => import('@/views/Reports.vue'), meta: { title: '举报处理', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'sensitive-words', component: () => import('@/views/SensitiveWords.vue'), meta: { title: '敏感词', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'logs', component: () => import('@/views/Logs.vue'), meta: { title: '操作日志', requiresAuth: true, requiredRole: 'admin' } },
+        { path: 'settings', component: () => import('@/views/Settings.vue'), meta: { title: '系统设置', requiresAuth: true, requiredRole: 'super_admin' } },
+        { path: 'edge-ai', component: () => import('@/views/EdgeAI.vue'), meta: { title: 'AI监控', requiresAuth: true, requiredRole: 'admin' } },
       ]
     },
     // 403 权限不足页面
@@ -68,7 +68,7 @@ const ROLE_HIERARCHY: Record<string, number> = {
  * @param requiredRole - 路由 meta 中声明的最低角色
  * @returns 用户权限 >= 要求权限时返回 true
  */
-function hasRequiredRole(userRole: string | undefined, requiredRole: string): boolean {
+export function hasRequiredRole(userRole: string | undefined, requiredRole: string): boolean {
   return (ROLE_HIERARCHY[userRole || ''] ?? 0) >= (ROLE_HIERARCHY[requiredRole] ?? 0)
 }
 

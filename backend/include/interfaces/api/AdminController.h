@@ -35,35 +35,35 @@ class AdminController : public drogon::HttpController<AdminController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(AdminController::login, "/api/admin/login", Post, Options);
+    ADD_METHOD_TO(AdminController::login, "/api/admin/login", drogon::Post, drogon::Options);
 
-    ADD_METHOD_TO(AdminController::logout, "/api/admin/logout", Post, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::logout, "/api/admin/logout", drogon::Post, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getInfo, "/api/admin/info", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getInfo, "/api/admin/info", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getTrendingTopics, "/api/admin/stats/trending-topics", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getTrendingTopics, "/api/admin/stats/trending-topics", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getRealtimeStats, "/api/admin/stats/realtime", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getRealtimeStats, "/api/admin/stats/realtime", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getDashboardStats, "/api/admin/stats/dashboard", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getDashboardStats, "/api/admin/stats/dashboard", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getUserGrowthStats, "/api/admin/stats/user-growth", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getUserGrowthStats, "/api/admin/stats/user-growth", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getMoodDistribution, "/api/admin/stats/mood-distribution", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getMoodDistribution, "/api/admin/stats/mood-distribution", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getMoodTrend, "/api/admin/stats/mood-trend", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getMoodTrend, "/api/admin/stats/mood-trend", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getActiveTimeStats, "/api/admin/stats/active-time", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getActiveTimeStats, "/api/admin/stats/active-time", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getHighRiskUsers, "/api/admin/risk/high-risk-users", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getHighRiskUsers, "/api/admin/risk/high-risk-users", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getHighRiskEvents, "/api/admin/risk/events", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getHighRiskEvents, "/api/admin/risk/events", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getUserRiskHistory, "/api/admin/risk/user/{user_id}/history", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getUserRiskHistory, "/api/admin/risk/user/{user_id}/history", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::handleRiskEvent, "/api/admin/risk/event/{event_id}/handle", Post, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::handleRiskEvent, "/api/admin/risk/event/{event_id}/handle", drogon::Post, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
-    ADD_METHOD_TO(AdminController::getSecurityAudit, "/api/admin/security/audit", Get, Options, "heartlake::filters::AdminAuthFilter");
+    ADD_METHOD_TO(AdminController::getSecurityAudit, "/api/admin/security/audit", drogon::Get, drogon::Options, "heartlake::filters::AdminAuthFilter");
 
     METHOD_LIST_END
 

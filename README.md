@@ -155,7 +155,7 @@ HeartLake 是一套匿名情绪社区系统，包含 Flutter 移动端、Vue 3 �
 - 用户认证链由 `/api/auth/anonymous`、`/api/auth/recover`、`/api/auth/refresh` 组成。服务端返回短期访问令牌、`refresh_token`、`session_id`，首次匿名登录还会返回 `recovery_key`。
 - 用户端和管理端分开使用两套 PASETO 密钥。用户 token 负载含 `sub / iss / iat / exp`，管理员 token 额外携带 `role`，后端 `PasetoUtil` 会缓存密钥并校验过期时间。
 - Flutter 端把 `token`、`refresh_token`、`user_id`、`session_id` 放进 `FlutterSecureStorage`，昵称、设备号和偏好走 `SharedPreferences`。401 响应统一走 refresh 链，不再靠页面各自重登。
-- 咨询链是显式端到端加密。移动端 `E2EEncryption` 和后端 `E2EEncryption` 都使用 `X25519 + HKDF-SHA256 + AES-256-GCM`；`ConsultationController` 只存 `ciphertext / iv / tag`，服务端不落明文。
+- Flutter 咨询页只提供本地预约和对话预览。后端保留独立的咨询会话和密文消息接口，当前客户端没有调用这些接口。
 - 移动端 `ApiClient` 支持可选证书 pinning，读取 `ENABLE_CERT_PINNING` 和 `CERT_SHA256_PINS`；生产启用后按证书 SHA-256 指纹校验。
 - 用户 API 经过 `SecurityAuditFilter`，管理 API 经过 `AdminAuthFilter`。管理侧会继续做 `RBACManager` 的路径级权限检查；CORS 只允许 `CORS_ALLOWED_ORIGIN` 显式列出的来源。
 - 限流由 `RateLimitFilter` 负责，普通 API 默认 `100` 次/分钟，AI API 默认 `20` 次/分钟；WebSocket 握手需要 query `token`，已连上后走 `auth_success / ping / pong` 保活链。
@@ -202,13 +202,16 @@ HeartLake 是一套匿名情绪社区系统，包含 Flutter 移动端、Vue 3 �
 - `POST /api/stones/{id}/ripples`：平均 `9.77ms`，`p95 17.77ms`
 - WebSocket `120` 并发连接：`120/120` 建连成功，握手平均 `42.67ms`，`p95 51.62ms`
 
+## 本地验证
+
+`./scripts/verify-2c2g.sh` 构建后端和管理端，并运行 C++、Flutter、管理端、Rust 网关和 Python 脚本测试。模型推理检查及环境准备见[测试验证与压测手册](docs/06_测试验证与压测手册.md)。
+
 ## 常用命令
 
 ```bash
 ssh heartlake-server
 curl -fsS http://121.41.195.165/api/health
 curl -I -fsS http://121.41.195.165/admin/
-./scripts/verify-2c2g.sh
 ./scripts/docker-test.sh
 ./scripts/docker-up.sh server-lite-local heartlake-server
 ./scripts/docker-up.sh server-lite-backend-local heartlake-server

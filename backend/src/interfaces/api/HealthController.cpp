@@ -30,8 +30,8 @@ void HealthController::health(
   result["version"] = "3.0";
   result["timestamp"] = trantor::Date::now().toFormattedString(false);
 
-  auto resp = HttpResponse::newHttpJsonResponse(result);
-  resp->setStatusCode(k200OK);
+  auto resp = drogon::HttpResponse::newHttpJsonResponse(result);
+  resp->setStatusCode(drogon::k200OK);
   callback(resp);
 }
 
@@ -80,8 +80,8 @@ void HealthController::healthDetailed(
                   // Redis 正常
                   (*result)["redis_status"] = "ok";
 
-                  auto resp = HttpResponse::newHttpJsonResponse(*result);
-                  resp->setStatusCode(k200OK);
+                  auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+                  resp->setStatusCode(drogon::k200OK);
                   (*callbackPtr)(resp);
                 },
                 [result, callbackPtr](const std::exception &) {
@@ -90,8 +90,8 @@ void HealthController::healthDetailed(
                   (*result)["redis_error"] = "connection_failed";
                   (*result)["status"] = "degraded";
 
-                  auto resp = HttpResponse::newHttpJsonResponse(*result);
-                  resp->setStatusCode(k200OK);
+                  auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+                  resp->setStatusCode(drogon::k200OK);
                   (*callbackPtr)(resp);
                 },
                 "PING");
@@ -101,8 +101,8 @@ void HealthController::healthDetailed(
             (*result)["redis_error"] = "connection_failed";
             (*result)["status"] = "degraded";
 
-            auto resp = HttpResponse::newHttpJsonResponse(*result);
-            resp->setStatusCode(k200OK);
+            auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+            resp->setStatusCode(drogon::k200OK);
             (*callbackPtr)(resp);
           }
         },
@@ -119,16 +119,16 @@ void HealthController::healthDetailed(
                 [result, callbackPtr](const drogon::nosql::RedisResult &) {
                   (*result)["redis_status"] = "ok";
 
-                  auto resp = HttpResponse::newHttpJsonResponse(*result);
-                  resp->setStatusCode(k200OK);
+                  auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+                  resp->setStatusCode(drogon::k200OK);
                   (*callbackPtr)(resp);
                 },
                 [result, callbackPtr](const std::exception &) {
                   (*result)["redis_status"] = "error";
                   (*result)["redis_error"] = "connection_failed";
 
-                  auto resp = HttpResponse::newHttpJsonResponse(*result);
-                  resp->setStatusCode(k200OK);
+                  auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+                  resp->setStatusCode(drogon::k200OK);
                   (*callbackPtr)(resp);
                 },
                 "PING");
@@ -136,8 +136,8 @@ void HealthController::healthDetailed(
             (*result)["redis_status"] = "unavailable";
             (*result)["redis_error"] = "connection_failed";
 
-            auto resp = HttpResponse::newHttpJsonResponse(*result);
-            resp->setStatusCode(k200OK);
+            auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+            resp->setStatusCode(drogon::k200OK);
             (*callbackPtr)(resp);
           }
         });
@@ -154,16 +154,16 @@ void HealthController::healthDetailed(
           [result, callbackPtr](const drogon::nosql::RedisResult &) {
             (*result)["redis_status"] = "ok";
 
-            auto resp = HttpResponse::newHttpJsonResponse(*result);
-            resp->setStatusCode(k200OK);
+            auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+            resp->setStatusCode(drogon::k200OK);
             (*callbackPtr)(resp);
           },
           [result, callbackPtr](const std::exception &) {
             (*result)["redis_status"] = "error";
             (*result)["redis_error"] = "connection_failed";
 
-            auto resp = HttpResponse::newHttpJsonResponse(*result);
-            resp->setStatusCode(k200OK);
+            auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+            resp->setStatusCode(drogon::k200OK);
             (*callbackPtr)(resp);
           },
           "PING");
@@ -171,8 +171,8 @@ void HealthController::healthDetailed(
       (*result)["redis_status"] = "unavailable";
       (*result)["redis_error"] = "connection_failed";
 
-      auto resp = HttpResponse::newHttpJsonResponse(*result);
-      resp->setStatusCode(k200OK);
+      auto resp = drogon::HttpResponse::newHttpJsonResponse(*result);
+      resp->setStatusCode(drogon::k200OK);
       (*callbackPtr)(resp);
     }
   }

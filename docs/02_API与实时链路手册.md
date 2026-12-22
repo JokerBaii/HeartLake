@@ -81,21 +81,9 @@
 - 权限错误：直接返回鉴权失败
 - AI / 推荐降级：显式标注 `degraded` 或来源字段
 
-## 4. 咨询端到端加密链
+## 4. 后端咨询会话与密文消息接口
 
-```text
-+----------------------+      +----------------------+      +----------------------+
-| createSession        |----->| key-exchange         |----->| sendMessage          |
-| session_id           |      | server_public_key    |      | ciphertext / iv/tag  |
-+----------+-----------+      | salt                 |      +----------+-----------+
-           |                  +----------+-----------+                 |
-           |                             |                             |
-           v                             v                             v
-+----------------------+      +----------------------+      +----------------------+
-| Flutter E2E          |----->| session key ready    |----->| getMessages          |
-| X25519 + HKDF + GCM  |      | refuse plaintext     |      | client-side decrypt  |
-+----------------------+      +----------------------+      +----------------------+
-```
+以下接口由后端提供。Flutter 咨询页当前仅在本地运行演示流程。
 
 - `POST /api/consultation/session`
   创建咨询会话并返回 `session_id`。
@@ -104,7 +92,7 @@
 - `POST /api/consultation/message`
   请求体必须带 `encrypted = { ciphertext, iv, tag }`，后端只存密文。
 - `GET /api/consultation/messages/{sessionId}`
-  返回加密信封，移动端解密失败会显式标记，而不是当作空消息。
+  分页返回加密消息信封。
 
 ## 5. 隐私与账号安全接口
 

@@ -32,9 +32,9 @@ class ReportController : public drogon::HttpController<ReportController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(ReportController::createReport, "/api/reports", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(ReportController::createReport, "/api/reports", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(ReportController::getMyReports, "/api/reports/my", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(ReportController::getMyReports, "/api/reports/my", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END
 

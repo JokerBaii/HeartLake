@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
 import '../../data/datasources/interaction_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
@@ -77,21 +78,6 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
   late AnimationController _heartAnimationController;
   late Animation<double> _heartScaleAnimation;
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   String _resolveMessage(
     Object error, {
     required String fallback,
@@ -121,15 +107,9 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
   }
 
   /// 从石头的 moodType 或 sentimentScore 推断情绪类型
-  MoodType get _stoneMood {
-    if (widget.stone.moodType != null) {
-      return MoodColors.fromString(widget.stone.moodType);
-    }
-    if (widget.stone.sentimentScore != null) {
-      return MoodColors.fromSentimentScore(widget.stone.sentimentScore!);
-    }
-    return MoodType.neutral;
-  }
+  MoodType get _stoneMood =>
+      MoodColors.resolve(widget.stone.moodType, widget.stone.sentimentScore) ??
+      MoodType.neutral;
 
   bool _isAiBoat(Map<String, dynamic> boat) => boat['is_ai_reply'] == true;
 
@@ -346,7 +326,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
         _isLoading = false;
       });
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'loading boats for stone detail');
+      reportAppError(error, stackTrace, 'loading boats for stone detail');
       if (!mounted) return;
       setState(() {
         _boatsErrorMessage = _resolveMessage(
@@ -413,7 +393,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'sending ripple from stone detail');
+      reportAppError(error, stackTrace, 'sending ripple from stone detail');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -493,7 +473,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'sending boat from stone detail');
+      reportAppError(error, stackTrace, 'sending boat from stone detail');
       if (mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(

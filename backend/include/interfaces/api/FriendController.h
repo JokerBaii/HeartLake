@@ -39,21 +39,21 @@ class FriendController : public drogon::HttpController<FriendController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(FriendController::sendFriendRequest, "/api/friends/request", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::sendFriendRequest, "/api/friends/request", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::acceptFriendRequest, "/api/friends/accept/{1}", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::acceptFriendRequest, "/api/friends/accept/{1}", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::rejectFriendRequest, "/api/friends/reject/{1}", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::rejectFriendRequest, "/api/friends/reject/{1}", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::removeFriend, "/api/friends/{1}", Delete, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::removeFriend, "/api/friends/{1}", drogon::Delete, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::getFriends, "/api/friends", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::getFriends, "/api/friends", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::getPendingRequests, "/api/friends/requests/pending", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::getPendingRequests, "/api/friends/requests/pending", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::sendMessage, "/api/friends/{1}/messages", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::sendMessage, "/api/friends/{1}/messages", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(FriendController::getMessages, "/api/friends/{1}/messages", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(FriendController::getMessages, "/api/friends/{1}/messages", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END
 

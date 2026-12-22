@@ -102,11 +102,9 @@ PrivateEmotionStats DifferentialPrivacyEngine::aggregateWithPrivacy(double epsil
         );
 
         double rawDistribution[7] = {0};
-        int totalStones = 0;
         for (const auto& row : moodResult) {
             std::string mood = row["mood_type"].as<std::string>();
             int cnt = row["cnt"].as<int>();
-            totalStones += cnt;
             for (size_t i = 0; i < kMoodLabels.size(); ++i) {
                 if (kMoodLabels[i] == mood) {
                     rawDistribution[i] = static_cast<double>(cnt);

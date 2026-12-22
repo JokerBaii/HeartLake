@@ -3,6 +3,7 @@
 // 展示其他用户对我的石头的匿名回应。
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/user_service.dart';
 import '../../data/datasources/websocket_manager.dart';
@@ -116,21 +117,6 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
     _rebuildBoatIndices();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   bool _removeBoatById(String boatId) {
     final index = _boatIndexById[boatId];
     if (index == null) return false;
@@ -188,7 +174,7 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
         if (mounted) setState(() => _isLoading = false);
       }
     } catch (error, stackTrace) {
-      _reportUiError(
+      reportAppError(
         error,
         stackTrace,
         'ReceivedBoatsScreen._loadReceivedBoats',
@@ -305,7 +291,7 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
                                     ),
                                   );
                                 } catch (error, stackTrace) {
-                                  _reportUiError(
+                                  reportAppError(
                                     error,
                                     stackTrace,
                                     'ReceivedBoatsScreen.openStoneDetail',

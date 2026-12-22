@@ -290,7 +290,6 @@ void refreshBoatTempFriendshipAsync(const std::string &userId,
   }
 
   const auto tempFriendId = drogon::utils::getUuid();
-  const auto expiresAt = trantor::Date::date().after(24 * 3600);
   const std::string uid1 = std::min(userId, stoneOwnerId);
   const std::string uid2 = std::max(userId, stoneOwnerId);
 
@@ -298,21 +297,15 @@ void refreshBoatTempFriendshipAsync(const std::string &userId,
   dbClient->execSqlAsync(
       "INSERT INTO temp_friends (temp_friend_id, user1_id, user2_id, "
       "requester_id, source, source_id, status, expires_at) "
-      "VALUES ($1, $2, $3, $4, 'boat', $5, 'active', $6) "
-      "ON CONFLICT ON CONSTRAINT unique_temp_friendship DO UPDATE SET "
-      "requester_id = EXCLUDED.requester_id, "
-      "source = 'boat', "
-      "source_id = EXCLUDED.source_id, "
-      "expires_at = GREATEST(temp_friends.expires_at, EXCLUDED.expires_at), "
-      "status = 'active' "
-      "RETURNING temp_friend_id, expires_at",
+      "VALUES ($1, $2, $3, $4, 'boat', $5, 'active', NULL) "
+      "ON CONFLICT ON CONSTRAINT unique_temp_friendship DO NOTHING "
+      "RETURNING temp_friend_id",
       [uid1, uid2, userId](const drogon::orm::Result &result) {
         if (result.empty()) {
           return;
         }
         Json::Value extra(Json::objectValue);
         extra["source"] = "boat";
-        extra["expires_at"] = result[0]["expires_at"].as<std::string>();
         extra["triggered_by"] = userId;
         emitTempFriendLifecycleEvent(
             "temp_friend_created",
@@ -325,7 +318,7 @@ void refreshBoatTempFriendshipAsync(const std::string &userId,
         LOG_ERROR << "Failed to refresh boat temp friendship for boat " << boatId
                   << ": " << e.base().what();
       },
-      tempFriendId, uid1, uid2, userId, boatId, expiresAt.toDbStringLocal());
+      tempFriendId, uid1, uid2, userId, boatId);
 }
 
 void assessBoatPsychologicalRiskAsync(const std::string &userId,
@@ -1283,7 +1276,7 @@ Json::Value InteractionApplicationService::createConnectionForStone(
     auto insertResult = dbClient->execSqlSync(
         "INSERT INTO connections (connection_id, user_id, target_user_id, "
         "stone_id, status, created_at, expires_at) "
-        "VALUES ($1, $2, $3, $4, 'active', NOW(), NOW() + INTERVAL '24 hours') "
+        "VALUES ($1, $2, $3, $4, 'active', NOW(), NULL) "
         "RETURNING connection_id, user_id, target_user_id, stone_id, status, "
         "created_at, expires_at",
         connectionId, userId, targetUserId, stoneId);
@@ -1329,7 +1322,7 @@ InteractionApplicationService::createConnection(const std::string &targetUserId,
     auto insertResult = dbClient->execSqlSync(
         "INSERT INTO connections (connection_id, user_id, target_user_id, "
         "status, created_at, expires_at) "
-        "VALUES ($1, $2, $3, 'active', NOW(), NOW() + INTERVAL '24 hours') "
+        "VALUES ($1, $2, $3, 'active', NOW(), NULL) "
         "RETURNING connection_id, user_id, target_user_id, stone_id, status, "
         "created_at, expires_at",
         connectionId, userId, targetUserId);

@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
 import '../../data/datasources/stone_service.dart';
 import '../../data/datasources/cache_service.dart';
@@ -71,21 +72,6 @@ class StoneProvider with ChangeNotifier {
         _cache = cache ?? CacheService(),
         _wsManager = wsManager ?? WebSocketManager() {
     _initWebSocketListeners();
-  }
-
-  void _reportProviderError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
   }
 
   bool _resolveHasMore(
@@ -208,7 +194,7 @@ class StoneProvider with ChangeNotifier {
       _invalidateCache();
       notifyListeners();
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'StoneProvider._handleNewStone',
@@ -223,7 +209,7 @@ class StoneProvider with ChangeNotifier {
 
     final boatCount = extractBoatCount(data);
     if (boatCount == null) {
-      _reportProviderError(
+      reportAppError(
         StateError('boat_update payload 缺少 boat_count'),
         StackTrace.current,
         'StoneProvider._handleBoatUpdate',
@@ -246,7 +232,7 @@ class StoneProvider with ChangeNotifier {
 
     final rippleCount = extractRippleCount(data);
     if (rippleCount == null) {
-      _reportProviderError(
+      reportAppError(
         StateError('ripple_update payload 缺少 ripple_count'),
         StackTrace.current,
         'StoneProvider._handleRippleUpdate',
@@ -280,7 +266,7 @@ class StoneProvider with ChangeNotifier {
 
     final boatCount = extractBoatCount(data);
     if (boatCount == null) {
-      _reportProviderError(
+      reportAppError(
         StateError('boat_deleted payload 缺少 boat_count'),
         StackTrace.current,
         'StoneProvider._handleBoatDeleted',
@@ -303,7 +289,7 @@ class StoneProvider with ChangeNotifier {
 
     final rippleCount = extractRippleCount(data);
     if (rippleCount == null) {
-      _reportProviderError(
+      reportAppError(
         StateError('ripple_deleted payload 缺少 ripple_count'),
         StackTrace.current,
         'StoneProvider._handleRippleDeleted',
@@ -353,14 +339,14 @@ class StoneProvider with ChangeNotifier {
         );
         notifyListeners();
       } else {
-        _reportProviderError(
+        reportAppError(
           StateError(result['message']?.toString() ?? '加载湖面气象失败'),
           StackTrace.current,
           'StoneProvider.loadLakeWeather',
         );
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'StoneProvider.loadLakeWeather',
@@ -431,7 +417,7 @@ class StoneProvider with ChangeNotifier {
             notifyListeners();
             return;
           } catch (error, stackTrace) {
-            _reportProviderError(
+            reportAppError(
               error,
               stackTrace,
               'StoneProvider.loadStones.invalidCache',
@@ -465,7 +451,7 @@ class StoneProvider with ChangeNotifier {
         });
       } else {
         final message = result['message']?.toString() ?? '石头列表加载失败';
-        _reportProviderError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'StoneProvider.loadStones',
@@ -473,7 +459,7 @@ class StoneProvider with ChangeNotifier {
         _errorMessage = message;
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'StoneProvider.loadStones',
@@ -518,7 +504,7 @@ class StoneProvider with ChangeNotifier {
         _errorMessage = null;
       } else {
         final message = result['message']?.toString() ?? '加载更多失败，请稍后重试';
-        _reportProviderError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'StoneProvider.loadMore',
@@ -526,7 +512,7 @@ class StoneProvider with ChangeNotifier {
         _errorMessage = message;
       }
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'StoneProvider.loadMore',
@@ -567,7 +553,7 @@ class StoneProvider with ChangeNotifier {
       }
       return result;
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'StoneProvider.throwStone',
@@ -588,7 +574,7 @@ class StoneProvider with ChangeNotifier {
       }
       return result;
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'StoneProvider.deleteStone',

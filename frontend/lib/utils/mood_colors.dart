@@ -72,6 +72,12 @@ class MoodColorConfig {
 /// 支持从字符串名称、情感分数推断情绪类型，
 /// 并提供创建背景渐变和湖面渐变的便捷方法。
 class MoodColors {
+  /// 显式情绪优先，缺少情绪和分数时由调用方决定空状态。
+  static MoodType? resolve(String? mood, double? score) {
+    if (mood != null) return fromString(mood);
+    return score == null ? null : fromSentimentScore(score);
+  }
+
   MoodColors._();
 
   /// 情绪色彩映射表

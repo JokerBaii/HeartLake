@@ -1,9 +1,9 @@
 /**
- * 表格分页、搜索、重置与 loading 状态的通用 composable。
+ * 表格分页、搜索、重置的通用 composable。
  *
  * 使用方式：
  * ```ts
- * const { pagination, tableLoading, handleSearch, buildParams } = useTablePagination(fetchData, {
+ * const { pagination, handleSearch, buildParams } = useTablePagination(fetchData, {
  *   filters: myFilters,
  *   defaultFilters: { status: '' },
  *   beforeSearch: () => { if (invalid) return false },
@@ -17,13 +17,13 @@
  * - beforeSearch 钩子返回 false 可阻止本次搜索（用于前端校验）
  */
 
-import { reactive, ref } from 'vue'
+import { reactive } from 'vue'
 import type { TablePaginationOptions } from '@/types'
 
 /**
  * @param fetchData - 数据拉取函数，分页/搜索/重置后自动调用
  * @param options - 可选配置：默认页大小、筛选条件、搜索前校验
- * @returns 分页状态、loading 标志、事件处理函数、参数构建器
+ * @returns 分页状态、事件处理函数、参数构建器
  */
 export function useTablePagination(fetchData: () => void, options: TablePaginationOptions = {}) {
   const {
@@ -38,9 +38,6 @@ export function useTablePagination(fetchData: () => void, options: TablePaginati
     pageSize: defaultPageSize,
     total: 0,
   })
-
-  // 表格 loading 状态，供调用方直接绑定 v-loading
-  const tableLoading = ref(false)
 
   /** 切换每页条数时回到第一页，避免越界 */
   const handleSizeChange = (size: number) => {
@@ -71,11 +68,6 @@ export function useTablePagination(fetchData: () => void, options: TablePaginati
     fetchData()
   }
 
-  /** 仅重置页码（不触发请求），用于外部手动控制场景 */
-  const resetPage = () => {
-    pagination.page = 1
-  }
-
   /**
    * 构建分页请求参数。
    * 内部 camelCase (pageSize) 发送给后端时转为 snake_case (page_size)，
@@ -99,12 +91,10 @@ export function useTablePagination(fetchData: () => void, options: TablePaginati
 
   return {
     pagination,
-    tableLoading,
     handleSizeChange,
     handleCurrentChange,
     handleSearch,
     handleReset,
-    resetPage,
     buildParams,
   }
 }

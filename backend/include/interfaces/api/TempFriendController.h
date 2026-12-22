@@ -1,13 +1,5 @@
 /**
- * 临时好友控制器 - 24小时限时社交关系
- *
- * 实现"心湖"特色的临时好友机制：用户因石头或纸船互动自动建立的
- * 临时关系，24小时后自动失效。在有效期内双方可以聊天。
- * 历史上的手动直连和手动升级永久好友入口已经下线。
- *
- * 设计理念：降低社交压力，让用户在安全的时间窗口内
- * 自然地建立连接，避免永久关系带来的心理负担。
- *
+ * 纸船互动建立联系人，双方均可手动移除。
  * 所有端点经 SecurityAuditFilter 进行 PASETO 令牌校验。
  */
 
@@ -39,24 +31,24 @@ public:
   METHOD_LIST_BEGIN
 
   ADD_METHOD_TO(TempFriendController::createTempFriend, "/api/temp-friends",
-                Post, "heartlake::filters::SecurityAuditFilter");
+                drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(TempFriendController::getMyTempFriends, "/api/temp-friends",
-                Get, "heartlake::filters::SecurityAuditFilter");
+                drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(TempFriendController::getTempFriendDetail,
-                "/api/temp-friends/{1}", Get,
+                "/api/temp-friends/{1}", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(TempFriendController::upgradeToPermanent,
-                "/api/temp-friends/{1}/upgrade", Post,
+                "/api/temp-friends/{1}/upgrade", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(TempFriendController::deleteTempFriend, "/api/temp-friends/{1}",
-                Delete, "heartlake::filters::SecurityAuditFilter");
+                drogon::Delete, "heartlake::filters::SecurityAuditFilter");
 
   ADD_METHOD_TO(TempFriendController::checkTempFriendStatus,
-                "/api/temp-friends/check/{1}", Get,
+                "/api/temp-friends/check/{1}", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
 
   METHOD_LIST_END
@@ -81,7 +73,7 @@ public:
    *
    * @param req HTTP 请求
    * @param callback 响应回调
-   * @return 临时好友列表，包含剩余有效时间
+   * @return 临时好友列表
    */
   void
   getMyTempFriends(const HttpRequestPtr &req,
@@ -135,7 +127,7 @@ public:
    * @param req HTTP 请求
    * @param callback 响应回调
    * @param targetUserId 目标用户ID
-   * @return 是否存在临时好友关系、剩余时间
+   * @return 是否存在临时好友关系
    */
   void
   checkTempFriendStatus(const HttpRequestPtr &req,

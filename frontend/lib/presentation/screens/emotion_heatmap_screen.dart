@@ -5,6 +5,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
+import '../../utils/emotion_score.dart';
 import '../../data/datasources/user_service.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
@@ -77,21 +79,6 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   /// 初始化 WebSocket 实时同步：获取用户ID、加入 lake 房间、注册事件监听
   Future<void> _initRealtimeSync() async {
     _currentUserId = await StorageUtil.getUserId();
@@ -160,7 +147,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(
+      reportAppError(
           error, stackTrace, 'EmotionHeatmapScreen._loadHeatmapData');
       if (mounted) {
         setState(() {
@@ -189,8 +176,8 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
       final dayData = Map<String, dynamic>.from(
           (entry.value as Map).cast<String, dynamic>());
       final mood = _normalizeMood(dayData['mood']);
-      final score = _extractNormalizedScore(dayData);
-      final rawScore = _extractSentimentScore(dayData);
+      final score = normalizedDayScore(dayData);
+      final rawScore = daySentimentScore(dayData);
       if (mood == null && score == null && rawScore == null) {
         continue;
       }
@@ -216,30 +203,6 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     return text;
   }
 
-  double? _extractNormalizedScore(Map<String, dynamic> dayData) {
-    final score = dayData['score'];
-    if (score is num) {
-      return score.toDouble().clamp(0.0, 1.0);
-    }
-    final rawScore = dayData['raw_score'];
-    if (rawScore is num) {
-      return ((rawScore.toDouble().clamp(-1.0, 1.0) + 1) / 2).clamp(0.0, 1.0);
-    }
-    return null;
-  }
-
-  double? _extractSentimentScore(Map<String, dynamic> dayData) {
-    final rawScore = dayData['raw_score'];
-    if (rawScore is num) {
-      return rawScore.toDouble().clamp(-1.0, 1.0);
-    }
-    final score = dayData['score'];
-    if (score is num) {
-      return (score.toDouble().clamp(0.0, 1.0) * 2 - 1).clamp(-1.0, 1.0);
-    }
-    return null;
-  }
-
   /// 根据热力图数据生成情绪洞察文案
   ///
   /// 分析维度：近7天均值趋势、连续积极天数、一周中情绪最佳的星期几
@@ -256,7 +219,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
       final dayData = data[key];
       if (dayData != null) {
-        final score = _extractNormalizedScore(dayData);
+        final score = normalizedDayScore(dayData);
         if (score == null) continue;
         recentTotal += score;
         recentCount++;
@@ -279,7 +242,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
       final key =
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
       final dayData = data[key];
-      final score = dayData != null ? _extractNormalizedScore(dayData) : null;
+      final score = dayData != null ? normalizedDayScore(dayData) : null;
       if (score != null && score >= 0.6) {
         positiveStreak++;
       } else {
@@ -294,13 +257,13 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     for (final entry in data.entries) {
       try {
         final date = DateTime.parse(entry.key);
-        final score = _extractNormalizedScore(entry.value);
+        final score = normalizedDayScore(entry.value);
         if (score == null) {
           continue;
         }
         weekdayScores.putIfAbsent(date.weekday, () => []).add(score);
       } catch (error, stackTrace) {
-        _reportUiError(
+        reportAppError(
           error,
           stackTrace,
           'EmotionHeatmapScreen._generateInsights(${entry.key})',

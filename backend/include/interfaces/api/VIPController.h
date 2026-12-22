@@ -36,15 +36,15 @@ class VIPController : public HttpController<VIPController> {
 public:
     METHOD_LIST_BEGIN
 
-    ADD_METHOD_TO(VIPController::getVIPStatus, "/api/vip/status", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(VIPController::getVIPStatus, "/api/vip/status", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(VIPController::getPrivileges, "/api/vip/privileges", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(VIPController::getPrivileges, "/api/vip/privileges", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(VIPController::checkFreeCounseling, "/api/vip/counseling/check", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(VIPController::checkFreeCounseling, "/api/vip/counseling/check", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(VIPController::bookCounseling, "/api/vip/counseling/book", Post, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(VIPController::bookCounseling, "/api/vip/counseling/book", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
-    ADD_METHOD_TO(VIPController::getAICommentFrequency, "/api/vip/ai-comment-frequency", Get, "heartlake::filters::SecurityAuditFilter");
+    ADD_METHOD_TO(VIPController::getAICommentFrequency, "/api/vip/ai-comment-frequency", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     METHOD_LIST_END
 

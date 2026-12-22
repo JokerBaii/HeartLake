@@ -1,6 +1,8 @@
 /**
  * 用户控制器 - 匿名登录 + 关键词恢复
  */
+#include "utils/StringUtils.h"
+#include "utils/Pagination.h"
 #include "interfaces/api/UserController.h"
 #include "application/UserApplicationService.h"
 #include "infrastructure/di/ServiceLocator.h"
@@ -38,31 +40,16 @@ std::string intimacyLevelZhForUser(const std::string &level) {
   return "初识";
 }
 
-std::string trimAscii(const std::string &value) {
-  size_t start = 0;
-  while (start < value.size() &&
-         std::isspace(static_cast<unsigned char>(value[start]))) {
-    ++start;
-  }
-
-  size_t end = value.size();
-  while (end > start &&
-         std::isspace(static_cast<unsigned char>(value[end - 1]))) {
-    --end;
-  }
-  return value.substr(start, end - start);
-}
-
 std::string normalizeNickname(const std::string &raw) {
-  return Validator::sanitizeHtml(trimAscii(raw));
+  return Validator::sanitizeHtml(heartlake::utils::trimAscii(raw));
 }
 
 std::string normalizeBio(const std::string &raw) {
-  return Validator::sanitizeHtml(trimAscii(raw));
+  return Validator::sanitizeHtml(heartlake::utils::trimAscii(raw));
 }
 
 std::string normalizeUpperToken(const std::string &raw) {
-  auto token = trimAscii(raw);
+  auto token = heartlake::utils::trimAscii(raw);
   std::transform(token.begin(), token.end(), token.begin(),
                  [](unsigned char c) {
                    return static_cast<char>(std::toupper(c));
@@ -85,17 +72,6 @@ bool hasCompatibleConfirmation(const Json::Value *json,
                      [&](const char *candidate) {
                        return confirmation == candidate;
                      });
-}
-
-int extractWindowTotal(const drogon::orm::Result &result,
-                       const std::string &column = "total_count") {
-  return result.empty() || result[0][column].isNull()
-             ? 0
-             : result[0][column].as<int>();
-}
-
-int64_t paginationOffset(int page, int pageSize) {
-  return static_cast<int64_t>(page - 1) * static_cast<int64_t>(pageSize);
 }
 
 constexpr int64_t kRefreshTokenTtlSeconds = 30LL * 24 * 3600;
@@ -122,7 +98,7 @@ std::string sha256Hex(const std::string &value) {
 }
 
 std::string extractClientIp(const HttpRequestPtr &req) {
-  const auto xRealIp = trimAscii(req->getHeader("X-Real-IP"));
+  const auto xRealIp = heartlake::utils::trimAscii(req->getHeader("X-Real-IP"));
   if (!xRealIp.empty()) {
     return xRealIp.substr(0, 45);
   }
@@ -130,7 +106,7 @@ std::string extractClientIp(const HttpRequestPtr &req) {
 }
 
 std::string deriveDeviceType(const HttpRequestPtr &req) {
-  const auto userAgent = toLowerAscii(trimAscii(req->getHeader("User-Agent")));
+  const auto userAgent = toLowerAscii(heartlake::utils::trimAscii(req->getHeader("User-Agent")));
   if (userAgent.find("android") != std::string::npos) {
     return "android";
   }
@@ -155,9 +131,9 @@ std::string deriveDeviceType(const HttpRequestPtr &req) {
 }
 
 std::string deriveDeviceName(const HttpRequestPtr &req) {
-  auto deviceName = trimAscii(req->getHeader("X-Device-Name"));
+  auto deviceName = heartlake::utils::trimAscii(req->getHeader("X-Device-Name"));
   if (deviceName.empty()) {
-    deviceName = trimAscii(req->getHeader("User-Agent"));
+    deviceName = heartlake::utils::trimAscii(req->getHeader("User-Agent"));
   }
   if (deviceName.empty()) {
     deviceName = "HeartLake Client";
@@ -177,7 +153,7 @@ std::optional<std::string> extractBearerToken(const HttpRequestPtr &req) {
   if (authHeader.rfind("Bearer ", 0) != 0) {
     return std::nullopt;
   }
-  const auto token = trimAscii(authHeader.substr(7));
+  const auto token = heartlake::utils::trimAscii(authHeader.substr(7));
   if (token.empty()) {
     return std::nullopt;
   }
@@ -577,7 +553,7 @@ void UserController::refreshToken(
     const auto json = req->getJsonObject();
     const auto requestRefreshToken =
         json && json->isMember("refresh_token")
-            ? trimAscii((*json)["refresh_token"].asString())
+            ? heartlake::utils::trimAscii((*json)["refresh_token"].asString())
             : std::string{};
 
     const auto refreshSession =
@@ -853,7 +829,7 @@ void UserController::getMyBoats(
     auto [page, page_size] = safePagination(req);
 
     auto dbClient = drogon::app().getDbClient("default");
-    const int64_t offset = paginationOffset(page, page_size);
+    const int64_t offset = heartlake::utils::paginationOffset(page, page_size);
     auto result = dbClient->execSqlSync(
         "SELECT b.boat_id, b.stone_id, s.user_id AS stone_user_id, "
         "b.content, b.boat_style, b.created_at, "
@@ -871,7 +847,7 @@ void UserController::getMyBoats(
       callback(ResponseUtil::badRequest("页码超出范围，请返回上一页重试"));
       return;
     }
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
 
     Json::Value boats(Json::arrayValue);
     for (const auto &row : result) {
@@ -945,7 +921,7 @@ void UserController::updateProfile(
         callback(ResponseUtil::badRequest("头像地址格式不正确"));
         return;
       }
-      const auto avatarUrl = trimAscii((*json)["avatar_url"].asString());
+      const auto avatarUrl = heartlake::utils::trimAscii((*json)["avatar_url"].asString());
       auto avatarValidation = validateAvatarUrlOrMediaPath(avatarUrl);
       if (!avatarValidation) {
         callback(ResponseUtil::badRequest(avatarValidation.errorMessage));

@@ -2,6 +2,7 @@
 //
 // 与好友的实时消息收发页面。
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/friend_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/websocket_manager.dart';
@@ -72,27 +73,12 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   String? _validateFriendId(String value) {
     try {
       InputValidator.validateUUID(value, '好友ID');
       return null;
     } on ValidationException catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'FriendChatScreen._validateFriendId');
+      reportAppError(error, stackTrace, 'FriendChatScreen._validateFriendId');
       return error.message;
     }
   }
@@ -168,7 +154,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
       });
       _scrollToBottom();
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'FriendChatScreen._loadMessages');
+      reportAppError(error, stackTrace, 'FriendChatScreen._loadMessages');
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -236,7 +222,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
         _scrollToBottom();
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'FriendChatScreen._sendMessage');
+      reportAppError(error, stackTrace, 'FriendChatScreen._sendMessage');
       if (mounted) {
         setState(() {
           _isSending = false;

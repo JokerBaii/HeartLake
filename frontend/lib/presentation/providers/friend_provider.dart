@@ -1,12 +1,13 @@
 // 好友状态管理
 //
-// 仅维护当前仍在使用的两类关系：正式好友和临时好友。
+// 仅维护当前仍在使用的两类关系：正式好友和互动联系人。
 // 手动好友申请已下线，不再保留待处理请求的本地影子状态。
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../utils/app_error.dart';
 import '../../data/datasources/friend_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/temp_friend_service.dart';
@@ -67,21 +68,6 @@ class FriendProvider with ChangeNotifier {
   String? _tempFriendId(Map<String, dynamic> item) =>
       item['temp_friend_id']?.toString();
 
-  void _reportProviderError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   void _replaceFriends(List<Map<String, dynamic>> friends) {
     _friends = friends;
     _rebuildFriendIndex();
@@ -96,7 +82,7 @@ class FriendProvider with ChangeNotifier {
     try {
       await fetchTempFriends();
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'FriendProvider._refreshTempFriendsFromRealtime',
@@ -223,7 +209,7 @@ class FriendProvider with ChangeNotifier {
       }
       return result;
     } catch (error, stackTrace) {
-      _reportProviderError(error, stackTrace, 'FriendProvider.fetchFriends');
+      reportAppError(error, stackTrace, 'FriendProvider.fetchFriends');
       rethrow;
     } finally {
       _isLoading = false;
@@ -245,11 +231,11 @@ class FriendProvider with ChangeNotifier {
         notifyListeners();
         _tempFriendsError = null;
       } else {
-        _tempFriendsError = result['message']?.toString() ?? '临时好友列表加载失败';
+        _tempFriendsError = result['message']?.toString() ?? '互动联系人列表加载失败';
       }
       return result;
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'FriendProvider.fetchTempFriends',
@@ -267,7 +253,7 @@ class FriendProvider with ChangeNotifier {
       }
       return result;
     } catch (error, stackTrace) {
-      _reportProviderError(error, stackTrace, 'FriendProvider.removeFriend');
+      reportAppError(error, stackTrace, 'FriendProvider.removeFriend');
       rethrow;
     }
   }
@@ -281,7 +267,7 @@ class FriendProvider with ChangeNotifier {
       }
       return result;
     } catch (error, stackTrace) {
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'FriendProvider.deleteTempFriend',

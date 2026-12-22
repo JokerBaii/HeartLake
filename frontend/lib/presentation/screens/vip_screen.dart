@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/app_error.dart';
 import '../../data/datasources/vip_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
@@ -86,21 +87,6 @@ class _VIPScreenState extends State<VIPScreen>
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   String _resolveMessage(
     Object error, {
     required String fallback,
@@ -172,7 +158,7 @@ class _VIPScreenState extends State<VIPScreen>
         _isLoading = false;
       });
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'loading vip status');
+      reportAppError(error, stackTrace, 'loading vip status');
       if (!mounted) return;
       setState(() {
         _statusErrorMessage = _resolveMessage(
@@ -213,7 +199,7 @@ class _VIPScreenState extends State<VIPScreen>
         _privilegesLoading = false;
       });
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'loading vip privileges');
+      reportAppError(error, stackTrace, 'loading vip privileges');
       if (!mounted) return;
       setState(() {
         _privilegesErrorMessage = _resolveMessage(

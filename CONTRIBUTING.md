@@ -8,6 +8,7 @@
 - `frontend/`：Flutter 客户端
 - `admin/`：Vue 3 管理端
 - `docs/`：现行手册
+- `backend/quic_gateway/`：Rust 连接管理与实时消息分发
 - `scripts/`：构建、部署、验证脚本
 
 ## 当前工作方式
@@ -22,9 +23,6 @@
 ```bash
 ./scripts/verify-2c2g.sh
 ./scripts/docker-test.sh
-cd admin && npm run lint && npm run build
-cd backend && cmake --build build-2c2g -j2
-cd frontend && flutter analyze
 git diff --check
 ```
 

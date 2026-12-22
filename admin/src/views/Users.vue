@@ -1,5 +1,5 @@
 <!--
-  旅人关怀（用户管理）页面
+  用户关怀（用户管理）页面
 
   功能：
   - 按用户ID、昵称（300ms 防抖）、状态筛选用户列表
@@ -10,41 +10,6 @@
 
 <template>
   <div class="users-page ops-page ops-page--compact">
-    <OpsDashboardDeck
-      compact
-      eyebrow="旅人"
-      title="旅人关怀"
-      :heading-chip="`${activeTravelerCount} 正常`"
-      metric-label="旅人总数"
-      :metric-value="summaryItems[0]?.value || '0'"
-      metric-unit="位"
-      :metric-description="usersOverviewDescription"
-      section-note="值守重点"
-      :overview-cards="travelerOverviewCards"
-      :overview-highlights="travelerOverviewHighlights"
-      :focus-card="travelerFocusCard"
-      rhythm-title="活跃分布"
-      :rhythm-chip="travelerPeakLabel"
-      :rhythm-badge="`${activeTravelerCount} 活跃`"
-      :rhythm-items="travelerRhythmItems"
-      activity-title="旅人动态"
-      :activity-chip="latestActiveMeta.value"
-      :activity-rows="travelerActivityRows"
-      guide-title="关怀建议"
-      :guide-chip="engagementLabel"
-      :guide-headline="usersGuideHeadline"
-      :guide-copy="usersGuideCopy"
-      guide-pulse-label="当前关怀评分"
-      :guide-pulse-value="travelerGuidePulseValue"
-      :guide-pulse-note="travelerGuidePulseNote"
-      :guide-items="usersGuideItems"
-    >
-      <template #actions>
-        <button type="button" class="overview-action" @click="handleSearch">搜索旅人</button>
-        <button type="button" class="overview-action" @click="handleReset">重置视角</button>
-      </template>
-    </OpsDashboardDeck>
-
     <el-card shadow="never" class="table-card ops-table-card">
       <el-alert
         v-if="usersError"
@@ -55,19 +20,8 @@
         class="ops-inline-alert"
       />
 
-      <div class="ops-soft-toolbar users-table-toolbar">
-        <div class="users-table-copy">
-          <h3>旅人列表</h3>
-          <p>统一查看身份、活跃与产出，快速判断该先关注谁。</p>
-          <div class="ops-toolbar-meta">
-            <span class="ops-toolbar-meta__item">当前页 {{ users.length }} 人</span>
-            <span class="ops-toolbar-meta__item">活跃 {{ activeTravelerCount }} 人</span>
-            <span class="ops-toolbar-meta__item"
-              >产出 {{ formatCount(totalStones + totalBoats) }} 条</span
-            >
-          </div>
-        </div>
-        <el-form :model="filters" inline aria-label="用户筛选" class="users-inline-filter">
+      <div class="ops-soft-toolbar">
+        <el-form :model="filters" inline aria-label="用户筛选" @submit.prevent="handleSearch">
           <el-form-item label="用户ID">
             <el-input v-model="filters.userId" placeholder="请输入用户ID" clearable />
           </el-form-item>
@@ -98,48 +52,31 @@
         </el-form>
       </div>
 
-      <el-table v-loading="loading" :data="users" stripe style="width: 100%" aria-label="用户列表">
-        <el-table-column label="旅人档案" min-width="286">
-          <template #default="{ row }">
-            <div class="traveler-identity traveler-identity--rich">
-              <div class="traveler-identity__avatar">
-                {{ getTravelerInitial(row) }}
+      <el-table v-loading="loading" :data="users" style="width: 100%" aria-label="用户列表">
+        <el-table-column label="用户" min-width="200">
+          <template #default="{ row }"
+            ><div class="identity">
+              <b>{{ getTravelerInitial(row) }}</b>
+              <div>
+                <strong>{{ row.nickname || '匿名用户' }}</strong
+                ><small>{{ row.username || row.user_id }}</small>
               </div>
-              <div class="traveler-identity__copy">
-                <strong>{{ row.nickname || '未命名旅人' }}</strong>
-                <span>@{{ row.username || row.user_id }}</span>
-                <div class="traveler-identity__meta">
-                  <em>{{ row.user_id }}</em>
-                  <i :class="row.status === 'active' ? 'is-active' : 'is-banned'">
-                    {{ row.status === 'active' ? '正常陪伴' : '限制中' }}
-                  </i>
-                </div>
-              </div>
-            </div>
-          </template>
+            </div></template
+          >
         </el-table-column>
-        <el-table-column label="活跃轨迹" width="200">
-          <template #default="{ row }">
-            <div class="activity-meta">
-              <strong>{{ getActivityNote(row.last_active_at) }}</strong>
-              <span>{{ row.last_active_at || '暂无记录' }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="互动画像" width="228">
-          <template #default="{ row }">
-            <div class="user-stats">
-              <article class="user-stat-pill is-stone">
-                <span>投石</span>
-                <strong>{{ row.stones_count || 0 }}</strong>
-              </article>
-              <article class="user-stat-pill is-boat">
-                <span>纸船</span>
-                <strong>{{ row.boat_count || 0 }}</strong>
-              </article>
-            </div>
-          </template>
-        </el-table-column>
+        <el-table-column label="石头" width="78" align="center"
+          ><template #default="{ row }">{{ row.stones_count ?? 0 }}</template></el-table-column
+        >
+        <el-table-column label="纸船" width="78" align="center"
+          ><template #default="{ row }">{{ row.boat_count ?? 0 }}</template></el-table-column
+        >
+        <el-table-column
+          label="最近活跃"
+          prop="last_active_at"
+          :formatter="dateColumn"
+          width="166"
+        />
+        <el-table-column label="注册时间" prop="created_at" :formatter="dateColumn" width="166" />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag :type="row.status === 'active' ? 'success' : 'danger'">
@@ -147,15 +84,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="入湖时间" width="188">
-          <template #default="{ row }">
-            <div class="registration-meta">
-              <strong>{{ row.created_at || '暂无记录' }}</strong>
-              <span>{{ getRegistrationNote(row.created_at) }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" fixed="right" width="180">
+        <el-table-column label="操作" fixed="right" width="128">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleViewDetail(row)"> 详情 </el-button>
             <el-button v-if="row.status === 'active'" type="danger" link @click="handleBan(row)">
@@ -166,19 +95,17 @@
         </el-table-column>
         <template #empty>
           <el-empty
-            :description="usersError ? '旅人列表暂未刷新出来' : '当前没有符合条件的旅人'"
+            :description="usersError ? '用户列表暂未刷新出来' : '当前没有符合条件的用户'"
             :image-size="88"
           />
         </template>
       </el-table>
 
       <div class="pagination-wrapper">
-        <el-pagination
-          v-model:current-page="pagination.page"
-          v-model:page-size="pagination.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="pagination.total"
-          layout="total, sizes, prev, pager, next, jumper"
+        <TablePagination
+          :pagination="pagination"
+          :sizes="[10, 20, 50, 100]"
+          jumper
           @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
         />
@@ -310,22 +237,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, onUnmounted } from 'vue'
+import { dateColumn } from '@/utils/tableDate'
+import TablePagination from '@/components/TablePagination.vue'
+import { promptReason } from '@/utils/promptReason'
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import api, { isRequestCanceled } from '@/api'
-import OpsDashboardDeck from '@/components/OpsDashboardDeck.vue'
 import { normalizeCollectionResponse, normalizePayloadRecord } from '@/utils/collectionPayload'
 import { getErrorMessage } from '@/utils/errorHelper'
 import { useTablePagination } from '@/composables/useTablePagination'
-import {
-  createDeckActivityRows,
-  createDeckFocusCard,
-  createDeckGuideItems,
-  createDeckOverviewHighlights,
-  createDeckOverviewCards,
-  createDeckRhythmItems,
-} from '@/utils/opsDashboardDeck'
 import type { AdvancedRecommendationItem, User } from '@/types'
 
 const loading = ref(false)
@@ -362,129 +283,6 @@ const defaultFilters = {
 
 const filters = reactive({ ...defaultFilters })
 
-const formatCount = (value: number) => value.toLocaleString()
-
-const userPageStats = computed(() => {
-  let activeCount = 0
-  let bannedCount = 0
-  let stonesCount = 0
-  let boatsCount = 0
-  let latestUser: User | null = null
-  let latestTimestamp = 0
-
-  users.value.forEach((item) => {
-    if (item.status === 'active') activeCount += 1
-    if (item.status === 'banned') bannedCount += 1
-    stonesCount += Number(item.stones_count || 0)
-    boatsCount += Number(item.boat_count || 0)
-
-    const timestamp = formatRecentTime(item.last_active_at).timestamp
-    if (timestamp >= latestTimestamp) {
-      latestTimestamp = timestamp
-      latestUser = item
-    }
-  })
-
-  return {
-    activeCount,
-    bannedCount,
-    stonesCount,
-    boatsCount,
-    totalOutput: stonesCount + boatsCount,
-    latestUser,
-  }
-})
-
-const summaryItems = computed(() => {
-  return [
-    {
-      label: '旅人总数',
-      value: formatCount(Number(pagination.total || 0)),
-      note: '当前筛选下的总账号数',
-      tone: 'lake' as const,
-    },
-    {
-      label: '正常状态',
-      value: formatCount(userPageStats.value.activeCount),
-      note: '当前页可直接服务的账号',
-      tone: 'sage' as const,
-    },
-    {
-      label: '封禁处置',
-      value: formatCount(userPageStats.value.bannedCount),
-      note: '当前页仍处于限制中的账号',
-      tone: 'rose' as const,
-    },
-    {
-      label: '互动产出',
-      value: formatCount(userPageStats.value.totalOutput),
-      note: `投石 ${formatCount(userPageStats.value.stonesCount)} · 纸船 ${formatCount(userPageStats.value.boatsCount)}`,
-      tone: 'amber' as const,
-    },
-  ]
-})
-
-const activeTravelerCount = computed(() => userPageStats.value.activeCount)
-const bannedTravelerCount = computed(() => userPageStats.value.bannedCount)
-const totalStones = computed(() => userPageStats.value.stonesCount)
-const totalBoats = computed(() => userPageStats.value.boatsCount)
-
-const usersVizBars = computed(() => [
-  {
-    label: '活跃',
-    value: activeTravelerCount.value,
-    display: formatCount(activeTravelerCount.value),
-  },
-  {
-    label: '封禁',
-    value: bannedTravelerCount.value,
-    display: formatCount(bannedTravelerCount.value),
-  },
-  { label: '投石', value: totalStones.value, display: formatCount(totalStones.value) },
-  { label: '纸船', value: totalBoats.value, display: formatCount(totalBoats.value) },
-])
-
-const engagementScore = computed(() => {
-  const activeRatio = users.value.length ? activeTravelerCount.value / users.value.length : 0
-  const outputBonus = Math.min(30, (totalStones.value + totalBoats.value) / 5)
-  return Math.max(28, Math.min(98, Math.round(activeRatio * 70 + outputBonus)))
-})
-
-const engagementLabel = computed(() => {
-  if (engagementScore.value >= 82) return '良好'
-  if (engagementScore.value >= 60) return '稳定'
-  return '需关注'
-})
-
-const formatRecentTime = (value?: string) => {
-  if (!value) return { timestamp: 0, label: '暂无活跃记录' }
-  const timestamp = new Date(value).getTime()
-  return {
-    timestamp: Number.isNaN(timestamp) ? 0 : timestamp,
-    label: value,
-  }
-}
-
-const getActivityNote = (value?: string) => {
-  if (!value) return '尚未留下活跃轨迹'
-  const diffMinutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000))
-  if (Number.isNaN(diffMinutes)) return '时间格式待确认'
-  if (diffMinutes <= 10) return '刚刚回到湖面'
-  if (diffMinutes <= 60) return `${diffMinutes} 分钟内活跃`
-  if (diffMinutes <= 24 * 60) return `${Math.floor(diffMinutes / 60)} 小时内活跃`
-  return `${Math.floor(diffMinutes / (24 * 60))} 天前活跃`
-}
-
-const getRegistrationNote = (value?: string) => {
-  if (!value) return '入湖时间待补充'
-  const diffDays = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86400000))
-  if (Number.isNaN(diffDays)) return '时间格式待确认'
-  if (diffDays <= 1) return '近 24 小时入湖'
-  if (diffDays <= 7) return '近一周加入'
-  if (diffDays <= 30) return `${diffDays} 天湖龄`
-  return `${Math.max(1, Math.floor(diffDays / 30))} 个月湖龄`
-}
-
 const getTravelerInitial = (user: User) => {
   const source = (user.nickname || user.username || user.user_id || '旅').trim()
   return source.charAt(0).toUpperCase()
@@ -497,7 +295,7 @@ const formatAlgorithmLabel = (value?: string) => {
     case 'emotion_resonance_hybrid':
       return '混合共鸣'
     case 'user_cf':
-      return '同频旅人'
+      return '同频用户'
     case 'item_cf':
       return '相似心声'
     case 'content_based':
@@ -585,139 +383,6 @@ const loadAdvancedRecommendations = async (userId: string, showFeedback = false)
   }
 }
 
-const latestActiveMeta = computed(() => {
-  const latestUser = userPageStats.value.latestUser
-
-  if (!latestUser) {
-    return {
-      value: '暂无旅人回湖',
-      note: '当前页还没有活跃记录可供判断。',
-    }
-  }
-
-  return {
-    value: latestUser.nickname || latestUser.username || latestUser.user_id,
-    note: `${latestUser.last_active_at || '暂无时间'} · ${getActivityNote(latestUser.last_active_at)}`,
-  }
-})
-
-const travelerSignals = computed(() => {
-  const activeCount = userPageStats.value.activeCount
-  const outputCount = userPageStats.value.totalOutput
-  const averageOutput = users.value.length ? (outputCount / users.value.length).toFixed(1) : '0.0'
-  const filterFocus =
-    filters.status === 'banned'
-      ? '封禁回看'
-      : filters.userId || filters.nickname
-        ? '定向检索'
-        : '旅人总览'
-
-  return [
-    {
-      label: '当前视角',
-      value: filterFocus,
-      note: filters.nickname
-        ? `正在按昵称“${filters.nickname}”缩小范围。`
-        : filters.userId
-          ? `正在定向查看用户 ${filters.userId}。`
-          : '默认浏览全量旅人，优先留意异常状态与高活跃账号。',
-      badge: filters.status ? `状态 ${filters.status}` : '全部状态',
-      tone: 'lake' as const,
-    },
-    {
-      label: '最近回湖',
-      value: latestActiveMeta.value.value,
-      note: latestActiveMeta.value.note,
-      badge: `${formatCount(activeCount)} 人正常`,
-      tone: 'sage' as const,
-    },
-    {
-      label: '互动密度',
-      value: `${averageOutput} / 人`,
-      note: `当前页平均每位旅人留下 ${averageOutput} 条公开或漂流表达。`,
-      badge: `总产出 ${formatCount(outputCount)}`,
-      tone: 'amber' as const,
-    },
-  ]
-})
-
-const usersGuideHeadline = computed(() => {
-  if (bannedTravelerCount.value > 0) return '先回看限制旅人'
-  if (activeTravelerCount.value > 0) return '旅人状态平稳'
-  return '当前旅人侧较安静'
-})
-
-const usersGuideCopy = computed(() => {
-  if (bannedTravelerCount.value > 0) {
-    return `当前页仍有 ${formatCount(bannedTravelerCount.value)} 位账号处于限制中，优先结合最近活跃和产出轨迹判断是否继续限制。`
-  }
-  if (activeTravelerCount.value > 0) {
-    return `优先留意最近回湖和互动密度偏高的账号，避免漏掉需要人工跟进的个体。`
-  }
-  return '当前页暂未呈现明显活跃波动，适合回看筛选条件并准备下一轮定向检索。'
-})
-
-const usersOverviewDescription = computed(() => {
-  if (bannedTravelerCount.value > 0) {
-    return `查看账号状态、活跃轨迹与基础产出，优先处理 ${formatCount(bannedTravelerCount.value)} 位限制中账号，再回看最近回湖旅人。`
-  }
-  return '查看账号状态、活跃轨迹与基础产出，统一判断最近回湖旅人和高互动账号是否需要继续人工关注。'
-})
-
-const travelerOverviewCards = computed(() =>
-  createDeckOverviewCards(summaryItems.value.slice(1, 3)),
-)
-const travelerOverviewHighlights = computed(() =>
-  createDeckOverviewHighlights([
-    {
-      label: '最近回湖',
-      value: latestActiveMeta.value.value,
-      note: latestActiveMeta.value.note,
-      tone: 'lake' as const,
-    },
-    {
-      label: '互动密度',
-      value: travelerSignals.value[2]?.value || '0.0 / 人',
-      note: travelerSignals.value[2]?.note || '当前页暂无互动轨迹。',
-      tone: 'sage' as const,
-    },
-  ]),
-)
-const travelerFocusCard = computed(() =>
-  createDeckFocusCard(summaryItems.value[3], '投石与纸船合并后的当前页总产出。'),
-)
-const travelerRhythmItems = computed(() => createDeckRhythmItems(usersVizBars.value))
-const travelerPeakLabel = computed(() => {
-  const peak = [...usersVizBars.value].sort((a, b) => Number(b.value) - Number(a.value))[0]
-  return peak ? `${peak.label}领先` : '暂无波动'
-})
-const travelerActivityRows = computed(() => createDeckActivityRows(travelerSignals.value))
-const travelerGuidePulseValue = computed(() => `${engagementScore.value} 分`)
-const travelerGuidePulseNote = computed(() => {
-  const totalUsers = Math.max(users.value.length, 1)
-  const activeRatio = Math.round((activeTravelerCount.value / totalUsers) * 100)
-  return `当前页活跃占比 ${activeRatio}% · ${engagementLabel.value}`
-})
-const usersGuideItems = computed(() =>
-  createDeckGuideItems([
-    {
-      label: '限制中账号',
-      value: `${formatCount(bannedTravelerCount.value)} 位`,
-      note: '优先回看仍处于限制中的账号是否需要继续限制。',
-    },
-    {
-      label: '总互动产出',
-      value: `${formatCount(totalStones.value + totalBoats.value)} 条`,
-      note: '最近产出更高的旅人更适合优先回看。',
-    },
-    {
-      label: '关怀评分',
-      value: `${engagementScore.value} 分`,
-      note: '结合活跃占比和公开表达密度形成当前判断。',
-    },
-  ]),
-)
-
 /**
  * 拉取用户列表，兼容后端两种响应格式：
  * - { data: { users, total } }
@@ -783,13 +448,7 @@ const handleViewDetail = (row: User) => {
 
 /** 封禁用户，弹窗输入原因后调用后端接口 */
 const handleBan = async (row: User) => {
-  const { value: reason } = await ElMessageBox.prompt('请输入封禁原因', '封禁用户', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    inputPattern: /\S+/,
-    inputErrorMessage: '请输入封禁原因',
-  }).catch(() => ({ value: null }))
-
+  const reason = await promptReason('封禁用户', '封禁', 1)
   if (!reason) return
 
   try {
@@ -831,175 +490,38 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .users-page {
-  .users-table-toolbar {
-    display: grid;
-    grid-template-columns: minmax(280px, 0.78fr) minmax(0, 1.22fr);
-    gap: 10px;
-    align-items: end;
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
-
-  .users-inline-filter {
-    width: 100%;
+  .identity b {
+    background: var(--hl-accent-soft);
+    color: #096764;
+    border-radius: 50%;
+    width: 36px;
+    line-height: 36px;
+    text-align: center;
     flex: none;
-    justify-content: flex-end;
   }
-
-  @media (max-width: 1200px) {
-    .users-table-toolbar {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .traveler-identity,
-  .activity-meta {
-    display: grid;
-    gap: 3px;
-
-    strong {
-      color: var(--hl-ink);
-      font-size: 13px;
-      font-weight: 700;
-    }
-
-    span {
-      color: var(--hl-ink-soft);
-      font-size: 12px;
-      line-height: 1.5;
-    }
-  }
-
-  .traveler-identity--rich {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-  }
-
-  .traveler-identity__avatar {
-    width: 32px;
-    height: 32px;
-    display: grid;
-    place-items: center;
-    border-radius: 6px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    font-size: 13px;
-    font-weight: 800;
-  }
-
-  .traveler-identity__copy {
+  .identity div {
     min-width: 0;
-    display: grid;
-    gap: 4px;
-
-    span {
-      font-size: 12px;
-    }
-
-    strong {
-      line-height: 1.4;
-    }
-
-    em {
-      color: #64748b;
-      font-size: 11px;
-      font-style: normal;
-      font-family: var(--hl-font-mono);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
   }
-
-  .traveler-identity__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-
-    i {
-      display: inline-flex;
-      align-items: center;
-      min-height: 20px;
-      padding: 0 7px;
-      border-radius: 4px;
-      font-style: normal;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0;
-    }
-
-    i.is-active {
-      background: #dcfce7;
-      color: #166534;
-    }
-
-    i.is-banned {
-      background: #fee2e2;
-      color: #991b1b;
-    }
+  .identity strong,
+  .identity small {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-
-  .user-stats {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+  .identity strong {
+    font-weight: 600;
   }
-
-  .user-stat-pill {
-    display: grid;
-    gap: 3px;
-    min-height: 48px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-
-    span {
-      color: var(--hl-ink-soft);
-      font-size: 11px;
-      line-height: 1.3;
-    }
-
-    strong {
-      color: var(--hl-ink);
-      font-size: 16px;
-      font-weight: 760;
-      letter-spacing: 0;
-    }
+  .identity small {
+    color: var(--hl-ink-soft);
+    font-size: 12px;
+    margin-top: 3px;
   }
-
-  .user-stat-pill.is-stone {
-    border-top: 3px solid #2563eb;
-  }
-
-  .user-stat-pill.is-boat {
-    border-top: 3px solid #0f766e;
-  }
-
-  .registration-meta {
-    display: grid;
-    gap: 4px;
-
-    strong {
-      color: var(--hl-ink);
-      font-size: 12px;
-      font-weight: 700;
-      line-height: 1.45;
-    }
-
-    span {
-      color: var(--hl-ink-soft);
-      font-size: 11px;
-      line-height: 1.5;
-    }
-  }
-
-  .pagination-wrapper {
-    margin-top: 8px;
-    display: flex;
-    justify-content: flex-end;
-  }
-
   .advanced-preview {
     margin-top: 14px;
     display: grid;

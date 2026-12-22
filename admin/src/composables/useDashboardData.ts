@@ -26,10 +26,9 @@ export function useDashboardData() {
   const trendingTopics = ref<TrendingTopic[]>([])
   const aiTrendingContent = ref<TrendingContentItem[]>([])
   const loaderIssues = reactive<Record<string, string>>({})
-  const currentDateTime = ref(dayjs().format('YYYY年MM月DD日 HH:mm'))
 
   const formatNumber = (num: number) =>
-    num >= 10000 ? (num / 10000).toFixed(1) + 'w' : num.toLocaleString()
+    num >= 10000 ? (num / 10000).toFixed(1) + '万' : num.toLocaleString()
 
   /** 统计卡片基础数据。 */
   const stats = reactive({
@@ -64,98 +63,7 @@ export function useDashboardData() {
     Object.entries(loaderIssues).map(([key, message]) => ({ key, message })),
   )
 
-  /** 情绪温度对应的湖面天气模型。 */
-  const lakeWeather = computed(() => {
-    const temp = charts.emotionPulseOption.value.series[0].data[0]?.value ?? 50
-    if (temp > 60)
-      return {
-        icon: '☀️',
-        label: '晴朗',
-        desc: '社区积极',
-        color: '#b67a42',
-        bg: 'linear-gradient(135deg, #f8efe1 0%, #e9b97a 100%)',
-      }
-    if (temp > 30)
-      return {
-        icon: '⛅',
-        label: '多云',
-        desc: '社区平稳',
-        color: '#56717d',
-        bg: 'linear-gradient(135deg, #eef3f5 0%, #acc3cb 100%)',
-      }
-    if (temp > 10)
-      return {
-        icon: '🌧️',
-        label: '小雨',
-        desc: '社区低落',
-        color: '#2f6b78',
-        bg: 'linear-gradient(135deg, #dfecef 0%, #7ba4b0 100%)',
-      }
-    return {
-      icon: '⛈️',
-      label: '暴风雨',
-      desc: '社区消极',
-      color: '#8a4f46',
-      bg: 'linear-gradient(135deg, #efe2df 0%, #bb7d75 100%)',
-    }
-  })
-  const lakeWeatherTemp = computed(
-    () => charts.emotionPulseOption.value.series[0].data[0]?.value ?? 50,
-  )
-
-  /** 天气心情饼图配置。 */
-  const escapeHtml = (str: string | number) =>
-    String(str).replace(
-      /[<>&"']/g,
-      (c: string) =>
-        ({
-          '<': '&lt;',
-          '>': '&gt;',
-          '&': '&amp;',
-          '"': '&quot;',
-          "'": '&#39;',
-        })[c] ?? c,
-    )
-
-  const weatherMoodPieOption = computed(() => {
-    const moodData = charts.moodDistributionOption.value.series[0].data
-    return {
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: 'rgba(15, 28, 34, 0.92)',
-        borderColor: 'rgba(208, 221, 226, 0.16)',
-        borderRadius: 14,
-        padding: [8, 12],
-        textStyle: { color: '#edf5f7', fontSize: 12 },
-        formatter: (p: { marker: string; name: string; percent: number }) => {
-          const name = escapeHtml(p.name)
-          return `${p.marker} ${name}: ${Number(p.percent).toFixed(1)}%`
-        },
-      },
-      legend: {
-        bottom: 0,
-        icon: 'circle',
-        itemGap: 18,
-        textStyle: { color: '#5f7882', fontSize: 12 },
-      },
-      series: [
-        {
-          type: 'pie',
-          radius: ['58%', '80%'],
-          center: ['50%', '42%'],
-          padAngle: 2,
-          itemStyle: { borderRadius: 10, borderColor: '#f8fbfc', borderWidth: 3 },
-          label: { show: false },
-          emphasis: {
-            label: { show: true, fontSize: 12, fontWeight: '600', color: '#1C1B1F' },
-            itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.16)' },
-          },
-          data: moodData,
-        },
-      ],
-    }
-  })
-
+  const temperature = ref<number | null>(null)
   /** 远程加载器集合。 */
   const loaders = useDashboardLoaders({
     stats,
@@ -166,20 +74,17 @@ export function useDashboardData() {
     privacyStats,
     resonanceStats,
     loaderIssues,
+    temperature,
     ...charts,
   })
 
-  const loadPrimaryDashboardData = () =>
+  const loadDashboardData = () =>
     Promise.allSettled([
       loaders.loadStats(),
       loaders.loadGrowthData(),
       loaders.loadTrendingTopics(),
       loaders.loadEmotionPulse(),
       loaders.loadAITrendingContent(),
-    ])
-
-  const loadSecondaryDashboardData = () =>
-    Promise.allSettled([
       loaders.loadMoodDistribution(),
       loaders.loadMoodTrend(),
       loaders.loadActiveTimeStats(),
@@ -187,21 +92,22 @@ export function useDashboardData() {
       loaders.loadResonanceStats(),
     ])
 
-  const ensureMoodDistributionLoaded = async () => {
-    const moodItems = charts.moodDistributionOption.value.series[0].data || []
-    if (moodItems.length) return
-    await loaders.loadMoodDistribution()
-  }
-
-  let secondaryLoadTimer: ReturnType<typeof setTimeout> | null = null
   let refreshInFlight: Promise<void> | null = null
   let refreshQueued = false
 
   /**
    * 导出大屏数据为 JSON 文件，只保留展示用的业务字段。
    */
-  const exportData = async () => {
-    await ensureMoodDistributionLoaded()
+  const exportData = () => {
+    if (
+      loading.value ||
+      loaderIssues.stats ||
+      loaderIssues.trendingTopics ||
+      loaderIssues.moodDistribution
+    ) {
+      ElMessage.warning('数据不完整，请刷新后再导出')
+      return
+    }
     // 清洗统计数据，只保留展示用的业务字段
     const cleanedStats = {
       totalUsers: stats.totalUsers,
@@ -244,16 +150,12 @@ export function useDashboardData() {
   /** 并行刷新大屏全部数据。 */
   const runDashboardRefresh = async () => {
     loading.value = true
-    await loadPrimaryDashboardData()
-    lastUpdateTime.value = dayjs().format('HH:mm:ss')
-    if (secondaryLoadTimer) {
-      clearTimeout(secondaryLoadTimer)
+    try {
+      await loadDashboardData()
+      lastUpdateTime.value = dayjs().format('HH:mm:ss')
+    } finally {
+      loading.value = false
     }
-    secondaryLoadTimer = setTimeout(() => {
-      void loadSecondaryDashboardData()
-      secondaryLoadTimer = null
-    }, 180)
-    loading.value = false
   }
 
   const refreshData = async () => {
@@ -284,16 +186,12 @@ export function useDashboardData() {
     aiTrendingContent,
     loaderIssues,
     dashboardWarnings,
-    currentDateTime,
     formatNumber,
     stats,
     privacyStats,
     privacyBudgetPercent,
     resonanceStats,
-    // 天气
-    lakeWeather,
-    lakeWeatherTemp,
-    weatherMoodPieOption,
+    temperature,
     // 图表
     ...charts,
     // 加载

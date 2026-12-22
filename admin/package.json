@@ -9,7 +9,9 @@
     "lint": "eslint src/ --ext .vue,.ts,.js",
     "lint:fix": "eslint src/ --ext .vue,.ts,.js --fix",
     "format": "prettier --write \"src/**/*.{vue,ts,js,json,scss,css}\"",
-    "format:check": "prettier --check \"src/**/*.{vue,ts,js,json,scss,css}\""
+    "format:check": "prettier --check \"src/**/*.{vue,ts,js,json,scss,css}\"",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "tsc --target ES2022 --module ESNext --moduleResolution bundler --skipLibCheck --outDir .cache/tests src/utils/sharedRequest.ts src/utils/collectionPayload.ts src/api/pending.ts && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.0",

@@ -1,6 +1,6 @@
 // 好友关系管理服务
 //
-// 前端仅保留当前仍在使用的自动好友/临时好友能力，不再维护手动申请流。
+// 前端仅保留当前仍在使用的自动好友/互动联系人能力，不再维护手动申请流。
 
 import '../../utils/input_validator.dart';
 import '../../utils/payload_contract.dart';

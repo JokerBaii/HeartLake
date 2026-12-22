@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/ai_recommendation_service.dart';
 import '../../data/datasources/edge_ai_service.dart';
 import '../../data/datasources/websocket_manager.dart';
@@ -49,21 +50,6 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
   late final void Function(Map<String, dynamic>) _onReconnectedListener;
   Timer? _refreshDebounce;
   int _refreshSeq = 0;
-
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   void _showLoadFailure(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -189,7 +175,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
         }
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'EmotionTrendsScreen._loadData');
+      reportAppError(error, stackTrace, 'EmotionTrendsScreen._loadData');
       if (mounted) {
         setState(() {
           _loading = false;

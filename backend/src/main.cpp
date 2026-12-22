@@ -10,7 +10,7 @@
  *   5. 按依赖顺序初始化子系统：
  *      Architecture → RBAC → ContentFilter → AIService → EmbeddingEngine
  *      → EdgeAI → EmotionResonance → Recommendation → DualMemoryRAG
- *      → RateLimiter → Redis → FriendshipTTL → ResonanceSearch
+ *      → RateLimiter → Redis → ResonanceSearch
  *   6. 启动后台守护任务（LakeGod / EmotionTracking / UserFollowUp / WS心跳）
  *   7. 调用 app.run() 进入事件循环
  */
@@ -38,7 +38,6 @@
 #include "infrastructure/ai/DualMemoryRAG.h"
 #include "middleware/RateLimiter.h"
 #include "utils/ContentFilter.h"
-#include "infrastructure/services/FriendshipTTLEngine.h"
 #include "infrastructure/services/LakeGodGuardianService.h"
 #include "infrastructure/services/ResonanceSearchService.h"
 #include "infrastructure/services/EmotionTrackingService.h"
@@ -739,10 +738,6 @@ int main(int argc, char *argv[]) {
             0,
             redisConfig
         );
-
-        // 初始化石友关系TTL引擎
-        LOG_INFO << "Initializing Friendship TTL Engine...";
-        heartlake::infrastructure::FriendshipTTLEngine::getInstance().initialize();
 
         // 初始化同频共鸣搜索服务
         LOG_INFO << "Initializing Resonance Search Service...";

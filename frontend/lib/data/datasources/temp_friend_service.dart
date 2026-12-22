@@ -9,7 +9,7 @@ abstract class TempFriendDataSource {
   Future<Map<String, dynamic>> checkTempFriendStatus(String userId);
 }
 
-/// 临时好友服务，管理24小时限时好友关系的查询和删除
+/// 互动联系人服务，管理互动联系人关系的查询和删除
 class TempFriendService extends BaseService implements TempFriendDataSource {
   @override
   String get serviceName => 'TempFriendService';
@@ -32,11 +32,6 @@ class TempFriendService extends BaseService implements TempFriendDataSource {
       item['friendUserId'] = friendId;
     }
 
-    final expiresAt = item['expires_at'] ?? item['expiresAt'];
-    if (expiresAt != null) {
-      item['expires_at'] = expiresAt;
-      item['expiresAt'] = expiresAt;
-    }
 
     final createdAt = item['created_at'] ?? item['createdAt'];
     if (createdAt != null) {
@@ -47,7 +42,7 @@ class TempFriendService extends BaseService implements TempFriendDataSource {
     return item;
   }
 
-  /// 获取当前用户的所有临时好友
+  /// 获取当前用户的所有互动联系人
   @override
   Future<Map<String, dynamic>> getMyTempFriends() async {
     final response = await get('/temp-friends');
@@ -70,10 +65,10 @@ class TempFriendService extends BaseService implements TempFriendDataSource {
     };
   }
 
-  /// 获取指定临时好友的详细信息
+  /// 获取指定互动联系人的详细信息
   @override
   Future<Map<String, dynamic>> getTempFriendDetail(String tempFriendId) async {
-    InputValidator.validateUUID(tempFriendId, '临时好友ID');
+    InputValidator.validateUUID(tempFriendId, '互动联系人ID');
     final response = await get('/temp-friends/$tempFriendId');
     if (!response.success) return toMap(response);
 
@@ -88,14 +83,14 @@ class TempFriendService extends BaseService implements TempFriendDataSource {
     };
   }
 
-  /// 删除指定的临时好友关系
+  /// 删除指定的互动联系人关系
   @override
   Future<Map<String, dynamic>> deleteTempFriend(String tempFriendId) async {
-    InputValidator.validateUUID(tempFriendId, '临时好友ID');
+    InputValidator.validateUUID(tempFriendId, '互动联系人ID');
     return toMap(await delete('/temp-friends/$tempFriendId'));
   }
 
-  /// 检查临时好友状态
+  /// 检查互动联系人状态
   @override
   Future<Map<String, dynamic>> checkTempFriendStatus(String userId) async {
     InputValidator.validateUUID(userId, '用户ID');

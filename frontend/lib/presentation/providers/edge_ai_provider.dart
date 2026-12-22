@@ -9,6 +9,7 @@
 // 确保上传数据满足epsilon-DP隐私保证。
 
 import 'package:flutter/foundation.dart';
+import '../../utils/app_error.dart';
 import '../../edge_ai/emotion_classifier.dart';
 import '../../data/datasources/edge_ai_service.dart';
 import '../../di/service_locator.dart';
@@ -43,21 +44,6 @@ class EdgeAIProvider extends ChangeNotifier {
   String? get lastRemoteWarning => _lastRemoteWarning;
   bool get usedLocalFallback => _usedLocalFallback;
   Map<String, dynamic> get privacyInfo => _classifier.privacyInfo;
-
-  void _reportProviderError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   /// 加载本地分类模型，首次调用后标记就绪
   Future<void> initialize() async {
@@ -544,7 +530,7 @@ class EdgeAIProvider extends ChangeNotifier {
         return Map<String, dynamic>.from(resp['data'] as Map);
       }
       _lastRemoteWarning = resp['message']?.toString() ?? '远端情绪分析失败，已降级到本地模型';
-      _reportProviderError(
+      reportAppError(
         StateError(
             resp['message']?.toString() ?? 'Remote sentiment analysis failed'),
         StackTrace.current,
@@ -552,7 +538,7 @@ class EdgeAIProvider extends ChangeNotifier {
       );
     } catch (error, stackTrace) {
       _lastRemoteWarning = '远端情绪分析失败，已降级到本地模型';
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'EdgeAIProvider.analyzeRemote',

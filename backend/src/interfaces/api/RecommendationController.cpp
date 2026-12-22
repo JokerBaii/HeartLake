@@ -1,6 +1,7 @@
 /**
  * RecommendationController 模块实现
  */
+#include "utils/Pagination.h"
 #include "interfaces/api/RecommendationController.h"
 #include "infrastructure/cache/RedisCache.h"
 #include "infrastructure/ai/RecommendationEngine.h"
@@ -21,13 +22,6 @@ using namespace heartlake::cache;
 using namespace heartlake::utils;
 
 namespace {
-
-Json::Value buildStaticCollectionPayload(const std::string &primaryKey,
-                                         const Json::Value &items) {
-    const auto total = static_cast<int>(items.size());
-    return ResponseUtil::buildCollectionPayload(primaryKey, items, total, 1,
-                                                std::max(1, total));
-}
 
 Json::Value parseJsonArrayColumn(const drogon::orm::Row &row,
                                  const char *columnName) {
@@ -51,12 +45,6 @@ Json::Value parseJsonArrayColumn(const drogon::orm::Row &row,
         return parsed;
     }
     return value;
-}
-
-int extractWindowTotal(const drogon::orm::Result &result) {
-    return result.empty() || result[0]["total_count"].isNull()
-        ? 0
-        : result[0]["total_count"].as<int>();
 }
 
 int resolveRecommendationLimit(const HttpRequestPtr &req,
@@ -354,7 +342,7 @@ void respondWithAdvancedRecommendations(
                 }
 
                 Json::Value data =
-                    buildStaticCollectionPayload("recommendations", recommendations);
+                    ResponseUtil::buildStaticCollectionPayload("recommendations", recommendations);
                 data["count"] = static_cast<int>(recommendations.size());
                 data["algorithm"] = hasResonanceResults
                     ? "emotion_resonance_hybrid"
@@ -437,7 +425,7 @@ void RecommendationController::getRecommendedStones(
 void RecommendationController::calculateStoneRecommendations(
     const std::string &userId,
     int limit,
-    const orm::DbClientPtr &dbClient,
+    const drogon::orm::DbClientPtr &dbClient,
     std::function<void(const HttpResponsePtr &)> &&callback) {
 
     limit = std::clamp(limit, 1, 50);
@@ -512,7 +500,7 @@ void RecommendationController::calculateStoneRecommendations(
                 }
 
                 Json::Value responseData =
-                    buildStaticCollectionPayload("recommendations", recommendations);
+                    ResponseUtil::buildStaticCollectionPayload("recommendations", recommendations);
                 responseData["user_mood"] = "neutral";
                 responseData["context_source"] = "cold_start_hybrid";
                 callback(ResponseUtil::success(responseData, "为你精心挑选的内容"));
@@ -644,7 +632,7 @@ void RecommendationController::calculateStoneRecommendations(
             "LIMIT $2",
             userId, static_cast<int64_t>(std::max(limit * 8, 40)));
 
-        std::vector<orm::Row> explorationCandidates;
+        std::vector<drogon::orm::Row> explorationCandidates;
         explorationCandidates.reserve(explorationStones.size());
         for (const auto &row : explorationStones) {
             explorationCandidates.push_back(row);
@@ -726,12 +714,12 @@ void RecommendationController::trackInteraction(
             "interaction_weight = GREATEST(user_interaction_history.interaction_weight, EXCLUDED.interaction_weight), "
             "dwell_time_seconds = GREATEST(user_interaction_history.dwell_time_seconds, EXCLUDED.dwell_time_seconds), "
             "created_at = NOW()",
-            [callback](const orm::Result&) {
+            [callback](const drogon::orm::Result&) {
                 Json::Value data;
                 data["tracked"] = true;
                 callback(ResponseUtil::success(data, "交互已记录"));
             },
-            [callback](const orm::DrogonDbException &e) {
+            [callback](const drogon::orm::DrogonDbException &e) {
                 LOG_ERROR << "Failed to track interaction: " << e.base().what();
                 callback(ResponseUtil::internalError("记录失败"));
             },
@@ -790,7 +778,7 @@ std::string RecommendationController::generateRecommendationReason(
  */
 void RecommendationController::updateUserPreferences(
     const std::string &userId,
-    const orm::DbClientPtr &dbClient) {
+    const drogon::orm::DbClientPtr &dbClient) {
 
     // 分析最近30天的交互，更新偏好
     dbClient->execSqlAsync(
@@ -821,10 +809,10 @@ void RecommendationController::updateUserPreferences(
         "  preferred_moods = EXCLUDED.preferred_moods, "
         "  preferred_tags = EXCLUDED.preferred_tags, "
         "  last_updated = NOW()",
-        [](const orm::Result&) {
+        [](const drogon::orm::Result&) {
             LOG_DEBUG << "User preferences updated";
         },
-        [](const orm::DrogonDbException &e) {
+        [](const drogon::orm::DrogonDbException &e) {
             LOG_ERROR << "Failed to update preferences: " << e.base().what();
         },
         userId
@@ -903,7 +891,7 @@ void RecommendationController::getEmotionTrends(
             trends.append(trend);
         }
 
-        Json::Value responseData = buildStaticCollectionPayload("trends", trends);
+        Json::Value responseData = ResponseUtil::buildStaticCollectionPayload("trends", trends);
         responseData["period_days"] = days;
 
         callback(ResponseUtil::success(responseData, "你的情绪旅程"));
@@ -980,7 +968,7 @@ void RecommendationController::discoverByMood(
             stones.append(stone);
         }
 
-        Json::Value responseData = buildStaticCollectionPayload("stones", stones);
+        Json::Value responseData = ResponseUtil::buildStaticCollectionPayload("stones", stones);
         responseData["mood"] = normalizedMood;
 
         callback(ResponseUtil::success(responseData, "发现同样感受的人"));
@@ -1111,7 +1099,7 @@ void RecommendationController::calculateTrendingContent(
             trendingMoods = parseJsonArrayColumn(*rowOpt, "trending_moods");
         }
 
-        Json::Value responseData = buildStaticCollectionPayload(
+        Json::Value responseData = ResponseUtil::buildStaticCollectionPayload(
             "trending_stones", trendingStones);
         responseData["trending_moods"] = trendingMoods;
 
@@ -1223,7 +1211,7 @@ void RecommendationController::searchRecommendations(
             stone["recommendation_type"] = "search";
             results.append(stone);
         }
-        const int total = extractWindowTotal(searchResult);
+        const int total = heartlake::utils::extractWindowTotal(searchResult);
 
         callback(ResponseUtil::success(
             ResponseUtil::buildCollectionPayload("results", results, total,
@@ -1336,11 +1324,11 @@ void RecommendationController::trackBatchInteractions(
                     "interaction_weight = GREATEST(user_interaction_history.interaction_weight, EXCLUDED.interaction_weight), "
                     "dwell_time_seconds = GREATEST(user_interaction_history.dwell_time_seconds, EXCLUDED.dwell_time_seconds), "
                     "created_at = NOW()",
-                    [successCount, finishOne](const orm::Result &) {
+                    [successCount, finishOne](const drogon::orm::Result &) {
                         successCount->fetch_add(1);
                         finishOne();
                     },
-                    [finishOne](const orm::DrogonDbException &e) {
+                    [finishOne](const drogon::orm::DrogonDbException &e) {
                         LOG_ERROR << "Failed to insert interaction: " << e.base().what();
                         finishOne();
                     },

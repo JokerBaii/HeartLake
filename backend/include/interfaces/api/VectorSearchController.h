@@ -38,13 +38,13 @@ public:
     METHOD_LIST_BEGIN
 
     ADD_METHOD_TO(VectorSearchController::getSimilarStones,
-                  "/api/recommendations/similar-stones/{1}", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/similar-stones/{1}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(VectorSearchController::getPersonalizedRecommendations,
-                  "/api/recommendations/personalized", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/personalized", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(VectorSearchController::updateStoneEmbedding,
-                  "/api/admin/stones/{1}/embedding", Post, "heartlake::filters::AdminAuthFilter");
+                  "/api/admin/stones/{1}/embedding", drogon::Post, "heartlake::filters::AdminAuthFilter");
 
     METHOD_LIST_END
 

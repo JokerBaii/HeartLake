@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/psych_support_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../di/service_locator.dart';
@@ -68,21 +69,6 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   void _showMessage(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
@@ -102,7 +88,7 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
       }
       throw StateError(result['message']?.toString() ?? '记录安全港湾访问失败');
     } catch (error, stackTrace) {
-      _reportUiError(
+      reportAppError(
         error,
         stackTrace,
         'SafeHarborScreen._recordAccess($resourceId)',
@@ -232,7 +218,7 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
         }
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'SafeHarborScreen._loadAll');
+      reportAppError(error, stackTrace, 'SafeHarborScreen._loadAll');
       if (mounted) {
         setState(() {
           _loading = false;

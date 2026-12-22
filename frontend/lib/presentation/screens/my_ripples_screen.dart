@@ -5,6 +5,7 @@
 // 依赖 [InteractionDataSource] 加载数据和执行删除，依赖 [WebSocketClient] 接收推送。
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
 import '../widgets/stone_card/stone_card.dart';
 import '../../data/datasources/interaction_service.dart';
@@ -138,21 +139,6 @@ class _MyRipplesScreenState extends State<MyRipplesScreen> {
     _rebuildRippleIndices();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   bool _removeRippleById(String rippleId) {
     final index = _rippleIndexById[rippleId];
     if (index == null) return false;
@@ -232,7 +218,7 @@ class _MyRipplesScreenState extends State<MyRipplesScreen> {
         }
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'MyRipplesScreen._loadMyRipples');
+      reportAppError(error, stackTrace, 'MyRipplesScreen._loadMyRipples');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -367,7 +353,7 @@ class _MyRipplesScreenState extends State<MyRipplesScreen> {
                               );
                             } catch (e) {
                               // API 失败时回滚
-                              _reportUiError(
+                              reportAppError(
                                 e,
                                 StackTrace.current,
                                 'MyRipplesScreen.deleteRipple',

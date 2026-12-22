@@ -3,6 +3,7 @@
 // 基于协同过滤和情绪匹配的个性化石头推荐。
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
 import '../../data/datasources/ai_recommendation_service.dart';
 import '../../di/service_locator.dart';
@@ -59,21 +60,6 @@ class _PersonalizedScreenState extends State<PersonalizedScreen>
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   void _showMessage(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
@@ -103,7 +89,7 @@ class _PersonalizedScreenState extends State<PersonalizedScreen>
       final payload = await request();
       return _RecommendationSectionLoadResult.success(_parseStones(payload));
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, context);
+      reportAppError(error, stackTrace, context);
       return _RecommendationSectionLoadResult.failure(
         _resolveErrorMessage(error, fallbackMessage),
       );

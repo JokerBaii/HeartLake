@@ -31,29 +31,29 @@ public:
   METHOD_LIST_BEGIN
 
   // 个人信息
-  ADD_METHOD_TO(AccountController::getAccountInfo, "/api/account/info", Get, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::updateAvatar, "/api/account/avatar", Post, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::updateProfile, "/api/account/profile", Put, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::getAccountStats, "/api/account/stats", Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getAccountInfo, "/api/account/info", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::updateAvatar, "/api/account/avatar", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::updateProfile, "/api/account/profile", drogon::Put, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getAccountStats, "/api/account/stats", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
   // 设备管理
-  ADD_METHOD_TO(AccountController::getLoginDevices, "/api/account/devices", Get, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::removeDevice, "/api/account/devices/{1}", Delete, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::getLoginLogs, "/api/account/login-logs", Get, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::getSecurityEvents, "/api/account/security-events", Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getLoginDevices, "/api/account/devices", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::removeDevice, "/api/account/devices/{1}", drogon::Delete, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getLoginLogs, "/api/account/login-logs", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getSecurityEvents, "/api/account/security-events", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
   // 隐私设置
-  ADD_METHOD_TO(AccountController::getPrivacySettings, "/api/account/privacy", Get, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::updatePrivacySettings, "/api/account/privacy", Put, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::getBlockedUsers, "/api/account/blocked-users", Get, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::blockUser, "/api/account/block/{1}", Post, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::unblockUser, "/api/account/unblock/{1}", Delete, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getPrivacySettings, "/api/account/privacy", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::updatePrivacySettings, "/api/account/privacy", drogon::Put, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getBlockedUsers, "/api/account/blocked-users", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::blockUser, "/api/account/block/{1}", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::unblockUser, "/api/account/unblock/{1}", drogon::Delete, "heartlake::filters::SecurityAuditFilter");
 
   // 数据管理
-  ADD_METHOD_TO(AccountController::exportData, "/api/account/export", Post, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::getExportStatus, "/api/account/export/{1}", Get, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::deactivateAccount, "/api/account/deactivate", Post, "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(AccountController::deleteAccountPermanently, "/api/account/delete-permanent", Post, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::exportData, "/api/account/export", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::getExportStatus, "/api/account/export/{1}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::deactivateAccount, "/api/account/deactivate", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::deleteAccountPermanently, "/api/account/delete-permanent", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
   METHOD_LIST_END
 

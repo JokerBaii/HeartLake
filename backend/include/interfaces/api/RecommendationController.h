@@ -55,37 +55,37 @@ class RecommendationController : public HttpController<RecommendationController>
 public:
     METHOD_LIST_BEGIN
     ADD_METHOD_TO(RecommendationController::getRecommendedStones,
-                  "/api/recommendations/stones", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/stones", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::discoverByMood,
-                  "/api/recommendations/discover/{mood}", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/discover/{mood}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
     ADD_METHOD_TO(RecommendationController::discoverByMood,
-                  "/api/discover/{mood}", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/discover/{mood}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::trackInteraction,
-                  "/api/recommendations/track", Post, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/track", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::getEmotionTrends,
-                  "/api/recommendations/emotion-trends", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/emotion-trends", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::getTrendingContent,
-                  "/api/recommendations/trending", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/trending", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::getTrendingContent,
-                  "/api/admin/recommendations/trending", Get, Options,
+                  "/api/admin/recommendations/trending", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     ADD_METHOD_TO(RecommendationController::searchRecommendations,
-                  "/api/recommendations/search", Post, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/search", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::trackBatchInteractions,
-                  "/api/recommendations/track-batch", Post, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/track-batch", drogon::Post, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::getAdvancedRecommendations,
-                  "/api/recommendations/advanced", Get, "heartlake::filters::SecurityAuditFilter");
+                  "/api/recommendations/advanced", drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
     ADD_METHOD_TO(RecommendationController::getAdminAdvancedRecommendations,
-                  "/api/admin/recommendations/advanced", Get, Options,
+                  "/api/admin/recommendations/advanced", drogon::Get, drogon::Options,
                   "heartlake::filters::AdminAuthFilter");
 
     METHOD_LIST_END
@@ -216,7 +216,7 @@ private:
      */
     void calculateStoneRecommendations(const std::string &userId,
                                       int limit,
-                                      const orm::DbClientPtr &dbClient,
+                                      const drogon::orm::DbClientPtr &dbClient,
                                       std::function<void(const HttpResponsePtr &)> &&callback);
 
     /**
@@ -225,7 +225,7 @@ private:
      * @param dbClient 数据库连接
      */
     void updateUserPreferences(const std::string &userId,
-                              const orm::DbClientPtr &dbClient);
+                              const drogon::orm::DbClientPtr &dbClient);
 
     /**
      * @brief 生成温馨的推荐理由文案

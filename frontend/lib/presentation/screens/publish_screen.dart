@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../widgets/water_background.dart';
 import '../widgets/psych_support_dialog.dart';
 import '../widgets/ai_content_preview.dart';
@@ -60,21 +61,6 @@ class _PublishScreenState extends State<PublishScreen> {
   int _analysisSeq = 0;
   AIPreviewResult? _pendingPreviewResult;
   bool _previewApplyScheduled = false;
-
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   /// 接收 AIContentPreview 的结果回调，合并到下一帧统一刷新，避免 build 期间 setState
   void _handlePreviewResultChanged(AIPreviewResult preview) {
@@ -390,7 +376,7 @@ class _PublishScreenState extends State<PublishScreen> {
           _triggerAIMoodPulse(suggestedMood);
         }
       } catch (error, stackTrace) {
-        _reportUiError(error, stackTrace, 'PublishScreen._onContentChanged');
+        reportAppError(error, stackTrace, 'PublishScreen._onContentChanged');
         if (!mounted || currentSeq != _analysisSeq) return;
         if (_contentController.text.trim() != snapshot) return;
         setState(() {
@@ -546,7 +532,7 @@ class _PublishScreenState extends State<PublishScreen> {
 
       if (result['success'] == true) {
         if (result['stone_id'] == null) {
-          _reportUiError(
+          reportAppError(
             StateError('createStone succeeded without stone_id'),
             StackTrace.current,
             'PublishScreen._submitStone',
@@ -593,7 +579,7 @@ class _PublishScreenState extends State<PublishScreen> {
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'PublishScreen._submitStone');
+      reportAppError(error, stackTrace, 'PublishScreen._submitStone');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

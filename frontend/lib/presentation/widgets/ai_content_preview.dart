@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/edge_ai_service.dart';
 import '../../di/service_locator.dart';
 
@@ -55,21 +56,6 @@ class _AIContentPreviewState extends State<AIContentPreview>
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
-
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   @override
   void initState() {
@@ -210,7 +196,7 @@ class _AIContentPreviewState extends State<AIContentPreview>
       setState(() {});
       _notifyResult();
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'AIContentPreview._runAnalysis');
+      reportAppError(error, stackTrace, 'AIContentPreview._runAnalysis');
       if (!mounted) return;
       setState(() {
         _status = ModerationStatus.warning;

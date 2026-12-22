@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/psych_support_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../di/service_locator.dart';
@@ -41,21 +42,6 @@ class _PsychSupportDialogState extends State<PsychSupportDialog> {
       payload,
       itemNormalizer: (item) => Map<String, dynamic>.from(item),
       listKeys: const ['hotlines'],
-    );
-  }
-
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
     );
   }
 
@@ -101,7 +87,7 @@ class _PsychSupportDialogState extends State<PsychSupportDialog> {
         }
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'PsychSupportDialog._loadData');
+      reportAppError(error, stackTrace, 'PsychSupportDialog._loadData');
       if (mounted) {
         setState(() {
           _prompt = _prompt.isNotEmpty
@@ -131,7 +117,7 @@ class _PsychSupportDialogState extends State<PsychSupportDialog> {
         _showMessage('无法拨打 $phone');
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'PsychSupportDialog._callHotline');
+      reportAppError(error, stackTrace, 'PsychSupportDialog._callHotline');
       _showMessage('拨号失败，请稍后重试');
     }
   }

@@ -40,6 +40,11 @@ void RedisCache::initialize(const std::string& host, int port,
     db_ = db;
     poolConfig_ = poolConfig;
 
+    // Drogon 在 run() 内创建客户端，提前查询会触发框架断言。
+    if (!drogon::app().isRunning()) {
+        drogon::app().registerBeginningAdvice([this]() { tryConnect(); });
+        return;
+    }
     tryConnect();
 
     if (!connected_) {

@@ -28,6 +28,16 @@ frontend/lib/
 `-- utils/
 ```
 
+## 石头卡片
+
+湖面、发现和个人列表共用 `presentation/widgets/stone_card/` 下的组件。
+
+- `stone_card.dart` 负责组装卡片、导航和菜单。列表复用卡片时，石头 ID 变化会触发控制器替换。
+- `stone_card_controller.dart` 负责互动请求、计数和实时事件订阅。同一颗石头刷新时，只同步上游发生变化的字段。
+- `boat_sheet.dart` 管理纸船列表、输入框和发送状态。弹窗关闭后，已发出的请求仍可更新原卡片的计数。
+
+在 `frontend/` 下运行 `flutter test test/stone_card_test.dart` 可单独验证这些行为。
+
 ## 本地开发
 
 ```bash
@@ -41,6 +51,7 @@ flutter run
 ```bash
 cd frontend
 flutter analyze
+flutter test
 flutter build apk --release
 ```
 
@@ -135,7 +146,6 @@ flutter build apk --release
 
 ### 关怀与增值
 
-- `consultation_service.dart`
 - `psych_support_service.dart`
 - `vip_service.dart`
 
@@ -192,7 +202,7 @@ flutter build apk --release
 - `payload_contract.dart`：字段镜像、ID 提取、事件 payload 归一。
 - `storage_util.dart`：敏感数据走 `FlutterSecureStorage`，普通数据走 `SharedPreferences`。
 
-## 认证、恢复与咨询加密
+## 认证、恢复与咨询预览
 
 ### 认证链
 
@@ -207,11 +217,9 @@ flutter build apk --release
 - `api_client.dart` 在 401 时统一触发 refresh，不让页面各自重登。
 - 当 `ENABLE_CERT_PINNING=true` 且配置了 `CERT_SHA256_PINS` 时，客户端会按证书 SHA-256 指纹校验服务端证书。
 
-### 咨询端到端加密
+### 咨询预览
 
-- `e2e_encryption.dart` 提供 `X25519 + HKDF-SHA256 + AES-256-GCM` 会话加密。
-- `consultation_service.dart` 在安全通道未就绪时拒绝发送明文消息。
-- 咨询消息采用 `ciphertext / iv / tag` 信封格式，历史记录会在客户端解密，失败会标记为 `[无法解密]`。
+`consultation_screen.dart` 仅在本地演示预约和对话，不向后端提交咨询内容。页面中的回复来自本地演示数据。
 
 ### 隐私与账号安全
 
@@ -252,7 +260,6 @@ flutter build apk --release
 - 数据源负责协议归一和错误抛出。
 - Provider 负责状态编排，不在页面里拼接口分叉。
 - WebSocket 建连必须携带 token。
-- 咨询消息不降级成明文发送。
 - 敏感凭证只走安全存储。
 
 ## 相关手册

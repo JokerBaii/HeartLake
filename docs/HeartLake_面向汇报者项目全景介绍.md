@@ -70,7 +70,7 @@ HeartLake 是一套围绕“匿名情绪表达、共鸣互动、关系建立、�
 2. 内容互动不是单一点赞，而是“石头、涟漪、纸船、关系、守护”的多层互动模型。
 3. 情绪数据不是装饰性展示，而是真实进入日历、热力图、趋势与脉搏链路。
 4. AI 不只是聊天，而是覆盖情绪分析、审核、推荐、共鸣、洞察、守护、RAG 陪伴。
-5. 咨询链采用显式端到端加密，服务端只存密文，不存明文。
+5. 后端提供咨询密文消息接口，移动端仅提供本地演示。
 6. 管理后台不是简单 CRUD，而是运营、审核、风控、日志、Edge AI 观察台。
 7. 系统支持低配机部署，`server-lite` 模式面向 `2C2G` 单机环境做过收敛。
 8. 仓库里不仅有业务代码，还有迁移、脚本、模型、数据集、部署和验证体系，工程完整度较高。
@@ -780,7 +780,6 @@ backend/
 - `auth_service.dart`
 - `base_service.dart`
 - `cache_service.dart`
-- `consultation_service.dart`
 - `edge_ai_service.dart`
 - `friend_service.dart`
 - `guardian_service.dart`
@@ -1118,6 +1117,7 @@ backend/
 - `019_feature_contract_completion.sql`
 - `020_query_path_index_tuning.sql`
 - `021_auth_refresh_sessions.sql`
+- `022_persistent_conversations.sql`
 
 ### 17.2 核心数据域
 
@@ -1413,8 +1413,8 @@ curl -I -fsS http://127.0.0.1:3000/admin/
 | `docker-down.sh` | 停止容器，可选 `--purge` 清卷 |
 | `start-services.sh` | 对 `docker-up.sh` 的简化包装 |
 | `docker-test.sh` | 做网关、后台、匿名登录、隐私、投石、涟漪、情绪、推荐与客户端联调 smoke |
-| `verify-2c2g.sh` | Release 构建后端、构建管理端、执行 Flutter 分析 |
-| `verify-onnx-smoke.sh` | 开启 ONNX 路径并运行 Edge AI 基准测试 |
+| `verify-2c2g.sh` | 构建后端和管理端，运行多端测试与静态分析 |
+| `verify-onnx-smoke.sh` | 加载模型并执行中文情绪推理检查 |
 | `generate-server-env.sh` | 生成 `server-lite` 环境变量文件 |
 | `deploy-server-lite-local.sh` | 本地构建镜像并增量部署到远端主机 |
 | `start-local-cloud-dev.sh` | 本地前端直连云端 API/WS 进行联调 |
@@ -1463,38 +1463,9 @@ VERIFY_ONNX_SMOKE=1 ./scripts/verify-onnx-smoke.sh
 - 好友列表
 - 推荐接口
 
-### 22.3 `verify-2c2g.sh` 覆盖的场景
+### 22.3 本地验证
 
-- 后端 `Release` 构建
-- 管理端生产构建
-- Flutter 静态分析
-
-### 22.4 ONNX smoke
-
-`verify-onnx-smoke.sh` 会：
-
-- 配置开启 ONNX Runtime
-- 构建 `benchmark_edge_ai`
-- 运行 `SentimentAccuracyBenchmark`
-
-### 22.5 当前测试资产的真实情况
-
-当前仓库里：
-
-- `backend/tests/` 下没有可见测试文件
-- `frontend/test/` 下没有可见测试文件
-- `tests/` 目录下也没有可见测试文件
-
-这意味着项目当前的主验证方式更偏：
-
-- 构建验证
-- 冒烟验证
-- 端到端链路验证
-- 压测与运行观测
-
-这不是坏事，但在汇报里应当诚实表达：
-
-> 当前项目在“系统级验证”和“部署级验证”上相对完整，但在显式单元测试/集成测试文件沉淀方面仍有继续完善空间。
+`verify-2c2g.sh` 统一运行后端构建和 CTest、管理端代码检查与构建、Flutter 静态分析和测试、QUIC 网关测试及 Python 报告测试。设置 `VERIFY_ONNX_SMOKE=1` 可额外执行本地模型推理。依赖和命令见[测试验证与压测手册](06_测试验证与压测手册.md)。
 
 ---
 
@@ -1819,7 +1790,7 @@ WebSocket 压测结果：
 
 1. 用户遇到更高情绪压力场景。
 2. 系统可提供安全港资源、热线、工具或咨询入口。
-3. 咨询链用 E2E 加密保障敏感消息。
+3. 咨询页只做本地预览，后端单独提供密文消息接口。
 4. VIP 能力和守护能力形成更深层支持。
 
 ### 25.5 治理闭环
@@ -1947,7 +1918,7 @@ WebSocket 压测结果：
 7. 打开发现页或个性化页，展示推荐与共鸣。
 8. 打开情绪日历或趋势页，展示情绪数据沉淀。
 9. 展示湖神聊天或守护洞察。
-10. 展示安全港或咨询页，强调 E2E 加密。
+10. 展示安全港或咨询页，说明咨询预约和对话仅在本地演示。
 
 ### 28.2 后台演示路径
 

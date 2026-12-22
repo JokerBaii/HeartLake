@@ -139,7 +139,7 @@ void VectorSearchController::getSimilarStones(
         data["method"] = "vector_search";
         resp["data"] = data;
 
-        callback(HttpResponse::newHttpJsonResponse(resp));
+        callback(drogon::HttpResponse::newHttpJsonResponse(resp));
     } catch (const drogon::orm::DrogonDbException &e) {
         LOG_ERROR << "Vector search failed for stone " << stoneId
                   << ": " << e.base().what();
@@ -168,8 +168,8 @@ void VectorSearchController::updateStoneEmbedding(
         Json::Value resp;
         resp["code"] = 401;
         resp["message"] = "未登录";
-        auto httpResp = HttpResponse::newHttpJsonResponse(resp);
-        httpResp->setStatusCode(k401Unauthorized);
+        auto httpResp = drogon::HttpResponse::newHttpJsonResponse(resp);
+        httpResp->setStatusCode(drogon::k401Unauthorized);
         callback(httpResp);
         return;
     }
@@ -214,7 +214,7 @@ void VectorSearchController::updateStoneEmbedding(
                 Json::Value data;
                 data["method"] = "pgvector_and_stone_embeddings";
                 resp["data"] = data;
-                callback(HttpResponse::newHttpJsonResponse(resp));
+                callback(drogon::HttpResponse::newHttpJsonResponse(resp));
             } catch (const drogon::orm::DrogonDbException &e) {
                 LOG_ERROR << "Failed to update embeddings for stone " << stoneId
                           << ": " << e.base().what();

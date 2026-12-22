@@ -8,6 +8,8 @@
  * 异常策略：单个 loader 失败不影响其他数据加载，但必须留下显式失败状态，
  * 页面继续展示最近一次成功数据，同时提示哪些模块已经过期。
  */
+import { sharedRequest } from '@/utils/sharedRequest'
+import { pickNumber as readNumber, pickString } from '@/utils/adminPayload'
 import { ElMessage } from 'element-plus'
 import type { Ref } from 'vue'
 import api, { isRequestCanceled } from '@/api'
@@ -22,7 +24,6 @@ import type {
   ResonanceStats,
 } from '@/types'
 import { moodNames, moodGradients } from './useChartOptions'
-import { createSoftBaseline } from '@/utils/chartSignals'
 import { normalizeCollectionResponse, normalizePayloadRecord } from '@/utils/collectionPayload'
 
 /** Dashboard 核心统计数据（前端 camelCase 版本） */
@@ -53,11 +54,6 @@ interface PieChartOption {
   series: Array<{ data: Array<{ name: string; value: number; itemStyle: unknown }> }>
 }
 
-/** 仪表盘 option 最小结构 */
-interface GaugeChartOption {
-  series: Array<{ data: Array<{ value: number; name: string }> }>
-}
-
 /**
  * useDashboardLoaders 的依赖注入接口。
  * 所有字段均由 useDashboardData 创建后传入，loader 直接修改这些响应式引用。
@@ -75,7 +71,7 @@ interface LoaderDeps {
   moodDistributionOption: Ref<PieChartOption>
   moodTrendOption: Ref<ChartOptionWithAxisAndSeries>
   activeTimeOption: Ref<SeriesOnlyChartOption>
-  emotionPulseOption: Ref<GaugeChartOption>
+  temperature: Ref<number | null>
 }
 
 export function useDashboardLoaders({
@@ -91,14 +87,11 @@ export function useDashboardLoaders({
   moodDistributionOption,
   moodTrendOption,
   activeTimeOption,
-  emotionPulseOption,
+  temperature,
 }: LoaderDeps) {
   const normalizeDashboardCollection = <T>(payload: unknown, semanticKeys: readonly string[]) =>
     normalizeCollectionResponse<T>(payload, semanticKeys).items
-  const normalizeDashboardRecord = (payload: unknown) => normalizePayloadRecord(payload)
   const moodTrendRequests = new Map<number, Promise<MoodTrendItem[]>>()
-  let emotionPulseRequest: Promise<Record<string, unknown>> | null = null
-  let emotionPulseSnapshot: { at: number; data: Record<string, unknown> } | null = null
 
   const clearLoaderIssue = (key: string) => {
     delete loaderIssues[key]
@@ -118,20 +111,8 @@ export function useDashboardLoaders({
     return fallback
   }
 
-  const pickNumber = (
-    record: Record<string, unknown> | null,
-    keys: string[],
-    fallback: number,
-  ): number => {
-    if (!record) return fallback
-    for (const key of keys) {
-      const value = record[key]
-      if (value == null) continue
-      const normalized = Number(value)
-      if (Number.isFinite(normalized)) return normalized
-    }
-    return fallback
-  }
+  const pickNumber = (record: Record<string, unknown> | null, keys: string[], fallback: number) =>
+    readNumber(record, keys) ?? fallback
 
   const normalizeMoodBucket = (value: unknown) => {
     const raw = String(value || '').trim()
@@ -190,28 +171,9 @@ export function useDashboardLoaders({
     return request
   }
 
-  const fetchEmotionPulseRecord = async () => {
-    const now = Date.now()
-    if (emotionPulseSnapshot && now - emotionPulseSnapshot.at < 1000) {
-      return emotionPulseSnapshot.data
-    }
-    if (emotionPulseRequest) {
-      return emotionPulseRequest
-    }
-
-    emotionPulseRequest = api
-      .getEmotionPulse()
-      .then((res) => {
-        const normalized = normalizeDashboardRecord(res.data)
-        emotionPulseSnapshot = { at: Date.now(), data: normalized }
-        return normalized
-      })
-      .finally(() => {
-        emotionPulseRequest = null
-      })
-
-    return emotionPulseRequest
-  }
+  const fetchEmotionPulseRecord = sharedRequest(async () =>
+    normalizePayloadRecord((await api.getEmotionPulse()).data),
+  )
 
   /** 读取核心统计信息。 */
   const loadStats = async () => {
@@ -222,10 +184,10 @@ export function useDashboardLoaders({
       ])
 
       const dashboardData =
-        dashResult.status === 'fulfilled' ? normalizeDashboardRecord(dashResult.value.data) : null
+        dashResult.status === 'fulfilled' ? normalizePayloadRecord(dashResult.value.data) : null
       const realtimeData =
         realtimeResult.status === 'fulfilled'
-          ? normalizeDashboardRecord(realtimeResult.value.data)
+          ? normalizePayloadRecord(realtimeResult.value.data)
           : null
 
       const dashboardCanceled =
@@ -302,17 +264,11 @@ export function useDashboardLoaders({
         userGrowthOption.value.series[0].markLine = {
           data: peakDate ? [{ xAxis: peakDate }] : [],
         }
-        if (userGrowthOption.value.series[1]) {
-          userGrowthOption.value.series[1].data = createSoftBaseline(counts)
-        }
       } else {
         userGrowthOption.value.xAxis.data = []
         userGrowthOption.value.series[0].data = []
         userGrowthOption.value.series[0].markPoint = { data: [] }
         userGrowthOption.value.series[0].markLine = { data: [] }
-        if (userGrowthOption.value.series[1]) {
-          userGrowthOption.value.series[1].data = []
-        }
       }
       clearLoaderIssue('growth')
     } catch (e: unknown) {
@@ -348,25 +304,6 @@ export function useDashboardLoaders({
           },
         },
       }))
-      if (!list.length) {
-        moodDistributionOption.value.series[0].data = moodNames.map((name, i) => ({
-          name,
-          value: 0,
-          itemStyle: {
-            color: {
-              type: 'linear',
-              x: 0,
-              y: 0,
-              x2: 1,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: moodGradients[i % moodGradients.length].start },
-                { offset: 1, color: moodGradients[i % moodGradients.length].end },
-              ],
-            },
-          },
-        }))
-      }
       clearLoaderIssue('moodDistribution')
     } catch (e: unknown) {
       if (isRequestCanceled(e)) return
@@ -451,11 +388,12 @@ export function useDashboardLoaders({
   const loadPrivacyStats = async () => {
     try {
       const res = await api.getPrivacyBudget()
-      const d = normalizeDashboardRecord(res.data)
-      privacyStats.queryCount = d.query_count ?? 0
-      privacyStats.epsilonUsed = d.epsilon_used ?? d.epsilonUsed ?? d.consumed ?? 0
-      privacyStats.epsilonTotal = d.epsilon_total ?? d.epsilonTotal ?? d.total_budget ?? 1.0
-      privacyStats.protectedUsers = d.protected_users ?? d.protectedUsers ?? 0
+      const d = normalizePayloadRecord(res.data)
+      privacyStats.queryCount = readNumber(d, ['query_count']) ?? 0
+      privacyStats.epsilonUsed = readNumber(d, ['epsilon_used', 'epsilonUsed', 'consumed']) ?? 0
+      privacyStats.epsilonTotal =
+        readNumber(d, ['epsilon_total', 'epsilonTotal', 'total_budget']) ?? 1.0
+      privacyStats.protectedUsers = readNumber(d, ['protected_users', 'protectedUsers']) ?? 0
       clearLoaderIssue('privacyStats')
     } catch (e: unknown) {
       if (isRequestCanceled(e)) return
@@ -467,10 +405,10 @@ export function useDashboardLoaders({
   const loadResonanceStats = async () => {
     try {
       const d = await fetchEmotionPulseRecord()
-      resonanceStats.todayMatches = d.today_matches ?? d.sample_count ?? 0
-      resonanceStats.avgScore = d.avg_score ?? d.avgScore ?? 0
-      resonanceStats.topMood = d.top_mood ?? d.dominant_mood ?? ''
-      resonanceStats.successRate = d.top_mood_share_percent ?? d.success_rate ?? 0
+      resonanceStats.todayMatches = readNumber(d, ['today_matches', 'sample_count']) ?? 0
+      resonanceStats.avgScore = readNumber(d, ['avg_score', 'avgScore']) ?? 0
+      resonanceStats.topMood = pickString(d, ['top_mood', 'dominant_mood']) ?? ''
+      resonanceStats.successRate = readNumber(d, ['top_mood_share_percent', 'success_rate']) ?? 0
       clearLoaderIssue('resonanceStats')
     } catch (e: unknown) {
       if (isRequestCanceled(e)) return
@@ -482,9 +420,8 @@ export function useDashboardLoaders({
   const loadEmotionPulse = async () => {
     try {
       const d = await fetchEmotionPulseRecord()
-      const temp =
-        d.temperature ?? (d.normalized_score != null ? Number(d.normalized_score) * 100 : 50)
-      emotionPulseOption.value.series[0].data = [{ value: temp, name: '情绪温度' }]
+      const score = readNumber(d, ['normalized_score'])
+      temperature.value = readNumber(d, ['temperature']) ?? (score == null ? null : score * 100)
       clearLoaderIssue('emotionPulse')
     } catch (e: unknown) {
       if (isRequestCanceled(e)) return
@@ -513,6 +450,8 @@ export function useDashboardLoaders({
       )
 
       aiTrendingContent.value = list.slice(0, 6).map((item: TrendingStonePayload) => {
+        if (!item.stone_id || typeof item.content !== 'string')
+          throw new Error('热门内容缺少 ID 或正文')
         const score = Number(item.ripple_count ?? 0)
         return {
           id: item.stone_id,

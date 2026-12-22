@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../utils/app_error.dart';
+import '../../utils/emotion_score.dart';
 import '../../data/datasources/user_service.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
@@ -95,21 +97,6 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   /// 初始化 WebSocket 实时同步：获取用户ID、加入 lake 房间、注册事件监听
   Future<void> _initRealtimeSync() async {
     _currentUserId = await StorageUtil.getUserId();
@@ -176,7 +163,7 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(
+      reportAppError(
           error, stackTrace, 'EmotionCalendarScreen._loadEmotionData');
       if (mounted) {
         setState(() {
@@ -215,8 +202,8 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
         final dayData = Map<String, dynamic>.from(value);
         final resolvedMood = _normalizeMood(dayData['mood']) ??
             _pickDominantMood(dayData['moods']);
-        final score = _extractNormalizedScore(dayData);
-        final rawScore = _extractSentimentScore(dayData);
+        final score = normalizedDayScore(dayData);
+        final rawScore = daySentimentScore(dayData);
         if (resolvedMood == null && score == null && rawScore == null) {
           continue;
         }
@@ -243,41 +230,8 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
     return text;
   }
 
-  double? _extractNormalizedScore(Map<String, dynamic> dayData) {
-    final score = dayData['score'];
-    if (score is num) {
-      return score.toDouble().clamp(0.0, 1.0);
-    }
-    final rawScore = dayData['raw_score'];
-    if (rawScore is num) {
-      return ((rawScore.toDouble().clamp(-1.0, 1.0) + 1) / 2).clamp(0.0, 1.0);
-    }
-    return null;
-  }
-
-  double? _extractSentimentScore(Map<String, dynamic> dayData) {
-    final rawScore = dayData['raw_score'];
-    if (rawScore is num) {
-      return rawScore.toDouble().clamp(-1.0, 1.0);
-    }
-    final score = dayData['score'];
-    if (score is num) {
-      return (score.toDouble().clamp(0.0, 1.0) * 2 - 1).clamp(-1.0, 1.0);
-    }
-    return null;
-  }
-
-  MoodType? _resolveMoodType(Map<String, dynamic> dayData) {
-    final mood = _normalizeMood(dayData['mood']);
-    if (mood != null) {
-      return MoodColors.fromString(mood);
-    }
-    final rawScore = _extractSentimentScore(dayData);
-    if (rawScore == null) {
-      return null;
-    }
-    return MoodColors.fromSentimentScore(rawScore);
-  }
+  MoodType? _resolveMoodType(Map<String, dynamic> dayData) =>
+      MoodColors.resolve(_normalizeMood(dayData['mood']), daySentimentScore(dayData));
 
   /// 从 moods 分布中选出出现次数最多的情绪类型
   String? _pickDominantMood(dynamic moods) {
@@ -550,7 +504,7 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
     int count = 0;
     for (var entry in _emotionData.entries) {
       if (entry.value is! Map<String, dynamic>) continue;
-      final score = _extractNormalizedScore(entry.value);
+      final score = normalizedDayScore(entry.value);
       if (score == null) continue;
       total += score;
       count++;
@@ -617,7 +571,7 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
           final dateKey = '$day';
           final emotion = _emotionData[dateKey];
           final score = emotion is Map<String, dynamic>
-              ? _extractNormalizedScore(emotion)
+              ? normalizedDayScore(emotion)
               : null;
           final moodType = emotion is Map<String, dynamic>
               ? _resolveMoodType(emotion)
@@ -713,7 +667,7 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
 
   /// 弹出指定日期的情绪详情 BottomSheet，展示情绪图标、名称、描述和指数
   void _showDayDetail(int day, Map<String, dynamic> emotion) {
-    final score = _extractNormalizedScore(emotion);
+    final score = normalizedDayScore(emotion);
     final moodType = _resolveMoodType(emotion);
     if (moodType == null) {
       return;
@@ -792,7 +746,7 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
       if (day.month == _currentMonth.month) {
         final data = _emotionData['${day.day}'];
         if (data != null) {
-          final score = _extractNormalizedScore(data);
+          final score = normalizedDayScore(data);
           if (score == null) continue;
           weekTotal += score;
           weekCount++;

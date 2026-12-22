@@ -107,3 +107,17 @@ target_compile_options(${PROJECT_NAME} PRIVATE
     -Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast
     -Wunused-parameter -Wfloat-conversion
 )
+
+option(HEARTLAKE_BUILD_TESTS "Build HeartLake unit tests" OFF)
+if(HEARTLAKE_BUILD_TESTS)
+    add_executable(edge_ai_config_test tests/EdgeAIConfigTest.cpp)
+    target_link_libraries(edge_ai_config_test PRIVATE HeartLake_lib)
+    add_test(NAME edge_ai_config COMMAND edge_ai_config_test)
+endif()
+
+if(HEARTLAKE_BUILD_TESTS AND HEARTLAKE_USE_ONNX)
+    add_executable(onnx_smoke EXCLUDE_FROM_ALL
+        tests/OnnxSmoke.cpp src/infrastructure/ai/OnnxSentimentEngine.cpp)
+    target_compile_definitions(onnx_smoke PRIVATE HEARTLAKE_USE_ONNX)
+    target_link_libraries(onnx_smoke PRIVATE Drogon::Drogon OnnxRuntime::OnnxRuntime)
+endif()

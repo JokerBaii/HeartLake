@@ -1,11 +1,9 @@
 /**
  * 边缘AI控制器实现 — 提供本地AI推理、联邦学习、差分隐私与向量检索的HTTP接口
  *
- * 实现 EdgeAIController.h 中声明的全部10个公开端点处理函数
- * 以及7个私有辅助方法。
- *
  */
 
+#include "utils/StringUtils.h"
 #include "interfaces/api/EdgeAIController.h"
 #include "infrastructure/ai/AIService.h"
 #include "infrastructure/ai/AdvancedEmbeddingEngine.h"
@@ -13,7 +11,8 @@
 #include "infrastructure/ai/EdgeAIEngine.h"
 #include "infrastructure/ai/SummaryService.h"
 #include "utils/AdminConfigStore.h"
-#include "utils/EnvUtils.h"
+#include "application/EdgeAIConfig.h"
+#include "utils/JsonFields.h"
 #include "utils/IdentityShadowMap.h"
 #include "utils/MoodUtils.h"
 #include "utils/RequestHelper.h"
@@ -35,27 +34,6 @@ namespace heartlake {
 namespace controllers {
 
 namespace {
-
-Json::Value buildStaticCollectionPayload(const std::string &primaryKey,
-                                         const Json::Value &items) {
-  const auto total = static_cast<int>(items.size());
-  return ResponseUtil::buildCollectionPayload(primaryKey, items, total, 1,
-                                              std::max(1, total));
-}
-
-std::string trimAscii(const std::string &input) {
-  size_t start = 0;
-  while (start < input.size() &&
-         std::isspace(static_cast<unsigned char>(input[start]))) {
-    ++start;
-  }
-  size_t end = input.size();
-  while (end > start &&
-         std::isspace(static_cast<unsigned char>(input[end - 1]))) {
-    --end;
-  }
-  return input.substr(start, end - start);
-}
 
 std::string utf8Prefix(const std::string &input, size_t maxCodepoints) {
   std::string output;
@@ -100,210 +78,16 @@ std::string buildLocalSummary(const std::string &content,
     previousWhitespace = false;
   }
 
-  compact = trimAscii(compact);
+  compact = heartlake::utils::trimAscii(compact);
   const auto shortened = utf8Prefix(compact, maxLength + 1);
   if (shortened == compact) {
     return compact;
   }
 
-  return trimAscii(utf8Prefix(compact, maxLength)) + "...";
+  return heartlake::utils::trimAscii(utf8Prefix(compact, maxLength)) + "...";
 }
 
 float clampUnit(float value) { return std::clamp(value, 0.0f, 1.0f); }
-
-bool parseJsonBoolValue(const Json::Value &value, bool fallback) {
-  if (value.isBool()) {
-    return value.asBool();
-  }
-  if (value.isIntegral()) {
-    return value.asInt() != 0;
-  }
-  if (value.isString()) {
-    return heartlake::utils::parseBoolEnv(value.asCString(), fallback);
-  }
-  return fallback;
-}
-
-bool requireJsonBoolValue(const Json::Value &value,
-                          const std::string &fieldName) {
-  if (value.isBool()) {
-    return value.asBool();
-  }
-  if (value.isIntegral()) {
-    return value.asInt() != 0;
-  }
-  if (value.isString()) {
-    auto normalized = trimAscii(value.asString());
-    std::transform(
-        normalized.begin(), normalized.end(), normalized.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (normalized == "1" || normalized == "true" || normalized == "on") {
-      return true;
-    }
-    if (normalized == "0" || normalized == "false" || normalized == "off") {
-      return false;
-    }
-  }
-  throw std::invalid_argument(fieldName + " 必须为布尔值");
-}
-
-int requireJsonIntValue(const Json::Value &value,
-                        const std::string &fieldName) {
-  if (value.isInt()) {
-    return value.asInt();
-  }
-  if (value.isUInt()) {
-    return static_cast<int>(value.asUInt());
-  }
-  if (value.isString()) {
-    try {
-      const auto normalized = trimAscii(value.asString());
-      size_t parsedLength = 0;
-      const int parsed = std::stoi(normalized, &parsedLength);
-      if (parsedLength == normalized.size()) {
-        return parsed;
-      }
-    } catch (const std::exception &e) {
-      throw std::invalid_argument(fieldName + " 必须为整数: " + e.what());
-    }
-  }
-  throw std::invalid_argument(fieldName + " 必须为整数");
-}
-
-double requireJsonDoubleValue(const Json::Value &value,
-                              const std::string &fieldName) {
-  if (value.isDouble() || value.isInt() || value.isUInt()) {
-    return value.asDouble();
-  }
-  if (value.isString()) {
-    try {
-      const auto normalized = trimAscii(value.asString());
-      size_t parsedLength = 0;
-      const double parsed = std::stod(normalized, &parsedLength);
-      if (parsedLength == normalized.size()) {
-        return parsed;
-      }
-    } catch (const std::exception &e) {
-      throw std::invalid_argument(fieldName + " 必须为数字: " + e.what());
-    }
-  }
-  throw std::invalid_argument(fieldName + " 必须为数字");
-}
-
-std::string parseJsonStringValue(const Json::Value &value,
-                                 const std::string &fallback = "") {
-  if (value.isString()) {
-    const auto normalized = trimAscii(value.asString());
-    return normalized.empty() ? fallback : normalized;
-  }
-  if (value.isBool()) {
-    return value.asBool() ? "true" : "false";
-  }
-  return fallback;
-}
-
-void setMirroredConfig(Json::Value &config, const std::string &snakeKey,
-                       const std::string &camelKey, const Json::Value &value) {
-  config[snakeKey] = value;
-  config[camelKey] = value;
-}
-
-Json::Value buildAdminEdgeAIConfigPayload(const Json::Value &aiConfig,
-                                          const Json::Value &engineStats,
-                                          bool engineEnabled) {
-  const bool edgeAiEnabled =
-      aiConfig.isMember("edge_ai_enabled")
-          ? parseJsonBoolValue(aiConfig["edge_ai_enabled"],
-                               heartlake::utils::parseBoolEnv(
-                                   std::getenv("EDGE_AI_ENABLED"), true))
-          : heartlake::utils::parseBoolEnv(std::getenv("EDGE_AI_ENABLED"),
-                                           true);
-  const std::string onnxEnabled =
-      aiConfig.isMember("onnx_enabled")
-          ? parseJsonStringValue(aiConfig["onnx_enabled"], "auto")
-          : parseJsonStringValue(
-                Json::Value(std::getenv("EDGE_AI_ONNX_ENABLED")
-                                ? std::getenv("EDGE_AI_ONNX_ENABLED")
-                                : "auto"),
-                "auto");
-
-  Json::Value config;
-  setMirroredConfig(config, "edge_ai_enabled", "edgeAIEnabled", edgeAiEnabled);
-  config["enabled"] = edgeAiEnabled;
-  setMirroredConfig(config, "onnx_enabled", "onnxEnabled", onnxEnabled);
-  config["inferenceEngine"] = onnxEnabled == "false" ? "builtin" : "onnx";
-  setMirroredConfig(
-      config, "model_path", "modelPath",
-      aiConfig.get("model_path", std::getenv("EDGE_AI_MODEL_PATH")
-                                     ? std::getenv("EDGE_AI_MODEL_PATH")
-                                     : "./models/sentiment_zh.onnx"));
-  setMirroredConfig(
-      config, "vocab_path", "vocabPath",
-      aiConfig.get("vocab_path", std::getenv("EDGE_AI_VOCAB_PATH")
-                                     ? std::getenv("EDGE_AI_VOCAB_PATH")
-                                     : ""));
-  setMirroredConfig(config, "onnx_threads", "onnxThreads",
-                    aiConfig.get("onnx_threads", 2));
-  setMirroredConfig(config, "hnsw_m", "hnswM",
-                    aiConfig.get("hnsw_m", engineStats.get("hnsw_m", 16)));
-  setMirroredConfig(config, "hnsw_ef_construction", "hnswEfConstruction",
-                    aiConfig.get("hnsw_ef_construction",
-                                 engineStats.get("hnsw_ef_construction", 200)));
-  setMirroredConfig(
-      config, "hnsw_ef_search", "hnswEfSearch",
-      aiConfig.get("hnsw_ef_search", engineStats.get("hnsw_ef_search", 50)));
-  setMirroredConfig(
-      config, "dp_epsilon", "dpEpsilon",
-      aiConfig.get("dp_epsilon", engineStats.get("dp_epsilon", 1.0)));
-  setMirroredConfig(
-      config, "dp_delta", "dpDelta",
-      aiConfig.get("dp_delta", engineStats.get("dp_delta", 1e-5)));
-  setMirroredConfig(config, "pulse_window_seconds", "pulseWindowSeconds",
-                    aiConfig.get("pulse_window_seconds",
-                                 engineStats.get("pulse_window_seconds", 300)));
-  setMirroredConfig(
-      config, "sentiment_cache_ttl", "cacheTTL",
-      aiConfig.get("sentiment_cache_ttl",
-                   engineStats.get("sentiment_cache_ttl_seconds", 300)));
-  setMirroredConfig(config, "sentiment_cache_max", "sentimentCacheMax",
-                    aiConfig.get("sentiment_cache_max",
-                                 engineStats.get("sentiment_cache_max_entries",
-                                                 Json::UInt64(4096))));
-  config["privacyEpsilon"] = config["dp_epsilon"];
-  config["maxEpsilon"] = config["dp_epsilon"];
-  setMirroredConfig(
-      config, "cache_strategy", "cacheStrategy",
-      aiConfig.get("cacheStrategy", aiConfig.get("cache_strategy", "lru")));
-  setMirroredConfig(
-      config, "max_batch_size", "maxBatchSize",
-      aiConfig.get("maxBatchSize", aiConfig.get("max_batch_size", 32)));
-  setMirroredConfig(
-      config, "cache_size_mb", "cacheSizeMB",
-      aiConfig.get("cacheSizeMB", aiConfig.get("cache_size_mb", 256)));
-  setMirroredConfig(config, "federated_interval", "federatedInterval",
-                    aiConfig.get("federatedInterval",
-                                 aiConfig.get("federated_interval", 300)));
-  setMirroredConfig(
-      config, "emotion_model", "emotionModel",
-      aiConfig.get("emotionModel", aiConfig.get("emotion_model", "standard")));
-  setMirroredConfig(
-      config, "vector_search_enabled", "vectorSearchEnabled",
-      aiConfig.get("vectorSearchEnabled",
-                   aiConfig.get("vector_search_enabled", edgeAiEnabled)));
-  setMirroredConfig(
-      config, "cache_enabled", "cacheEnabled",
-      aiConfig.get("cacheEnabled", aiConfig.get("cache_enabled", true)));
-  setMirroredConfig(
-      config, "federated_enabled", "federatedEnabled",
-      aiConfig.get("federatedEnabled",
-                   aiConfig.get("federated_enabled", edgeAiEnabled)));
-  setMirroredConfig(config, "inference_timeout", "inferenceTimeout",
-                    aiConfig.get("inferenceTimeout",
-                                 aiConfig.get("inference_timeout", 5000)));
-  config["quantization_bits"] = aiConfig.get("quantization_bits", 8);
-  config["engine_enabled"] = engineEnabled;
-  return config;
-}
 
 int countLoadedSubsystems(const Json::Value &subsystems) {
   int loaded = 0;
@@ -437,12 +221,12 @@ void EdgeAIController::getStatus(
     const auto avgLatency = nodes.empty() ? 0.0 : totalLatency / nodes.size();
     const auto cacheHitRate = resolveCacheHitRatePercent(cacheMetrics);
 
-    setMirroredConfig(data, "modules_loaded", "modulesLoaded", modulesLoaded);
-    setMirroredConfig(data, "total_modules", "totalModules", totalModules);
-    setMirroredConfig(data, "active_nodes", "activeNodes", nodeCount);
-    setMirroredConfig(data, "cache_hit_rate", "cacheHitRate", cacheHitRate);
-    setMirroredConfig(data, "avg_latency", "avgLatency", avgLatency);
-    setMirroredConfig(data, "inference_count", "inferenceCount",
+    utils::setMirroredConfig(data, "modules_loaded", "modulesLoaded", modulesLoaded);
+    utils::setMirroredConfig(data, "total_modules", "totalModules", totalModules);
+    utils::setMirroredConfig(data, "active_nodes", "activeNodes", nodeCount);
+    utils::setMirroredConfig(data, "cache_hit_rate", "cacheHitRate", cacheHitRate);
+    utils::setMirroredConfig(data, "avg_latency", "avgLatency", avgLatency);
+    utils::setMirroredConfig(data, "inference_count", "inferenceCount",
                       engineStats.get("total_sentiment_calls", 0u));
     data["throughput"] = embeddingMetrics.get("throughput_per_sec", 0.0);
     data["throughput_estimated"] =
@@ -501,18 +285,18 @@ void EdgeAIController::getMetrics(
         nodes.empty() ? 0.0f : totalLatency / nodes.size();
     data["node_metrics"] = nodeMetrics;
     const auto subsystems = collectSubsystemHealth();
-    setMirroredConfig(data, "active_nodes", "activeNodes",
+    utils::setMirroredConfig(data, "active_nodes", "activeNodes",
                       static_cast<int>(nodes.size()));
-    setMirroredConfig(data, "avg_latency", "avgLatency",
+    utils::setMirroredConfig(data, "avg_latency", "avgLatency",
                       nodeMetrics["avg_latency_ms"]);
     data["avg_latency_ms"] = nodeMetrics["avg_latency_ms"];
-    setMirroredConfig(data, "cache_hit_rate", "cacheHitRate",
+    utils::setMirroredConfig(data, "cache_hit_rate", "cacheHitRate",
                       resolveCacheHitRatePercent(data["cache"]));
-    setMirroredConfig(data, "inference_count", "inferenceCount",
+    utils::setMirroredConfig(data, "inference_count", "inferenceCount",
                       data["engine_stats"].get("total_sentiment_calls", 0u));
-    setMirroredConfig(data, "modules_loaded", "modulesLoaded",
+    utils::setMirroredConfig(data, "modules_loaded", "modulesLoaded",
                       countLoadedSubsystems(subsystems));
-    setMirroredConfig(data, "total_modules", "totalModules",
+    utils::setMirroredConfig(data, "total_modules", "totalModules",
                       static_cast<int>(subsystems.getMemberNames().size()));
     data["throughput"] = data["embedding"].get("throughput_per_sec", 0.0);
     data["throughput_estimated"] =
@@ -813,12 +597,12 @@ void EdgeAIController::getPrivacyBudget(
     data["consumed"] = consumed;
     data["query_count"] = stats.get("dp_query_count", 0);
     data["utilization_percent"] = utilizationPercent;
-    setMirroredConfig(data, "epsilon_total", "epsilonTotal", totalBudget);
-    setMirroredConfig(data, "epsilon_used", "epsilonUsed", consumed);
-    setMirroredConfig(data, "epsilon_remaining", "epsilonRemaining", remaining);
-    setMirroredConfig(data, "epsilon_percent", "epsilonPercent",
+    utils::setMirroredConfig(data, "epsilon_total", "epsilonTotal", totalBudget);
+    utils::setMirroredConfig(data, "epsilon_used", "epsilonUsed", consumed);
+    utils::setMirroredConfig(data, "epsilon_remaining", "epsilonRemaining", remaining);
+    utils::setMirroredConfig(data, "epsilon_percent", "epsilonPercent",
                       utilizationPercent);
-    setMirroredConfig(data, "delta_value", "deltaValue",
+    utils::setMirroredConfig(data, "delta_value", "deltaValue",
                       stats.get("dp_delta", 1e-5));
 
     callback(ResponseUtil::success(data, "隐私预算状态获取成功"));
@@ -881,7 +665,7 @@ void EdgeAIController::vectorSearch(
       } else if (v.isInt()) {
         enableSecondStage = v.asInt() != 0;
       } else if (v.isString()) {
-        auto flag = trimAscii(v.asString());
+        auto flag = heartlake::utils::trimAscii(v.asString());
         std::transform(
             flag.begin(), flag.end(), flag.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -1020,7 +804,7 @@ void EdgeAIController::getAdminConfig(
     auto stats = engine.getEngineStats();
     const auto aiConfig = heartlake::utils::AdminConfigStore::load()["ai"];
     const auto config =
-        buildAdminEdgeAIConfigPayload(aiConfig, stats, engine.isEnabled());
+        application::buildAdminEdgeAIConfigPayload(aiConfig, stats, engine.isEnabled());
 
     Json::Value data;
     data = config;
@@ -1057,131 +841,36 @@ void EdgeAIController::updateAdminConfig(
 
     const auto &body = *jsonPtr;
     auto persisted = heartlake::utils::AdminConfigStore::load();
-    Json::Value persistedAiConfig = persisted["ai"];
-
-    // 记录配置变更日志
-    LOG_INFO << "Admin updating EdgeAI config: " << body.toStyledString();
-
-    Json::Value runtimeConfig;
-    Json::Value appliedKeys(Json::arrayValue);
-    Json::Value restartRequiredKeys(Json::arrayValue);
-    Json::Value ignoredKeys(Json::arrayValue);
-
-    for (const auto &key : body.getMemberNames()) {
-      const auto &value = body[key];
-
-      if (key == "enabled" || key == "edge_ai_enabled" ||
-          key == "edgeAIEnabled") {
-        const bool enabled = requireJsonBoolValue(value, key);
-        persistedAiConfig["edge_ai_enabled"] = enabled;
-        runtimeConfig["enabled"] = enabled;
-        appliedKeys.append(key);
-      } else if (key == "hnsw_m" || key == "hnswM") {
-        const int parsed = requireJsonIntValue(value, key);
-        persistedAiConfig["hnsw_m"] = parsed;
-        runtimeConfig["hnsw_m"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "hnsw_ef_construction" || key == "hnswEfConstruction") {
-        const int parsed = requireJsonIntValue(value, key);
-        persistedAiConfig["hnsw_ef_construction"] = parsed;
-        runtimeConfig["hnsw_ef_construction"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "hnsw_ef_search" || key == "hnswEfSearch") {
-        const int parsed = requireJsonIntValue(value, key);
-        persistedAiConfig["hnsw_ef_search"] = parsed;
-        runtimeConfig["hnsw_ef_search"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "dp_epsilon" || key == "dpEpsilon" ||
-                 key == "maxEpsilon" || key == "privacyEpsilon" ||
-                 key == "max_epsilon" || key == "privacy_epsilon") {
-        const double parsed = requireJsonDoubleValue(value, key);
-        persistedAiConfig["dp_epsilon"] = parsed;
-        runtimeConfig["dp_epsilon"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "dp_delta" || key == "dpDelta") {
-        const double parsed = requireJsonDoubleValue(value, key);
-        persistedAiConfig["dp_delta"] = parsed;
-        runtimeConfig["dp_delta"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "pulse_window_seconds" || key == "pulseWindowSeconds") {
-        const int parsed = requireJsonIntValue(value, key);
-        persistedAiConfig["pulse_window_seconds"] = parsed;
-        runtimeConfig["pulse_window_seconds"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "cacheTTL" || key == "cache_ttl" ||
-                 key == "sentiment_cache_ttl") {
-        const int parsed = requireJsonIntValue(value, key);
-        persistedAiConfig["sentiment_cache_ttl"] = parsed;
-        runtimeConfig["sentiment_cache_ttl"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "sentimentCacheMax" || key == "sentiment_cache_max") {
-        const int parsed = std::max(1, requireJsonIntValue(value, key));
-        persistedAiConfig["sentiment_cache_max"] = parsed;
-        runtimeConfig["sentiment_cache_max"] = parsed;
-        appliedKeys.append(key);
-      } else if (key == "onnx_enabled" || key == "onnxEnabled") {
-        persistedAiConfig["onnx_enabled"] = parseJsonStringValue(value, "auto");
-        restartRequiredKeys.append(key);
-      } else if (key == "inferenceEngine") {
-        const auto engineName = parseJsonStringValue(value, "onnx");
-        persistedAiConfig["onnx_enabled"] =
-            engineName == "onnx" ? "true" : "false";
-        restartRequiredKeys.append(key);
-      } else if (key == "model_path" || key == "modelPath") {
-        persistedAiConfig["model_path"] = parseJsonStringValue(value);
-        restartRequiredKeys.append(key);
-      } else if (key == "vocab_path" || key == "vocabPath") {
-        persistedAiConfig["vocab_path"] = parseJsonStringValue(value);
-        restartRequiredKeys.append(key);
-      } else if (key == "onnx_threads" || key == "onnxThreads") {
-        persistedAiConfig["onnx_threads"] = requireJsonIntValue(value, key);
-        restartRequiredKeys.append(key);
-      } else if (key == "cacheStrategy" || key == "cache_strategy" ||
-                 key == "maxBatchSize" || key == "max_batch_size" ||
-                 key == "cacheSizeMB" || key == "cache_size_mb" ||
-                 key == "federatedInterval" || key == "federated_interval" ||
-                 key == "emotionModel" || key == "emotion_model" ||
-                 key == "vectorSearchEnabled" ||
-                 key == "vector_search_enabled" || key == "inferenceTimeout" ||
-                 key == "inference_timeout" || key == "cacheEnabled" ||
-                 key == "cache_enabled" || key == "federatedEnabled" ||
-                 key == "federated_enabled" || key == "quantization_bits") {
-        persistedAiConfig[key] = value;
-        restartRequiredKeys.append(key);
-      } else {
-        ignoredKeys.append(key);
-      }
-    }
-
-    if (appliedKeys.empty() && restartRequiredKeys.empty()) {
+    const auto update = application::parseEdgeAIConfigUpdate(body, persisted["ai"]);
+    if (update.applied.empty() && update.restartRequired.empty()) {
       callback(ResponseUtil::badRequest("没有可应用的配置项"));
       return;
     }
 
-    persisted["ai"] = persistedAiConfig;
+    persisted["ai"] = update.persisted;
     if (!heartlake::utils::AdminConfigStore::save(persisted)) {
       callback(ResponseUtil::internalError("配置持久化失败"));
       return;
     }
 
     auto &engine = heartlake::ai::EdgeAIEngine::getInstance();
-    if (!runtimeConfig.empty()) {
-      engine.initialize(runtimeConfig);
+    if (!update.runtime.empty()) {
+      engine.initialize(update.runtime);
     }
     const auto stats = engine.getEngineStats();
-    const auto config = buildAdminEdgeAIConfigPayload(persistedAiConfig, stats,
+    const auto config = application::buildAdminEdgeAIConfigPayload(update.persisted, stats,
                                                       engine.isEnabled());
 
     Json::Value data;
     data["status"] = "config_updated";
-    if (!appliedKeys.empty()) {
-      data["applied_keys"] = appliedKeys;
+    if (!update.applied.empty()) {
+      data["applied_keys"] = update.applied;
     }
-    if (!restartRequiredKeys.empty()) {
-      data["restart_required_keys"] = restartRequiredKeys;
+    if (!update.restartRequired.empty()) {
+      data["restart_required_keys"] = update.restartRequired;
     }
-    if (!ignoredKeys.empty()) {
-      data["ignored_keys"] = ignoredKeys;
+    if (!update.ignored.empty()) {
+      data["ignored_keys"] = update.ignored;
     }
     data["engine_enabled"] = engine.isEnabled();
     data["config"] = config;
@@ -1514,7 +1203,7 @@ void EdgeAIController::getPulseHistory(
       data.append(pulse.toJson());
     }
 
-    Json::Value result = buildStaticCollectionPayload("history", data);
+    Json::Value result = ResponseUtil::buildStaticCollectionPayload("history", data);
     result["count"] = static_cast<int>(history.size());
     callback(ResponseUtil::success(result, "情绪脉搏历史"));
   } catch (const std::exception &e) {

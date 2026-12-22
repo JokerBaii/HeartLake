@@ -9,6 +9,7 @@
  * 会话 ID 由 OpenSSL RAND_bytes 生成，保证不可预测。
  */
 
+#include "utils/Pagination.h"
 #include "interfaces/api/ConsultationController.h"
 #include "utils/E2EEncryption.h"
 #include "utils/IdentityShadowMap.h"
@@ -53,14 +54,6 @@ bool isValidEncryptedPayload(const Json::Value &payload, std::string &ciphertext
   tag = payload["tag"].asString();
   return !ciphertext.empty() && !iv.empty() && !tag.empty() &&
          ciphertext.size() <= 65536 && iv.size() <= 32 && tag.size() <= 64;
-}
-
-int extractWindowTotal(const orm::Result &result,
-                       const std::string &column = "total_count") {
-  if (result.empty() || result[0][column].isNull()) {
-    return 0;
-  }
-  return result[0][column].as<int>();
 }
 
 Json::Value buildMessageCollectionPayload(const orm::Result &result,
@@ -302,7 +295,7 @@ void ConsultationController::getMessages(const HttpRequestPtr& req,
             }
 
             callback(ResponseUtil::success(buildMessageCollectionPayload(
-                result, currentUserShadowId, extractWindowTotal(result), page,
+                result, currentUserShadowId, heartlake::utils::extractWindowTotal(result), page,
                 pageSize)));
         },
         [callback](const orm::DrogonDbException&) {
@@ -404,7 +397,7 @@ void ConsultationController::getSessions(const HttpRequestPtr& req,
             }
 
             Json::Value data = ResponseUtil::buildCollectionPayload(
-                "sessions", sessions, extractWindowTotal(r), page, pageSize);
+                "sessions", sessions, heartlake::utils::extractWindowTotal(r), page, pageSize);
             callback(ResponseUtil::success(data));
         },
         [callback](const orm::DrogonDbException&) {

@@ -1,22 +1,18 @@
-import { normalizeCollectionResponse, normalizePayloadRecord } from '@/utils/collectionPayload'
+import {
+  isRecordLike,
+  normalizeCollectionResponse,
+  normalizePayloadRecord,
+} from '@/utils/collectionPayload'
 import type { ContentItem } from '@/types'
 
 export type AdminRecord = Record<string, unknown>
 
 type ContentType = 'stone' | 'boat'
 
-function isRecord(value: unknown): value is AdminRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function hasValue(value: unknown): boolean {
   if (value == null) return false
   if (typeof value === 'string') return value.trim() !== ''
   return true
-}
-
-export function normalizeAdminPayload(payload: unknown): AdminRecord {
-  return normalizePayloadRecord(payload)
 }
 
 export function pickRecord(
@@ -26,21 +22,9 @@ export function pickRecord(
   if (!source) return undefined
   for (const key of keys) {
     const candidate = source[key]
-    if (isRecord(candidate)) return candidate
+    if (isRecordLike(candidate)) return candidate
   }
   return undefined
-}
-
-export function pickArray<T = unknown>(
-  source: AdminRecord | null | undefined,
-  keys: readonly string[],
-): T[] {
-  if (!source) return []
-  for (const key of keys) {
-    const candidate = source[key]
-    if (Array.isArray(candidate)) return candidate as T[]
-  }
-  return []
 }
 
 export function pickString(
@@ -113,32 +97,8 @@ export function sortByCreatedAtDesc<T extends { created_at?: string }>(items: T[
   )
 }
 
-export function toStringList(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value
-      .filter(
-        (item): item is string | number => typeof item === 'string' || typeof item === 'number',
-      )
-      .map((item) => String(item))
-      .filter(Boolean)
-  }
-
-  if (isRecord(value)) {
-    return Object.entries(value)
-      .filter(([, score]) => {
-        if (typeof score === 'number') return score > 0
-        if (typeof score === 'string') return score.trim() !== '' && Number(score) > 0
-        return Boolean(score)
-      })
-      .sort((left, right) => Number(right[1]) - Number(left[1]))
-      .map(([label]) => label)
-  }
-
-  return []
-}
-
 export function normalizeContentItem(payload: unknown, typeHint?: ContentType): ContentItem {
-  const source = normalizeAdminPayload(payload)
+  const source = normalizePayloadRecord(payload)
   const inferredType =
     typeHint ??
     (hasValue(source.boat_id) ? 'boat' : hasValue(source.stone_id) ? 'stone' : undefined) ??

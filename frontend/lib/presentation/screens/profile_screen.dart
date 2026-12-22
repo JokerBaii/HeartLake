@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../utils/app_error.dart';
 import '../providers/user_provider.dart';
 import '../../data/datasources/account_service.dart';
 import '../../data/datasources/user_service.dart';
@@ -74,14 +75,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _currentUserId;
   final ImagePicker _picker = ImagePicker();
 
-  // WebSocket 监听器
-  void Function(Map<String, dynamic>)? _newStoneListener;
-  void Function(Map<String, dynamic>)? _boatUpdateListener;
-  void Function(Map<String, dynamic>)? _rippleUpdateListener;
-  void Function(Map<String, dynamic>)? _stoneDeletedListener;
-  void Function(Map<String, dynamic>)? _boatDeletedListener;
-  void Function(Map<String, dynamic>)? _rippleDeletedListener;
-  void Function(Map<String, dynamic>)? _reconnectedListener;
+  static const _statsEvents = [
+    'new_stone', 'boat_update', 'ripple_update',
+    'stone_deleted', 'boat_deleted', 'ripple_deleted',
+  ];
 
   @override
   void initState() {
@@ -94,21 +91,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   final _vipService = sl<VIPService>();
-
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
 
   void _showMessage(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -159,12 +141,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return null;
   }
 
-  bool _matchesCurrentUserId(dynamic value) {
-    final currentUserId = _currentUserId?.trim();
-    if (currentUserId == null || currentUserId.isEmpty) return false;
-    return value?.toString().trim() == currentUserId;
-  }
-
   bool _shouldRefreshStatsForEvent(
     Map<String, dynamic> payload,
   ) {
@@ -192,10 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       stone['user_id'],
       stone['author_id'],
     ];
-    if (candidateIds.any(_matchesCurrentUserId)) {
-      return true;
-    }
-    return false;
+    return candidateIds.any((id) => id?.toString().trim() == currentUserId);
   }
 
   /// 查询灯火（VIP）状态：是否点亮、剩余天数
@@ -204,7 +177,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final status = await _vipService.getVIPStatus();
       if (status['success'] != true) {
         final message = _resolveMessage(status, '加载灯火状态失败');
-        _reportUiError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'ProfileScreen._loadVIPStatus',
@@ -224,7 +197,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final rawPayload = status['data'];
       if (rawPayload is! Map) {
         const message = '灯火状态响应缺少 data 对象';
-        _reportUiError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'ProfileScreen._loadVIPStatus',
@@ -247,7 +220,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final daysLeft = _extractVipDaysLeft(payload['days_left']);
       if (isVip is! bool || daysLeft == null) {
         const message = '灯火状态响应缺少 is_vip 或 days_left';
-        _reportUiError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'ProfileScreen._loadVIPStatus',
@@ -272,7 +245,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         });
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'ProfileScreen._loadVIPStatus');
+      reportAppError(error, stackTrace, 'ProfileScreen._loadVIPStatus');
       if (mounted) {
         setState(() {
           _vipStatusLoaded = false;
@@ -305,74 +278,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       _currentUserId = userProvider.userId ?? await StorageUtil.getUserId();
 
-      // 监听新石头（更新投石计数）
-      _newStoneListener = (data) {
-        if (!mounted) return;
-        if (_shouldRefreshStatsForEvent(data)) {
-          unawaited(_loadUserStats(silent: true));
-        }
-      };
-      _wsManager.on('new_stone', _newStoneListener!);
-
-      // 监听纸船更新
-      _boatUpdateListener = (data) {
-        if (!mounted) return;
-        if (_shouldRefreshStatsForEvent(
-          data,
-        )) {
-          unawaited(_loadUserStats(silent: true));
-        }
-      };
-      _wsManager.on('boat_update', _boatUpdateListener!);
-
-      // 监听涟漪更新
-      _rippleUpdateListener = (data) {
-        if (!mounted) return;
-        if (_shouldRefreshStatsForEvent(
-          data,
-        )) {
-          unawaited(_loadUserStats(silent: true));
-        }
-      };
-      _wsManager.on('ripple_update', _rippleUpdateListener!);
-
-      // 监听删除事件，刷新统计
-      _stoneDeletedListener = (data) {
-        if (!mounted) return;
-        if (_shouldRefreshStatsForEvent(data)) {
-          unawaited(_loadUserStats(silent: true));
-        }
-      };
-      _wsManager.on('stone_deleted', _stoneDeletedListener!);
-
-      _boatDeletedListener = (data) {
-        if (!mounted) return;
-        if (_shouldRefreshStatsForEvent(
-          data,
-        )) {
-          unawaited(_loadUserStats(silent: true));
-        }
-      };
-      _wsManager.on('boat_deleted', _boatDeletedListener!);
-
-      _rippleDeletedListener = (data) {
-        if (!mounted) return;
-        if (_shouldRefreshStatsForEvent(
-          data,
-        )) {
-          unawaited(_loadUserStats(silent: true));
-        }
-      };
-      _wsManager.on('ripple_deleted', _rippleDeletedListener!);
-
-      // 断线重连后自动刷新所有数据
-      _reconnectedListener = (data) {
-        if (!mounted) return;
-        unawaited(_refreshAll());
-      };
-      _wsManager.on('reconnected', _reconnectedListener!);
+      if (!mounted) return;
+      for (final event in _statsEvents) {
+        _wsManager.on(event, _onStatsEvent);
+      }
+      _wsManager.on('reconnected', _onReconnected);
     } catch (error, stackTrace) {
-      _reportUiError(
+      reportAppError(
         error,
         stackTrace,
         'ProfileScreen._setupWebSocketListeners',
@@ -380,29 +292,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  /// 移除所有 WebSocket 监听器，防止内存泄漏
+  void _onStatsEvent(Map<String, dynamic> data) {
+    if (mounted && _shouldRefreshStatsForEvent(data)) {
+      unawaited(_loadUserStats(silent: true));
+    }
+  }
+
+  void _onReconnected(Map<String, dynamic> _) {
+    if (mounted) unawaited(_refreshAll());
+  }
+
   void _removeWebSocketListeners() {
-    if (_newStoneListener != null) {
-      _wsManager.off('new_stone', _newStoneListener!);
+    for (final event in _statsEvents) {
+      _wsManager.off(event, _onStatsEvent);
     }
-    if (_boatUpdateListener != null) {
-      _wsManager.off('boat_update', _boatUpdateListener!);
-    }
-    if (_rippleUpdateListener != null) {
-      _wsManager.off('ripple_update', _rippleUpdateListener!);
-    }
-    if (_stoneDeletedListener != null) {
-      _wsManager.off('stone_deleted', _stoneDeletedListener!);
-    }
-    if (_boatDeletedListener != null) {
-      _wsManager.off('boat_deleted', _boatDeletedListener!);
-    }
-    if (_rippleDeletedListener != null) {
-      _wsManager.off('ripple_deleted', _rippleDeletedListener!);
-    }
-    if (_reconnectedListener != null) {
-      _wsManager.off('reconnected', _reconnectedListener!);
-    }
+    _wsManager.off('reconnected', _onReconnected);
   }
 
   @override
@@ -423,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         });
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'ProfileScreen._loadUserInfo');
+      reportAppError(error, stackTrace, 'ProfileScreen._loadUserInfo');
       if (showFeedback && mounted) {
         _showMessage('读取本地用户信息失败，请稍后重试');
       }
@@ -440,7 +344,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final userId = userProvider.userId ?? await StorageUtil.getUserId();
       _currentUserId = userId;
       if (token == null || userId == null || userId.isEmpty) {
-        _reportUiError(
+        reportAppError(
           StateError('缺少有效登录态，无法加载个人统计'),
           StackTrace.current,
           'ProfileScreen._loadUserStats',
@@ -457,7 +361,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final result = await _userService.getUserStats(userId);
       if (result['success'] != true) {
         final message = _resolveMessage(result, '加载个人统计失败');
-        _reportUiError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'ProfileScreen._loadUserStats',
@@ -473,7 +377,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final payload = result['data'];
       if (payload is! Map) {
-        _reportUiError(
+        reportAppError(
           StateError('个人统计响应缺少 data 对象'),
           StackTrace.current,
           'ProfileScreen._loadUserStats',
@@ -496,7 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'ProfileScreen._loadUserStats');
+      reportAppError(error, stackTrace, 'ProfileScreen._loadUserStats');
       if (mounted) {
         setState(() => _statsErrorMessage = '加载个人统计失败，请稍后重试');
       }
@@ -512,7 +416,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final result = await _accountService.getAccountInfo();
       final payload = result['data'];
       if (payload is! Map) {
-        _reportUiError(
+        reportAppError(
           StateError('个人资料响应缺少 data 对象'),
           StackTrace.current,
           'ProfileScreen._loadFullProfile',
@@ -533,7 +437,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if ((resolvedNickname == null || resolvedNickname.isEmpty) &&
           (resolvedUsername == null || resolvedUsername.isEmpty)) {
         const message = '个人资料响应缺少 username 或 nickname';
-        _reportUiError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'ProfileScreen._loadFullProfile',
@@ -571,7 +475,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bio: resolvedBio,
       );
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'ProfileScreen._loadFullProfile');
+      reportAppError(error, stackTrace, 'ProfileScreen._loadFullProfile');
       final message = _extractErrorMessage(error, '加载个人资料失败，请稍后重试');
       if (mounted) {
         setState(() => _profileErrorMessage = message);
@@ -609,7 +513,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final payload = result['data'];
       if (payload is! Map) {
-        _reportUiError(
+        reportAppError(
           StateError('头像上传成功但响应缺少 data 对象'),
           StackTrace.current,
           'ProfileScreen._pickAndUploadAvatar',
@@ -625,7 +529,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           data['avatar_url']?.toString() ?? data['avatarUrl']?.toString();
       if (avatarUrl == null || avatarUrl.isEmpty) {
         final message = _resolveMessage(result, '头像上传成功但未返回头像地址');
-        _reportUiError(
+        reportAppError(
           StateError(message),
           StackTrace.current,
           'ProfileScreen._pickAndUploadAvatar',
@@ -645,7 +549,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _showMessage('头像更新成功');
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'ProfileScreen._pickAndUploadAvatar');
+      reportAppError(error, stackTrace, 'ProfileScreen._pickAndUploadAvatar');
       final message = _extractErrorMessage(error, '选择或上传图片失败，请稍后重试');
       if (mounted) {
         _showMessage(message);

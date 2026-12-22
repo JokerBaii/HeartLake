@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:flutter/foundation.dart';
+import '../../utils/app_error.dart';
 import '../../utils/storage_util.dart';
 import '../../utils/app_config.dart';
 import '../../utils/payload_contract.dart';
@@ -59,21 +59,6 @@ class WebSocketManager implements RoomSubscriptionClient {
 
   bool get isConnected => _isConnected;
 
-  void _reportRealtimeError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   void _emitErrorEvent(
     String message, {
     String? code,
@@ -110,7 +95,7 @@ class WebSocketManager implements RoomSubscriptionClient {
       _channel!.sink.add(message);
       return true;
     } catch (error, stackTrace) {
-      _reportRealtimeError(
+      reportAppError(
         error,
         stackTrace,
         'WebSocketManager._sendRawMessage',
@@ -191,7 +176,7 @@ class WebSocketManager implements RoomSubscriptionClient {
       }
       return ready;
     } catch (e) {
-      _reportRealtimeError(
+      reportAppError(
         e,
         StackTrace.current,
         'WebSocketManager.connect',
@@ -226,7 +211,7 @@ class WebSocketManager implements RoomSubscriptionClient {
     try {
       _channel?.sink.close();
     } catch (error, stackTrace) {
-      _reportRealtimeError(
+      reportAppError(
         error,
         stackTrace,
         'WebSocketManager._closeConnection',
@@ -308,7 +293,7 @@ class WebSocketManager implements RoomSubscriptionClient {
       try {
         listener(data);
       } catch (error, stackTrace) {
-        _reportRealtimeError(
+        reportAppError(
           error,
           stackTrace,
           'WebSocketManager._emit($eventType)',
@@ -342,7 +327,7 @@ class WebSocketManager implements RoomSubscriptionClient {
       }
       if (type != null) _emit(type, data);
     } catch (error, stackTrace) {
-      _reportRealtimeError(
+      reportAppError(
         error,
         stackTrace,
         'WebSocketManager._onMessage',
@@ -461,7 +446,7 @@ class WebSocketManager implements RoomSubscriptionClient {
           try {
             _channel?.sink.close();
           } catch (error, stackTrace) {
-            _reportRealtimeError(
+            reportAppError(
               error,
               stackTrace,
               'WebSocketManager._startHeartbeat',

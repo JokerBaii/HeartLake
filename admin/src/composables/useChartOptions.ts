@@ -24,19 +24,19 @@ const escapeHtml = (str: string): string =>
       })[c] ?? c,
   )
 
-export const moodColors = ['#8eaefd', '#84d0bb', '#efc37b', '#ef9a95', '#b7c3df']
+export const moodColors = ['#14978c', '#6289da', '#edb156', '#e87473', '#9d99c8']
 export const moodNames = ['开心', '平静', '难过', '焦虑', '其他']
 export const moodGradients = [
-  { start: '#b9ccff', end: '#8eaefd' },
-  { start: '#b7eadf', end: '#84d0bb' },
-  { start: '#f6d8a2', end: '#efc37b' },
-  { start: '#f4bcb8', end: '#ef9a95' },
-  { start: '#d2dbef', end: '#b7c3df' },
+  { start: '#54c4b6', end: '#14978c' },
+  { start: '#91b5ff', end: '#6289da' },
+  { start: '#f6d8a2', end: '#edb156' },
+  { start: '#f4bcb8', end: '#e87473' },
+  { start: '#d2dbef', end: '#9d99c8' },
 ]
 
 const axisLineColor = '#d4deef'
 const splitLineColor = 'rgba(141, 161, 206, 0.12)'
-const axisLabelColor = '#7c8baa'
+const axisLabelColor = '#637888'
 const tooltipBase = {
   trigger: 'axis',
   backgroundColor: 'rgba(36, 49, 75, 0.92)',
@@ -85,7 +85,7 @@ const formatAxisValue = (value: number) => {
 export function useChartOptions() {
   const userGrowthOption = ref({
     animationDuration: 420,
-    animationEasing: 'cubicOut',
+    animationEasing: 'cubicOut' as const,
     animationThreshold: 80,
     progressive: 200,
     tooltip: {
@@ -96,13 +96,6 @@ export function useChartOptions() {
           color: 'rgba(77, 88, 126, 0.22)',
           width: 1.1,
         },
-      },
-      formatter: (params: EChartsTooltipParam[]) => {
-        const rows = Array.isArray(params) ? params : [params]
-        const mainPoint = rows.find((item) => item.seriesName === '旅人波峰') ?? rows[0]
-        const basePoint = rows.find((item) => item.seriesName === '陪伴基线')
-        const name = escapeHtml(mainPoint?.name ?? '')
-        return `<div style="font-weight:600; letter-spacing:0.04em; margin-bottom:4px;">${name}</div><div style="color:#d9e4ff;">主波形 ${Number(mainPoint?.value ?? 0)} 位</div>${basePoint ? `<div style="color:#b9c6ea; margin-top:2px;">基线 ${Number(basePoint.value ?? 0)} 位</div>` : ''}`
       },
     },
     grid: softGrid,
@@ -133,9 +126,9 @@ export function useChartOptions() {
     },
     series: [
       {
-        name: '旅人波峰',
+        name: '新增用户',
         type: 'line',
-        smooth: 0.5,
+        smooth: 0.24,
         symbol: 'circle',
         symbolSize: 9,
         showSymbol: false,
@@ -146,14 +139,14 @@ export function useChartOptions() {
           borderColor: '#f8fbff',
           borderWidth: 3,
         },
-        lineStyle: { color: '#7fa6ff', width: 2.4 },
-        areaStyle: lineArea('rgba(135, 169, 255, 0.48)', 'rgba(135, 169, 255, 0.12)'),
+        lineStyle: { color: '#0a9288', width: 2.4 },
+        areaStyle: lineArea('rgba(56, 186, 165, 0.34)', 'rgba(56, 186, 165, 0.12)'),
         markPoint: {
           symbol: 'circle',
           symbolSize: 16,
           label: { show: false },
           itemStyle: {
-            color: '#dce9ff',
+            color: '#0a9288',
             borderColor: '#ffffff',
             borderWidth: 3,
             shadowBlur: 18,
@@ -172,16 +165,6 @@ export function useChartOptions() {
           data: [],
         },
       },
-      {
-        name: '陪伴基线',
-        type: 'line',
-        smooth: 0.38,
-        symbol: 'none',
-        data: [],
-        z: 3,
-        lineStyle: { color: '#2c3345', width: 2.2 },
-        itemStyle: { color: '#283245' },
-      },
     ],
   })
 
@@ -199,6 +182,7 @@ export function useChartOptions() {
       data: [],
       boundaryGap: false,
       ...softAxis,
+      axisLabel: { ...softAxis.axisLabel, formatter: formatShortDate },
     },
     yAxis: {
       type: 'value',
@@ -265,7 +249,7 @@ export function useChartOptions() {
           },
         },
         data: moodNames.map((name, i) => ({
-          value: [30, 25, 20, 15, 10][i],
+          value: 0,
           name,
           itemStyle: { color: moodColors[i] },
         })),
@@ -296,81 +280,8 @@ export function useChartOptions() {
         data: [],
         itemStyle: {
           borderRadius: [18, 18, 6, 6],
-          color: (params: { dataIndex: number }) =>
-            params.dataIndex % 2 === 0
-              ? {
-                  type: 'linear',
-                  x: 0,
-                  y: 0,
-                  x2: 0,
-                  y2: 1,
-                  colorStops: [
-                    { offset: 0, color: '#9cb8ff' },
-                    { offset: 1, color: '#7d9ff4' },
-                  ],
-                }
-              : {
-                  type: 'linear',
-                  x: 0,
-                  y: 0,
-                  x2: 0,
-                  y2: 1,
-                  colorStops: [
-                    { offset: 0, color: 'rgba(255, 255, 255, 0.98)' },
-                    { offset: 1, color: 'rgba(233, 240, 255, 0.96)' },
-                  ],
-                },
+          color: '#35ac9f',
         },
-      },
-    ],
-  })
-
-  const emotionPulseOption = ref({
-    series: [
-      {
-        type: 'gauge',
-        center: ['50%', '58%'],
-        radius: '92%',
-        startAngle: 210,
-        endAngle: -30,
-        min: 0,
-        max: 100,
-        splitNumber: 8,
-        axisLine: {
-          lineStyle: {
-            width: 18,
-            color: [
-              [0.22, '#f08686'],
-              [0.5, '#f0b761'],
-              [0.76, '#9cd99c'],
-              [1, '#78d4c4'],
-            ],
-          },
-        },
-        pointer: {
-          icon: 'path://M10 0 L20 42 L0 42 Z',
-          length: '52%',
-          width: 8,
-          offsetCenter: [0, '-10%'],
-          itemStyle: { color: '#2e3445' },
-        },
-        anchor: {
-          show: true,
-          size: 12,
-          itemStyle: { color: '#ffffff', borderColor: '#2e3445', borderWidth: 3 },
-        },
-        axisTick: { length: 6, lineStyle: { color: 'auto', width: 1.2 } },
-        splitLine: { length: 12, lineStyle: { color: 'auto', width: 2.1 } },
-        axisLabel: { color: axisLabelColor, fontSize: 10, distance: -42 },
-        title: { offsetCenter: [0, '22%'], fontSize: 13, color: axisLabelColor },
-        detail: {
-          fontSize: 30,
-          offsetCenter: [0, '48%'],
-          valueAnimation: true,
-          color: '#2d364a',
-          formatter: '{value}°',
-        },
-        data: [{ value: 50, name: '情绪温度' }],
       },
     ],
   })
@@ -380,6 +291,5 @@ export function useChartOptions() {
     moodTrendOption,
     moodDistributionOption,
     activeTimeOption,
-    emotionPulseOption,
   }
 }

@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/stone_service.dart';
 import '../../di/service_locator.dart';
 import '../../domain/entities/stone.dart';
@@ -28,21 +29,6 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   @override
   void initState() {
     super.initState();
@@ -116,7 +102,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
               );
             }
           } catch (error, stackTrace) {
-            _reportUiError(
+            reportAppError(
               error,
               stackTrace,
               'NotificationScreen._navigateToContent',

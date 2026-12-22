@@ -19,9 +19,9 @@ class MediaController : public drogon::HttpController<MediaController> {
 public:
   METHOD_LIST_BEGIN
 
-  ADD_METHOD_TO(MediaController::upload, "/api/media/upload", Post,
+  ADD_METHOD_TO(MediaController::upload, "/api/media/upload", drogon::Post,
                 "heartlake::filters::SecurityAuditFilter");
-  ADD_METHOD_TO(MediaController::serve, "/api/media/{1}/{2}", Get);
+  ADD_METHOD_TO(MediaController::serve, "/api/media/{1}/{2}", drogon::Get);
   METHOD_LIST_END
 
   /// POST /api/media/upload - 上传头像或通用媒体文件（multipart/form-data）

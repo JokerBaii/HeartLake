@@ -7,6 +7,7 @@
  * 情绪分布、活跃时段等运营指标；心理风险模块提供高危用户列表、
  * 风险事件处理和用户风险历史追溯。
  */
+#include "utils/Pagination.h"
 #include "interfaces/api/AdminController.h"
 #include "utils/ResponseUtil.h"
 #include "utils/SecurityAuditScore.h"
@@ -52,16 +53,9 @@ static HttpResponsePtr collectionSuccess(const char* semanticKey,
         ResponseUtil::buildCollectionPayload(primaryKey, items, total, page, resolvedPageSize));
 }
 
-static int extractWindowTotal(const drogon::orm::Result& result,
-                              const std::string& column = "total_count") {
-    return result.empty() || result[0][column].isNull()
-        ? 0
-        : result[0][column].as<int>();
-}
-
 static int resolveHighRiskTotalOrFail(const drogon::orm::Result &result,
                                       int offset) {
-    const int total = extractWindowTotal(result);
+    const int total = heartlake::utils::extractWindowTotal(result);
     if (!result.empty() || offset <= 0) {
         return total;
     }
@@ -416,11 +410,10 @@ void AdminController::getUserGrowthStats(const HttpRequestPtr &req,
 
         // 使用参数化查询避免SQL注入
         auto result = dbClient->execSqlSync(
-            "SELECT DATE(created_at) as date, COUNT(*) as count "
-            "FROM users "
-            "WHERE created_at >= CURRENT_DATE - $1::integer * INTERVAL '1 day' "
-            "GROUP BY DATE(created_at) "
-            "ORDER BY date ASC",
+            "SELECT d.day::date AS date, COUNT(u.created_at) AS count "
+            "FROM generate_series(CURRENT_DATE - ($1::integer - 1), CURRENT_DATE, INTERVAL '1 day') AS d(day) "
+            "LEFT JOIN users u ON u.created_at >= d.day AND u.created_at < d.day + INTERVAL '1 day' "
+            "GROUP BY d.day ORDER BY d.day",
             days
         );
 
@@ -487,7 +480,7 @@ void AdminController::getMoodTrend(const HttpRequestPtr &req,
             "FROM stones "
             "WHERE status = 'published' AND deleted_at IS NULL "
             "AND mood_type IS NOT NULL "
-            "AND created_at >= CURRENT_DATE - $1::integer * INTERVAL '1 day' "
+            "AND created_at >= CURRENT_DATE - ($1::integer - 1) AND created_at < CURRENT_DATE + 1 "
             "GROUP BY DATE(created_at), mood_type "
             "ORDER BY date ASC, mood_type ASC",
             days

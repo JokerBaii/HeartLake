@@ -38,14 +38,6 @@ inline std::pair<std::string, std::string> canonicalizeUserPair(
     return {right, left};
 }
 
-inline int clampRemainingSeconds(int rawSeconds) {
-    return std::max(0, rawSeconds);
-}
-
-inline int remainingHoursFromSeconds(int rawSeconds) {
-    return clampRemainingSeconds(rawSeconds) / 3600;
-}
-
 inline bool constantTimeEqual(const std::string& a, const std::string& b) {
     volatile unsigned char result = static_cast<unsigned char>(a.size() ^ b.size());
     const size_t len = std::max(a.size(), b.size());

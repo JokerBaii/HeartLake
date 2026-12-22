@@ -5,6 +5,7 @@
 // 依赖 [StoneService] 加载数据，依赖 [WebSocketManager] 接收实时推送。
 
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
 import '../widgets/stone_card/stone_card.dart';
 import '../../data/datasources/stone_service.dart';
@@ -157,21 +158,6 @@ class _MyStonesScreenState extends State<MyStonesScreen> {
     return true;
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   /// 从后端加载当前用户的石头列表（一次性加载，不分页）
   Future<void> _loadMyStones() async {
     setState(() => _isLoading = true);
@@ -190,7 +176,7 @@ class _MyStonesScreenState extends State<MyStonesScreen> {
         }
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'MyStonesScreen._loadMyStones');
+      reportAppError(error, stackTrace, 'MyStonesScreen._loadMyStones');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(

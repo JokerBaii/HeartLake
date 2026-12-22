@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/account_service.dart';
 import '../../domain/entities/user.dart';
 import '../../data/datasources/auth_service.dart';
@@ -77,21 +78,6 @@ class UserProvider with ChangeNotifier {
     }
   }
 
-  void _reportProviderError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   void _setErrorMessage(String? message, {bool notify = false}) {
     _errorMessage = message;
     if (notify) {
@@ -139,7 +125,7 @@ class UserProvider with ChangeNotifier {
     if (result['success'] != true) {
       final message = result['message']?.toString() ?? '刷新资料失败';
       _setErrorMessage(message, notify: true);
-      _reportProviderError(
+      reportAppError(
         StateError(message),
         StackTrace.current,
         'UserProvider._reloadProfileFromServer',
@@ -151,7 +137,7 @@ class UserProvider with ChangeNotifier {
     if (userPayload is! Map) {
       const message = '用户资料响应缺少 user 对象';
       _setErrorMessage(message, notify: true);
-      _reportProviderError(
+      reportAppError(
         StateError(message),
         StackTrace.current,
         'UserProvider._reloadProfileFromServer',
@@ -165,7 +151,7 @@ class UserProvider with ChangeNotifier {
     if (_user!.userId.trim().isEmpty) {
       const message = '用户资料响应缺少 user_id';
       _setErrorMessage(message, notify: true);
-      _reportProviderError(
+      reportAppError(
         StateError(message),
         StackTrace.current,
         'UserProvider._reloadProfileFromServer',
@@ -207,7 +193,7 @@ class UserProvider with ChangeNotifier {
 
       final message = result['message']?.toString() ?? '匿名登录失败';
       _setErrorMessage(message);
-      _reportProviderError(
+      reportAppError(
         StateError(message),
         StackTrace.current,
         'UserProvider.anonymousLogin',
@@ -215,7 +201,7 @@ class UserProvider with ChangeNotifier {
       return false;
     } catch (error, stackTrace) {
       _setErrorMessage('匿名登录失败，请稍后重试');
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'UserProvider.anonymousLogin',
@@ -249,7 +235,7 @@ class UserProvider with ChangeNotifier {
       await _reloadProfileFromServer();
     } catch (error, stackTrace) {
       _setErrorMessage('刷新资料失败，请稍后重试', notify: true);
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'UserProvider.refreshProfile',
@@ -274,7 +260,7 @@ class UserProvider with ChangeNotifier {
         _extractErrorMessage(error, '更新昵称失败，请稍后重试'),
         notify: true,
       );
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'UserProvider.updateNickname',
@@ -315,7 +301,7 @@ class UserProvider with ChangeNotifier {
         _extractErrorMessage(error, '更新资料失败，请稍后重试'),
         notify: true,
       );
-      _reportProviderError(
+      reportAppError(
         error,
         stackTrace,
         'UserProvider.updateProfile',

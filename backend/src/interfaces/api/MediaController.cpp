@@ -1,3 +1,4 @@
+#include "utils/StringUtils.h"
 #include "interfaces/api/MediaController.h"
 
 #include "utils/IdGenerator.h"
@@ -20,21 +21,6 @@ namespace {
 constexpr size_t kMaxImageBytes = 5 * 1024 * 1024;
 constexpr size_t kMaxAudioBytes = 20 * 1024 * 1024;
 constexpr size_t kMaxVideoBytes = 50 * 1024 * 1024;
-
-std::string trimAscii(const std::string &value) {
-  size_t start = 0;
-  while (start < value.size() &&
-         std::isspace(static_cast<unsigned char>(value[start]))) {
-    ++start;
-  }
-
-  size_t end = value.size();
-  while (end > start &&
-         std::isspace(static_cast<unsigned char>(value[end - 1]))) {
-    --end;
-  }
-  return value.substr(start, end - start);
-}
 
 std::string toLowerAscii(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(),
@@ -101,16 +87,16 @@ std::string buildMediaRelativePath(const std::string &category,
 std::string buildMediaUrl(const HttpRequestPtr &req, const std::string &category,
                           const std::string &filename) {
   const auto path = buildMediaRelativePath(category, filename);
-  const auto forwardedHost = trimAscii(req->getHeader("X-Forwarded-Host"));
+  const auto forwardedHost = heartlake::utils::trimAscii(req->getHeader("X-Forwarded-Host"));
   const auto host =
-      !forwardedHost.empty() ? forwardedHost : trimAscii(req->getHeader("Host"));
+      !forwardedHost.empty() ? forwardedHost : heartlake::utils::trimAscii(req->getHeader("Host"));
   if (host.empty()) {
     return path;
   }
 
-  auto scheme = trimAscii(req->getHeader("X-Forwarded-Proto"));
+  auto scheme = heartlake::utils::trimAscii(req->getHeader("X-Forwarded-Proto"));
   if (scheme.empty()) {
-    scheme = trimAscii(req->getHeader("X-Scheme"));
+    scheme = heartlake::utils::trimAscii(req->getHeader("X-Scheme"));
   }
   if (scheme.empty()) {
     scheme = "http";
@@ -162,7 +148,7 @@ void MediaController::upload(
     }
 
     const auto &file = files.front();
-    const auto originalName = trimAscii(file.getFileName());
+    const auto originalName = heartlake::utils::trimAscii(file.getFileName());
     if (originalName.empty()) {
       callback(ResponseUtil::badRequest("文件名不能为空"));
       return;
@@ -271,7 +257,7 @@ void MediaController::serve(
     }
 
     auto response =
-        HttpResponse::newFileResponse(path.string(), "", CT_NONE, "");
+        drogon::HttpResponse::newFileResponse(path.string(), "", drogon::CT_NONE, "");
     response->addHeader("Cache-Control", "public, max-age=86400");
     callback(response);
   } catch (const std::exception &e) {

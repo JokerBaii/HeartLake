@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/app_error.dart';
 import '../../data/datasources/recommendation_service.dart';
 import '../../data/datasources/ai_recommendation_service.dart';
 import '../../di/service_locator.dart';
@@ -72,21 +73,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     super.dispose();
   }
 
-  void _reportUiError(
-    Object error,
-    StackTrace stackTrace,
-    String context,
-  ) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'heartlake',
-        context: ErrorDescription(context),
-      ),
-    );
-  }
-
   void _showMessage(String message) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
@@ -118,7 +104,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         payload.map((item) => Stone.fromJson(item)).toList(),
       );
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, context);
+      reportAppError(error, stackTrace, context);
       return _AIRecommendationLoadResult.failure(
         _resolveErrorMessage(error, fallbackMessage),
       );
@@ -140,7 +126,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         });
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'DiscoverScreen._loadTrending');
+      reportAppError(error, stackTrace, 'DiscoverScreen._loadTrending');
       final message = _resolveErrorMessage(error, '加载热门内容失败，请稍后再试');
       if (mounted) {
         setState(() => _trendingErrorMessage = message);
@@ -171,7 +157,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         });
       }
     } catch (error, stackTrace) {
-      _reportUiError(error, stackTrace, 'DiscoverScreen._searchStones');
+      reportAppError(error, stackTrace, 'DiscoverScreen._searchStones');
       final message = _resolveErrorMessage(error, '暂时没接住你的心声，请稍后再试');
       if (mounted) {
         _showMessage(message);

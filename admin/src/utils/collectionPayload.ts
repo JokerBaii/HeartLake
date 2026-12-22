@@ -10,7 +10,7 @@ interface NormalizeCollectionOptions {
   requireExplicitTotal?: boolean
 }
 
-function isRecordLike(value: unknown): value is RecordLike {
+export function isRecordLike(value: unknown): value is RecordLike {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 

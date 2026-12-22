@@ -22,10 +22,7 @@ admin/src/
 |-- styles/
 |-- types/
 |-- utils/
-|-- views/
-|   |-- dashboard/
-|   `-- edge-ai/
-`-- __tests__/
+`-- views/
 ```
 
 ## 本地开发
@@ -41,6 +38,8 @@ npm run dev
 ```bash
 cd admin
 npm run lint
+npm run typecheck
+npm test
 npm run build
 ```
 
@@ -92,7 +91,15 @@ npm run build
 - `loadingCount`
 - `isGlobalLoading`
 
-### `api/index.ts`
+### 请求和页面状态
+
+- `api/index.ts` 声明管理端使用的接口。
+- `api/pending.ts` 跟踪未完成请求，路由切换时取消请求。
+- `composables/useEdgeAIData.ts` 管理引擎状态、定时刷新和加载错误。
+- `components/TablePagination.vue` 配合 `useTablePagination.ts` 处理列表分页。
+- `admin/test/` 覆盖请求取消、并发复用和分页响应解析。
+
+### `api/http.ts`
 
 - `VITE_API_BASE_URL || '/api'`
 - Bearer token 注入
@@ -120,7 +127,7 @@ npm run build
 
 ### HTTP 与 WebSocket
 
-- `api/index.ts` 统一注入管理员 Bearer token，401 和业务认证错误会直接清会话并回登录页。
+- `api/http.ts` 统一注入管理员 Bearer token，401 和业务认证错误会直接清会话并回登录页。
 - `services/websocket.ts` 握手时通过 query `token` 鉴权，消息类型走白名单，未知类型会被上抛成 `socket_error`。
 - 实时连接有 `30s` 心跳和最多 `10` 次重连，不让运营页静默掉线。
 

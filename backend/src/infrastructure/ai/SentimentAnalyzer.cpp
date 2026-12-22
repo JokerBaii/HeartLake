@@ -11,6 +11,7 @@
  * 词典加载：启动时从文件系统读取外部词典，支持环境变量配置路径。
  */
 
+#include "utils/StringUtils.h"
 #include "infrastructure/ai/SentimentAnalyzer.h"
 #include <trantor/utils/Logger.h>
 #include <algorithm>
@@ -51,17 +52,6 @@ bool envFlagEnabled(const char* name, bool defaultValue) {
         return false;
     }
     return defaultValue;
-}
-
-std::string trimAscii(std::string s) {
-    auto isSpace = [](unsigned char c) { return std::isspace(c) != 0; };
-    while (!s.empty() && isSpace(static_cast<unsigned char>(s.front()))) {
-        s.erase(s.begin());
-    }
-    while (!s.empty() && isSpace(static_cast<unsigned char>(s.back()))) {
-        s.pop_back();
-    }
-    return s;
 }
 
 std::filesystem::path resolveReadableFilePath(const std::filesystem::path& configuredPath) {
@@ -116,8 +106,8 @@ void loadDomainLexicon(std::unordered_map<std::string, float>& sentimentLexicon)
             continue;
         }
 
-        std::string phrase = trimAscii(line.substr(0, tab));
-        std::string weightRaw = trimAscii(line.substr(tab + 1));
+        std::string phrase = heartlake::utils::trimAscii(line.substr(0, tab));
+        std::string weightRaw = heartlake::utils::trimAscii(line.substr(tab + 1));
         if (phrase.empty() || weightRaw.empty()) {
             continue;
         }

@@ -49,6 +49,13 @@ Json::Value ResponseUtil::buildPaginationPayload(int total, int page,
   return pagination;
 }
 
+Json::Value ResponseUtil::buildStaticCollectionPayload(const std::string &primaryKey,
+                                         const Json::Value &items) {
+  const auto total = static_cast<int>(items.size());
+  return ResponseUtil::buildCollectionPayload(primaryKey, items, total, 1,
+                                              std::max(1, total));
+}
+
 Json::Value ResponseUtil::buildCollectionPayload(const std::string &primaryKey,
                                                  const Json::Value &items,
                                                  int total, int page,

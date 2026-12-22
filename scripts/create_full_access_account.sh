@@ -3,33 +3,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND_DIR="${ROOT_DIR}/backend"
-ENV_FILE="${HEARTLAKE_ENV_PATH:-${BACKEND_DIR}/.env}"
-
-if [[ ! -f "${ENV_FILE}" ]]; then
-  echo "FATAL: env file not found: ${ENV_FILE}"
-  exit 1
-fi
-
-set -a
-source "${ENV_FILE}"
-set +a
-
-: "${DB_HOST:?DB_HOST is required}"
-: "${DB_PORT:?DB_PORT is required}"
-: "${DB_NAME:?DB_NAME is required}"
-: "${DB_USER:?DB_USER is required}"
-: "${DB_PASSWORD:?DB_PASSWORD is required}"
+source "${ROOT_DIR}/scripts/lib/database.sh"
+heartlake_load_database "${HEARTLAKE_ENV_PATH:-${BACKEND_DIR}/.env}"
 
 ACCOUNT_ID="${1:-heartlake_full_access}"
 ACCOUNT_USERNAME="${2:-heartlake_guardian}"
 ACCOUNT_NICKNAME="${3:-灯火守护员}"
 ACCOUNT_KEYWORD="${4:-峰峦-霜降-海棠-书香-赤金-月光-绿水-岛屿}"
 export ACCOUNT_KEYWORD
-
-if ! command -v psql >/dev/null 2>&1; then
-  echo "FATAL: psql is required"
-  exit 1
-fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "FATAL: python3 is required"
@@ -45,9 +26,7 @@ print(f"{salt}:{digest}")
 PY
 )"
 
-export PGPASSWORD="${DB_PASSWORD}"
-
-psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1 <<SQL
+heartlake_psql "${DB_NAME}" <<SQL
 INSERT INTO users (
     id, shadow_id, user_id, username, nickname, avatar_url, bio, device_id,
     role, status, is_anonymous, vip_level, vip_expires_at, resonance_total,
