@@ -126,6 +126,7 @@ services:
       admin:
         condition: service_started
     volumes:
+      - ./deploy/updates:/srv/updates:ro
       - ./deploy/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "${GATEWAY_BIND_HOST:-0.0.0.0}:${GATEWAY_PORT:-3000}:80"

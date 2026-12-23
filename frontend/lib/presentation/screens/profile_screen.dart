@@ -4,6 +4,8 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../widgets/app_update_tile.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -991,6 +993,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 builder: (_) => const PrivacySettingsScreen())),
                       ),
                       const Divider(height: 1),
+                      if (!kIsWeb && Platform.isAndroid) ...[
+                        const AppUpdateTile(),
+                        const Divider(height: 1),
+                      ],
                       ListTile(
                         leading: const Icon(Icons.help_outline,
                             color: AppTheme.skyBlue),
