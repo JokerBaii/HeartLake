@@ -2,9 +2,10 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:heart_lake/presentation/widgets/app_update_tile.dart';
+import 'package:heart_lake/utils/app_config.dart';
 
 void main() {
-  final source = Uri.parse('http://localhost:3000/api/app/android.json');
+  final source = Uri.parse('https://localhost:3000/api/app/android.json');
   final info = {
     'build': 2,
     'version': '1.0.1',
@@ -12,7 +13,22 @@ void main() {
     'size': 3,
     'sha256': sha256.convert([1, 2, 3]).toString(),
   };
-  test('HTTP 网关相对路径、文件校验、损坏与截断', () async {
+  test('生产地址使用 HTTPS 和 WSS，更新包跟随网关前缀', () {
+    final config = AppConfig();
+    final previous = config.environment;
+    addTearDown(() => config.initialize(environment: previous));
+    config.initialize(environment: AppEnvironment.production);
+    expect(config.apiBaseUrl, 'https://121.41.195.165/heartlake/api');
+    expect(config.wsUrl, 'wss://121.41.195.165/heartlake/ws/broadcast');
+    final manifest = Uri.parse('${config.apiBaseUrl}/app/android.json');
+    final release = AndroidRelease.fromJson(info, manifest);
+    expect(release.url.toString(), '${config.apiBaseUrl}/app/heartlake-2.apk');
+    expect(
+        () => AndroidRelease.fromJson(
+            {...info, 'url': 'http://121.41.195.165/a.apk'}, manifest),
+        throwsFormatException);
+  });
+  test('HTTPS 网关相对路径、文件校验、损坏与截断', () async {
     final release = AndroidRelease.fromJson(info, source);
     expect(release.url, source.resolve('heartlake-2.apk'));
     final dir = await Directory.systemTemp.createTemp();
@@ -27,6 +43,8 @@ void main() {
     expect(await release.matches(apk), isFalse);
   });
   test('拒绝无效版本、跨域下载和无效摘要', () {
+    expect(AndroidRelease.validUrl(Uri.parse('http://localhost/app.json')),
+        isFalse);
     for (final change in [
       {'build': 0},
       {'url': 'file:///tmp/test'},

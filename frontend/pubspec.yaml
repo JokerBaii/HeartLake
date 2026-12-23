@@ -1,7 +1,7 @@
 name: heart_lake
 description: 心湖 · 涟漪共鸣 — 匿名情绪表达与心理关怀平台
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

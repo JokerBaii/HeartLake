@@ -65,7 +65,7 @@ class AppConfig {
   /// 避免打包后仍指向占位域名或本地地址导致三端断链。
   static const String _productionPublicOrigin = String.fromEnvironment(
     'PRODUCTION_PUBLIC_ORIGIN',
-    defaultValue: 'http://121.41.195.165/heartlake',
+    defaultValue: 'https://121.41.195.165/heartlake',
   );
 
   /// 获取API基础URL

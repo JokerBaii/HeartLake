@@ -34,9 +34,7 @@ class AndroidRelease {
   }
 
   static bool validUrl(Uri uri) =>
-      (uri.scheme == 'https' || uri.scheme == 'http') &&
-      uri.host.isNotEmpty &&
-      uri.userInfo.isEmpty;
+      uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty;
 
   Future<bool> matches(File file) async =>
       await file.exists() &&
