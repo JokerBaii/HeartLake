@@ -4,9 +4,22 @@
 
 ## 运行环境
 
-Ubuntu 24.04 的 Nginx 在现有 HTTP server 中包含 `deploy/nginx/heartlake-shared.conf`。PostgreSQL 16（含 vector 扩展）、Redis 与后端只监听回环地址。独立的 heartlake 数据库已应用 001 至 023。凭证仅存放在服务器 `/etc/heartlake.env` 与受限的 `/opt/heartlake/config.json`。不要将这些文件提交到仓库。
+Ubuntu 24.04 的 Nginx 在现有 HTTP server 中包含 `deploy/nginx/heartlake-shared.conf`。PostgreSQL 16（含 vector 扩展）、Redis 与后端只监听回环地址。独立的 heartlake 数据库已应用 001 至 024。凭证仅存放在服务器 `/etc/heartlake.env` 与受限的 `/opt/heartlake/config.json`。不要将这些文件提交到仓库。
 
-服务使用 `deploy/systemd/heartlake.service`，运行目录为 `/opt/heartlake`。Release 二进制与构建环境配套的 x86-64 运行库及加载器一起部署在应用目录，未替换系统库。升级时请成套更新，保留可回滚版本。当前使用双线程，关闭 ONNX、自动守护、情绪追踪和自动跟进，未配置外部模型。Docker Compose 是另一种独立部署方式。
+服务使用 `deploy/systemd/heartlake.service`，运行目录为 `/opt/heartlake`。Release 二进制与构建环境配套的 x86-64 运行库及加载器一起部署在应用目录，未替换系统库。升级时请成套更新，保留可回滚版本。已开启 CPU ONNX 本地情绪推理，配置单线程和单个模型实例。开启后程序会将 HTTP 工作线程提升至 4。服务内存软限制为 384 MiB，硬限制为 512 MiB。自动守护、情绪追踪、自动跟进仍关闭，未配置外部模型。
+
+服务器 `/etc/heartlake.env` 中的推理参数如下。部署前将模型及匹配的词表放入对应目录。用户认证后向 `/heartlake/api/edge-ai/analyze` 提交 `{"text":"今天心情很好","prefer_onnx":true}`，本次正向和负向样例的 method 均为 `dual_route_onnx_ensemble`。
+
+```ini
+EDGE_AI_ENABLED=true
+EDGE_AI_ONNX_ENABLED=true
+EDGE_AI_ONNX_THREADS=1
+EDGE_AI_ONNX_SESSION_POOL=1
+EDGE_AI_MODEL_PATH=/opt/heartlake/models/sentiment_zh.onnx
+EDGE_AI_VOCAB_PATH=/opt/heartlake/models/vocab.txt
+```
+
+Docker Compose 是另一种独立部署方式。
 
 ```bash
 systemctl status heartlake
