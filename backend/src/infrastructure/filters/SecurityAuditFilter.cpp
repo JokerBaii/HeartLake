@@ -12,7 +12,7 @@
  */
 
 #include "infrastructure/filters/SecurityAuditFilter.h"
-#include "utils/PasetoUtil.h"
+#include "utils/UserSession.h"
 #include "utils/ResponseUtil.h"
 #include <vector>
 #include <string>
@@ -173,8 +173,10 @@ void SecurityAuditFilter::doFilter(const drogon::HttpRequestPtr& req,
     const std::string token = authHeader.substr(7);
 
     try {
-        std::string key = utils::PasetoUtil::getKey();
-        std::string userId = utils::PasetoUtil::verifyToken(token, key);
+        const auto session = utils::UserSession::parse(token);
+        session.requireActive();
+        const auto &userId = session.userId;
+        req->getAttributes()->insert("session_id", session.sessionId);
 
         req->getAttributes()->insert("user_id", userId);
         logRequest(req, userId);

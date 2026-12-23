@@ -322,15 +322,18 @@ def main() -> int:
         user_e = smoke.create_user("e")
         user_f = smoke.create_user("f")
         # Auth lifecycle
+        recovery_device = {"device_id": user_a["device_id"] + "-recover", "device_secret": secrets.token_hex(32)}
         _, recover_payload = smoke.must(
             "auth_recover_a",
             "POST",
             "/api/auth/recover",
             session=public,
-            json_body={"recovery_key": user_a["recovery_key"], "device_id": user_a["device_id"] + "-recover", "device_secret": secrets.token_hex(32)},
+            json_body={"recovery_key": user_a["recovery_key"], **recovery_device},
         )
         recovered = unwrap_data(recover_payload)
-        recover_session_id = recovered.get("session_id")
+        _, secondary = smoke.must("auth_secondary", "POST", "/api/auth/anonymous",
+                                  session=public, json_body=recovery_device)
+        recover_session_id = unwrap_data(secondary).get("session_id")
         user_a["session"] = smoke.user_session(recovered["token"], "Codex Smoke A")
         user_a["token"] = recovered["token"]
         user_a["refresh_token"] = recovered["refresh_token"]

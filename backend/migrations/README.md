@@ -41,6 +41,9 @@ psql "$DATABASE_URL" -f backend/migrations/<file>.sql
 - `021_auth_refresh_sessions.sql`
 - `022_persistent_conversations.sql`
 - `023_device_binding.sql`
+- `024_account_lifecycle.sql`
+
+部署会话即时撤销版本前执行 024。旧停用账号从 updated_at 回填停用时间，没有该时间的从迁移时计起。未携带会话 ID 的旧访问令牌需通过有效刷新令牌换新，或重新登录。
 
 部署设备绑定版本前先备份并执行 023。旧设备号重复时仅保留排序首位的绑定，其余账号需通过恢复密钥重新绑定。
 

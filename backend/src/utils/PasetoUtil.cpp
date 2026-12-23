@@ -121,13 +121,14 @@ const std::string& PasetoUtil::getKey() {
     return cachedUserKey();
 }
 
-std::string PasetoUtil::generateToken(const std::string& userId, const std::string& key, int expireHours) {
+std::string PasetoUtil::generateToken(const std::string& userId, const std::string& key, const std::string& sessionId, int expireHours) {
     auto now = std::chrono::system_clock::now();
     auto exp = now + std::chrono::hours(expireHours);
 
     // 使用Json::Value安全构建payload，防止JSON注入
     Json::Value payloadJson;
     payloadJson["sub"] = userId;
+    payloadJson["sid"] = sessionId;
     payloadJson["iss"] = "heart_lake";
     payloadJson["iat"] = static_cast<Json::Int64>(
         std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count());
@@ -141,7 +142,7 @@ std::string PasetoUtil::generateToken(const std::string& userId, const std::stri
     return encrypt(payload, key);
 }
 
-std::string PasetoUtil::verifyToken(const std::string& token, const std::string& key) {
+std::string PasetoUtil::verifyToken(const std::string& token, const std::string& key, std::string& sessionId) {
     if (token.find(HEADER) != 0) {
         throw std::runtime_error("Invalid PASETO header");
     }
@@ -159,6 +160,7 @@ std::string PasetoUtil::verifyToken(const std::string& token, const std::string&
         throw std::runtime_error("Token expired");
     }
 
+    sessionId = requireStringField(root, "sid");
     return sub;
 }
 

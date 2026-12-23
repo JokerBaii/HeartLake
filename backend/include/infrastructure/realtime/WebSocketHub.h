@@ -33,6 +33,7 @@ namespace heartlake::realtime {
 
 /// 单条 WebSocket 连接的元信息
 struct ConnectionInfo {
+    std::string sessionId;
     std::string userId;                                  ///< 连接所属用户
     std::unordered_set<std::string> rooms;               ///< 已加入的房间集合
     std::chrono::steady_clock::time_point lastPing;      ///< 最近一次心跳时间
@@ -58,9 +59,10 @@ public:
     // ---- 连接管理 ----
 
     /// 注册新连接，建立 conn <-> userId 双向映射
-    void addConnection(const drogon::WebSocketConnectionPtr& conn, const std::string& userId) {
+    void addConnection(const drogon::WebSocketConnectionPtr& conn, const std::string& userId,
+                       const std::string& sessionId) {
         std::unique_lock lock(mutex_);
-        connections_[conn] = {userId, {}, std::chrono::steady_clock::now(), false};
+        connections_[conn] = {sessionId, userId, {}, std::chrono::steady_clock::now(), false};
         userConnections_[userId].insert(conn);
     }
 
@@ -79,6 +81,24 @@ public:
             userConnections_.erase(it->second.userId);
         }
         connections_.erase(it);
+    }
+
+    // 先移出投递集合，再关闭连接，避免在锁内回调。
+    void disconnect(const std::string& userId, const std::string& sessionId = {}) {
+        std::vector<drogon::WebSocketConnectionPtr> selected;
+        {
+            std::shared_lock lock(mutex_);
+            auto it = userConnections_.find(userId);
+            if (it == userConnections_.end()) return;
+            for (const auto& conn : it->second) {
+                if (sessionId.empty() || connections_.at(conn).sessionId == sessionId)
+                    selected.push_back(conn);
+            }
+        }
+        for (const auto& conn : selected) {
+            removeConnection(conn);
+            conn->shutdown(drogon::CloseCode::kViolation, "会话已失效");
+        }
     }
 
     // ---- 房间管理 ----

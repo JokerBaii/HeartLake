@@ -1,4 +1,6 @@
 #include "utils/StringUtils.h"
+#include "utils/UserSession.h"
+#include "infrastructure/realtime/WebSocketHub.h"
 #include "utils/Pagination.h"
 #include "interfaces/api/AccountController.h"
 #include "infrastructure/services/DataExportService.h"
@@ -518,10 +520,11 @@ void AccountController::removeDevice(
     // 直接删除会话记录，避免移除设备后仍出现在设备列表中
     auto result =
         dbClient->execSqlSync("DELETE FROM user_sessions "
-                              "WHERE session_id = $1 AND user_id = $2",
+                              "WHERE session_id::text = $1 AND user_id = $2 RETURNING session_id",
                               sessionId, userId);
 
-    if (result.affectedRows() > 0) {
+    if (!result.empty()) {
+      heartlake::realtime::WebSocketHub::getInstance().disconnect(userId, sessionId);
       Json::Value data;
       data["session_id"] = sessionId;
       data["status"] = "removed";
@@ -967,26 +970,21 @@ void AccountController::deactivateAccount(
       return;
     }
 
-    auto dbClient = drogon::app().getDbClient("default");
-    auto result = dbClient->execSqlSync(
-        "UPDATE users "
-        "SET status = 'deactivated', updated_at = NOW() "
-        "WHERE user_id = $1 AND status <> 'deleted' "
-        "RETURNING user_id",
-        userId);
-    if (result.empty()) {
-      callback(ResponseUtil::notFound("用户不存在或已永久删除"));
-      return;
-    }
-
+    UserSession::deactivate(userId, [callback, userId](bool committed) {
+      if (!committed) {
+        callback(ResponseUtil::conflict("账号停用失败，请刷新后再试"));
+        return;
+      }
+      heartlake::realtime::WebSocketHub::getInstance().disconnect(userId);
+      Json::Value data;
+      data["status"] = "deactivated";
+      data["recovery_window_days"] = 30;
+      callback(ResponseUtil::success(data, "账号已停用，30天内可恢复"));
+    });
     SecurityLogger::logEventFromRequest(
         req, userId, SecurityEventType::ACCOUNT_DELETED, SecuritySeverity::HIGH,
         "用户停用账号（30天内可恢复）");
 
-    Json::Value data;
-    data["status"] = "deactivated";
-    data["recovery_window_days"] = 30;
-    callback(ResponseUtil::success(data, "账号已停用，30天内可恢复"));
   } catch (const std::exception &e) {
     LOG_ERROR << "deactivateAccount error: " << e.what();
     callback(ResponseUtil::internalError());
@@ -1118,6 +1116,8 @@ void AccountController::deleteAccountPermanently(
     }
 
     Json::Value data;
+    trans.reset();
+    heartlake::realtime::WebSocketHub::getInstance().disconnect(userId);
     data["status"] = "deleted";
     data["deleted"] = true;
     callback(ResponseUtil::success(data, "账号已永久删除"));

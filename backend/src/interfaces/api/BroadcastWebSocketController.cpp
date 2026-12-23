@@ -9,7 +9,7 @@
  * sendToRoom 供其他 Controller 调用以推送实时事件。
  */
 #include "interfaces/api/BroadcastWebSocketController.h"
-#include "utils/PasetoUtil.h"
+#include "utils/UserSession.h"
 #include "utils/RBACManager.h"
 #include "utils/RealtimeEvent.h"
 #include <sstream>
@@ -76,8 +76,11 @@ void BroadcastWebSocketController::handleNewConnection(
     }
 
     auto identity = std::make_shared<SocketIdentity>();
+    utils::UserSession session;
     try {
-        identity->id = utils::PasetoUtil::verifyToken(token, utils::PasetoUtil::getKey());
+        session = utils::UserSession::parse(token);
+        session.requireActive();
+        identity->id = session.userId;
     } catch (const std::exception&) {
         // 后台使用独立的管理令牌，仅接收广播，不参与用户房间。
         std::string adminId, role;
@@ -98,7 +101,17 @@ void BroadcastWebSocketController::handleNewConnection(
         return;
     }
 
-    Hub::getInstance().addConnection(conn, identity->id);
+    Hub::getInstance().addConnection(conn, identity->id, session.sessionId);
+    // 若撤销发生在查询与注册之间，立即清除刚加入的连接。
+    if (!identity->readOnly) {
+        try {
+            session.requireActive();
+        } catch (const std::exception&) {
+            Hub::getInstance().removeConnection(conn);
+            conn->shutdown(drogon::CloseCode::kViolation, "会话已失效");
+            return;
+        }
+    }
     conn->setContext(identity);
     sendAuthSuccess(conn, identity->id);
 }

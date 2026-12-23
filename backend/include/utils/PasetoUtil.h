@@ -43,15 +43,15 @@ public:
      * @param expireHours token 有效期（小时），默认 24h
      * @return 完整的 "v4.local.xxx" token 字符串
      */
-    static std::string generateToken(const std::string& userId, const std::string& key, int expireHours = 24);
+    static std::string generateToken(const std::string& userId, const std::string& key, const std::string& sessionId, int expireHours = 24);
 
     /**
      * @brief 验证并解析普通用户 token
      * @param token 完整 token 字符串
      * @param key 对称密钥
-     * @return 解析出的 userId；验证失败返回空字符串
+     * @return 解析出的 userId；验证失败抛出异常，调用端还需检查会话状态
      */
-    static std::string verifyToken(const std::string& token, const std::string& key);
+    static std::string verifyToken(const std::string& token, const std::string& key, std::string& sessionId);
 
     /// 从 HTTP 请求的 Authorization 头提取 Bearer token
     static std::string extractToken(const drogon::HttpRequestPtr& req);

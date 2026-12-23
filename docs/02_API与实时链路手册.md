@@ -31,6 +31,9 @@
 
 ## 2. 认证
 
+用户访问令牌关联具体登录会话。移除登录设备后，该会话的访问令牌和刷新令牌失效，服务关闭关联的 WebSocket。停用和换机恢复会撤销所有旧会话。停用未满 30 天可恢复，满 30 天后无法恢复。原设备凭证匹配且超期时匿名登录返回 HTTP 410。
+
+
 - 用户端：Bearer PASETO
 - 管理端：管理员专用 Bearer PASETO
 - WebSocket：连接时通过 query `token` 鉴权
@@ -40,7 +43,7 @@
 - `POST /api/auth/anonymous`
   提交安装 UUID `device_id` 和安全存储中的随机密钥 `device_secret`（64 位小写十六进制）。返回 `token`、`refresh_token`、`session_id`，首次匿名登录额外返回 `recovery_key`。
 - `POST /api/auth/recover`
-  提交 `recovery_key` 和全新的 `device_id`、`device_secret`，成功后撤销原刷新会话并签发新的 `token`、`refresh_token`、`session_id`。
+  新密钥形如 `HL1-随机编号-恢复词组`，需完整保存。旧版恢复词组仍可使用。提交 `recovery_key` 和全新的 `device_id`、`device_secret`，成功后撤销原刷新会话并签发新的 `token`、`refresh_token`、`session_id`。
 - `POST /api/auth/refresh`
   使用 `refresh_token` 换新访问令牌，不接受单独的访问令牌续期。
 

@@ -1,3 +1,4 @@
+#include "utils/UserSession.h"
 /**
  * @file main.cpp
  * @brief Heart Lake 后端服务入口 —— 启动引导、中间件注册、子系统初始化
@@ -543,15 +544,29 @@ int main(int argc, char *argv[]) {
                         return;
                     }
 
-                    std::string user_id = heartlake::utils::PasetoUtil::verifyToken(token, heartlake::utils::PasetoUtil::getKey());
-                    if (user_id.empty()) {
-                        auto resp = createErrorResponse(401, "认证失败，请重新登录");
-                        applyCorsHeaders(req, resp);
-                        applySecurityHeaders(resp);
-                        acb(resp);
-                        return;
-                    }
-                    req->getAttributes()->insert("user_id", user_id);
+                    const auto session = heartlake::utils::UserSession::parse(token);
+                    // 在数据库线程查询，再回到请求线程继续处理，避免阻塞数据库连接池。
+                    auto *loop = trantor::EventLoop::getEventLoopOfCurrentThread();
+                    auto finish = [loop, req, session, acb, accb, applyCorsHeaders, applySecurityHeaders](int status) {
+                        loop->queueInLoop([=]() {
+                            if (status == 200) {
+                                req->getAttributes()->insert("user_id", session.userId);
+                                req->getAttributes()->insert("session_id", session.sessionId);
+                                accb();
+                                return;
+                            }
+                            auto resp = createErrorResponse(status, status == 401 ? "会话已失效" : "会话服务暂不可用");
+                            applyCorsHeaders(req, resp);
+                            applySecurityHeaders(resp);
+                            acb(resp);
+                        });
+                    };
+                    drogon::app().getDbClient("default")->execSqlAsync(
+                        heartlake::utils::UserSession::activeSql,
+                        [finish](const drogon::orm::Result &rows) { finish(rows.empty() ? 401 : 200); },
+                        [finish](const drogon::orm::DrogonDbException &) { finish(503); },
+                        session.sessionId, session.userId);
+                    return;
 
                 } catch (const std::exception& e) {
                     LOG_WARN << "Auth failed: " << e.what();
