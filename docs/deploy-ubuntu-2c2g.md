@@ -109,9 +109,9 @@ docker compose ps
 ### 公网
 
 ```bash
-curl -fsS http://121.41.195.165/api/health
-curl -fsS http://121.41.195.165/healthz
-curl -I -fsS http://121.41.195.165/admin/
+curl -fsS https://121.41.195.165/heartlake/api/health
+curl -fsS https://121.41.195.165/heartlake/api/health/detailed
+curl -I -fsS https://121.41.195.165/heartlake/admin/
 ```
 
 ## 8. 上线后验证
@@ -131,7 +131,7 @@ VERIFY_ONNX_SMOKE=1 ./scripts/verify-onnx-smoke.sh
 
 ## 9. 当前注意事项
 
-- release 包默认直连 `http://121.41.195.165`
-- WebSocket 统一使用 `ws://121.41.195.165/ws/broadcast`
+- release 包默认直连 `https://121.41.195.165/heartlake`
+- WebSocket 统一使用 `wss://121.41.195.165/heartlake/ws/broadcast`
 - `server-lite` 是当前生产模式
 - 部署后先看 `api/health`，再看 `/admin/`

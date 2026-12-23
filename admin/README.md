@@ -4,9 +4,9 @@
 
 ## 入口
 
-- 页面：`http://121.41.195.165/admin/`
-- API：`http://121.41.195.165/api`
-- WebSocket：`ws://121.41.195.165/ws/broadcast`
+- 页面：`https://121.41.195.165/heartlake/admin/`
+- API：`https://121.41.195.165/heartlake/api`
+- WebSocket：`wss://121.41.195.165/heartlake/ws/broadcast`
 
 ## 文件结构
 

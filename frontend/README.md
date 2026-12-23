@@ -4,9 +4,9 @@
 
 ## 入口
 
-- 公网入口：`http://121.41.195.165`
-- API：`http://121.41.195.165/api`
-- WebSocket：`ws://121.41.195.165/ws/broadcast`
+- 公网入口：`https://121.41.195.165/heartlake`
+- API：`https://121.41.195.165/heartlake/api`
+- WebSocket：`wss://121.41.195.165/heartlake/ws/broadcast`
 - release 包：`frontend/build/app/outputs/flutter-apk/app-release.apk`
 - APK SHA-256：`9654d5facf294ab1c0d21e6ce6f73728d346977994fe911a23be1de02553ac31`
 

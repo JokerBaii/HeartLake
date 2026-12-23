@@ -4,9 +4,9 @@
 
 基地址：
 
-- 用户 API：`http://121.41.195.165/heartlake/api`
-- 管理 API：`http://121.41.195.165/heartlake/api/admin`
-- WebSocket：`ws://121.41.195.165/heartlake/ws/broadcast`
+- 用户 API：`https://121.41.195.165/heartlake/api`
+- 管理 API：`https://121.41.195.165/heartlake/api/admin`
+- WebSocket：`wss://121.41.195.165/heartlake/ws/broadcast`
 
 ## 1. 通用约定
 

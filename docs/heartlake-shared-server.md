@@ -1,10 +1,10 @@
 # 共享服务器运行说明
 
-当前后端入口为 `http://121.41.195.165/heartlake/api`，WebSocket 入口为 `ws://121.41.195.165/heartlake/ws/broadcast`。原站点继续使用根路径、`/api` 和 `/admin`。这里只部署了心湖后端和更新源，未部署管理前端。旧版直连根路径的客户端需手动安装支持新地址和设备凭证的版本。
+当前后端入口为 `https://121.41.195.165/heartlake/api`，WebSocket 入口为 `wss://121.41.195.165/heartlake/ws/broadcast`。原站点继续使用根路径、`/api` 和 `/admin`。[管理后台](https://121.41.195.165/heartlake/admin/) 使用相同前缀。
 
 ## 运行环境
 
-Ubuntu 24.04 的 Nginx 在现有 HTTP server 中包含 `deploy/nginx/heartlake-shared.conf`。PostgreSQL 16（含 vector 扩展）、Redis 与后端只监听回环地址。独立的 heartlake 数据库已应用 001 至 024。凭证仅存放在服务器 `/etc/heartlake.env` 与受限的 `/opt/heartlake/config.json`。不要将这些文件提交到仓库。
+Ubuntu 24.04 的 Nginx 在 HTTP server 中包含 `deploy/nginx/heartlake-http.conf`，在 HTTPS server 中包含 `deploy/nginx/heartlake-shared.conf`。PostgreSQL 16（含 vector 扩展）、Redis 与后端只监听回环地址。独立的 heartlake 数据库已应用 001 至 024。凭证仅存放在服务器 `/etc/heartlake.env` 与受限的 `/opt/heartlake/config.json`。不要将这些文件提交到仓库。
 
 服务使用 `deploy/systemd/heartlake.service`，运行目录为 `/opt/heartlake`。Release 二进制与构建环境配套的 x86-64 运行库及加载器一起部署在应用目录，未替换系统库。升级时请成套更新，保留可回滚版本。已开启 CPU ONNX 本地情绪推理，配置单线程和单个模型实例。开启后程序会将 HTTP 工作线程提升至 4。服务内存软限制为 384 MiB，硬限制为 512 MiB。自动守护、情绪追踪、自动跟进仍关闭，未配置外部模型。
 
@@ -25,12 +25,20 @@ Docker Compose 是另一种独立部署方式。
 systemctl status heartlake
 journalctl -u heartlake -n 50
 curl -fsS http://127.0.0.1:18088/api/health/detailed
-curl -fsS http://121.41.195.165/heartlake/api/health/detailed
+curl -fsS https://121.41.195.165/heartlake/api/health/detailed
+```
+
+## 管理端
+
+在 admin 目录下执行以下命令，将 dist 下的内容同步至服务器 /opt/heartlake/admin/。后台使用相对路径，浏览器通过 WSS 接收实时消息。管理员通过服务端环境变量 ADMIN_USERNAME、ADMIN_PASSWORD_HASH 配置。
+
+```bash
+VITE_API_BASE_URL=/heartlake/api VITE_WS_URL=/heartlake/ws/broadcast npm run build -- --base=/heartlake/admin/
 ```
 
 ## Android 更新
 
-当前个人页打开时静默检查，点击“检查更新”可查看说明并下载。授权安装后应用会继续打开系统安装页，用户仍需确认。更新地址默认跟随 API，可用 `ANDROID_UPDATE_URL` 编译参数独立指定。没有发布清单时 Nginx 返回 204。
+正式客户端使用 HTTPS 和 WSS。所有心湖 HTTP 请求都重定向至 HTTPS，更新清单及 APK 只通过 HTTPS 提供。当前个人页打开时静默检查，点击“检查更新”可查看说明并下载。授权安装后应用会继续打开系统安装页，用户仍需确认。更新地址默认跟随 API，可用 `ANDROID_UPDATE_URL` 编译参数独立指定。没有发布清单时 Nginx 返回 204。
 
 发布前配置 `frontend/android/key.properties`，每次使用相同的正式签名并递增构建号。示例命令在仓库根目录运行，版本号按实际发布修改。
 
@@ -40,7 +48,7 @@ python3 scripts/prepare-android-update.py frontend/build/app/outputs/flutter-apk
 scp deploy/updates/heartlake-2.apk root@121.41.195.165:/opt/heartlake/updates/
 scp deploy/updates/android.json root@121.41.195.165:/opt/heartlake/updates/android.json.new
 ssh root@121.41.195.165 'cd /opt/heartlake/updates && mv android.json.new android.json'
-curl -fsS http://121.41.195.165/heartlake/api/app/android.json
+curl -fsS https://121.41.195.165/heartlake/api/app/android.json
 ```
 
 先上传 APK 再切换清单。保持旧包可用，避免打断正在下载的用户。需要暂停推送时可将清单移出更新目录。

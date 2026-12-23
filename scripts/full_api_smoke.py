@@ -282,7 +282,7 @@ def extract_stone_ids(payload: Any) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="HeartLake full API smoke runner")
-    parser.add_argument("--base-url", default=os.environ.get("HEARTLAKE_BASE_URL", "http://121.41.195.165"))
+    parser.add_argument("--base-url", default=os.environ.get("HEARTLAKE_BASE_URL", "https://121.41.195.165/heartlake"))
     parser.add_argument("--timeout", type=float, default=20.0)
     parser.add_argument("--report-json", default="")
     args = parser.parse_args()
@@ -366,6 +366,8 @@ def main() -> int:
             media_data = unwrap_data(media_payload)
             media_path = media_data.get("path")
             if media_path:
+                if media_path.startswith("/heartlake/api/") and smoke.base_url.endswith("/heartlake"):
+                    media_path = media_path[len("/heartlake"):]
                 smoke.request("media_serve", "GET", media_path, session=user_a["session"], ok_statuses={200})
         finally:
             try:

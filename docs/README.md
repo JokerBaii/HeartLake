@@ -4,10 +4,10 @@
 
 ## 云端信息
 
-- 公网入口：`http://121.41.195.165`
-- API：`http://121.41.195.165/api`
-- 管理后台：`http://121.41.195.165/admin/`
-- WebSocket：`ws://121.41.195.165/ws/broadcast`
+- 公网入口：`https://121.41.195.165/heartlake`
+- API：`https://121.41.195.165/heartlake/api`
+- 管理后台：`https://121.41.195.165/heartlake/admin/`
+- WebSocket：`wss://121.41.195.165/heartlake/ws/broadcast`
 - 云端仓库目录：`/root/HeartLake`
 
 ## 阅读顺序

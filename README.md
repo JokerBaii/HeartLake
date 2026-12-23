@@ -5,8 +5,11 @@ HeartLake 是一套匿名情绪社区系统，包含 Flutter 移动端、Vue 3 �
 
 ## 线上信息
 
-- API 入口为 `http://121.41.195.165/heartlake/api`
-- WebSocket 入口为 `ws://121.41.195.165/heartlake/ws/broadcast`
+- [管理后台](https://121.41.195.165/heartlake/admin/)
+- [Android 正式版](https://github.com/JokerBaii/HeartLake/releases/latest)
+
+- API 入口为 `https://121.41.195.165/heartlake/api`
+- WebSocket 入口为 `wss://121.41.195.165/heartlake/ws/broadcast`
 - [共享服务器与 Android 更新发布](docs/heartlake-shared-server.md)
 - [账号审查结果](docs/heartlake-account-review.md)
 
@@ -205,8 +208,8 @@ HeartLake 是一套匿名情绪社区系统，包含 Flutter 移动端、Vue 3 �
 ## 常用命令
 
 ```bash
-curl -fsS http://121.41.195.165/heartlake/api/health
-curl -i http://121.41.195.165/heartlake/api/app/android.json
+curl -fsS https://121.41.195.165/heartlake/api/health
+curl -i https://121.41.195.165/heartlake/api/app/android.json
 ./scripts/docker-test.sh
 ./scripts/docker-up.sh server-lite-local heartlake-server
 ./scripts/docker-up.sh server-lite-backend-local heartlake-server
