@@ -1,0 +1,27 @@
+name: Publish signed Android APK
+on:
+  push:
+    tags: ['v1.0.1']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Verify the signed APK against the digest recorded at release
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 --connect-timeout 20 --max-time 500 \
+            https://121.41.195.165/heartlake/api/app/heartlake-2.apk -o HeartLake-1.0.1.apk
+          echo '159447f29990de488fe2c919efdf9c3c0f416069a8a99a41f1d0b10174b2dc16  HeartLake-1.0.1.apk' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish APK and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" HeartLake-1.0.1.apk SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "心湖 v1.0.1" \
+            --notes "Android 正式签名版。支持匿名账号设备绑定、登录设备管理、账号恢复和应用内更新。网络连接已切换至 HTTPS 和 WSS。"
