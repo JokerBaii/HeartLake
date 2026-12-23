@@ -1,0 +1,24 @@
+[Unit]
+Description=HeartLake API
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=heartlake
+Group=heartlake
+WorkingDirectory=/opt/heartlake
+Environment=HEARTLAKE_PUBLIC_PREFIX=/heartlake
+EnvironmentFile=/etc/heartlake.env
+ExecStart=/opt/heartlake/lib/ld-linux-x86-64.so.2 --library-path /opt/heartlake/lib /opt/heartlake/HeartLake /opt/heartlake/config.json
+Restart=on-failure
+RestartSec=8
+MemoryHigh=240M
+MemoryMax=360M
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/heartlake/logs /opt/heartlake/uploads /opt/heartlake/public
+
+[Install]
+WantedBy=multi-user.target

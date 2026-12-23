@@ -9,6 +9,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <regex>
 #include <string_view>
@@ -81,7 +82,8 @@ size_t maxBytesForCategory(const std::string &category) {
 
 std::string buildMediaRelativePath(const std::string &category,
                                    const std::string &filename) {
-  return "/api/media/" + category + "/" + filename;
+  const auto prefix = std::getenv("HEARTLAKE_PUBLIC_PREFIX");
+  return std::string(prefix ? prefix : "") + "/api/media/" + category + "/" + filename;
 }
 
 std::string buildMediaUrl(const HttpRequestPtr &req, const std::string &category,

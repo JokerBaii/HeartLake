@@ -2,9 +2,9 @@
 
 系统只有一套统一入口：
 
-- API：`http://121.41.195.165/api`
-- 管理 API：`http://121.41.195.165/api/admin`
-- WebSocket：`ws://121.41.195.165/ws/broadcast`
+- API：`http://121.41.195.165/heartlake/api`
+- 管理 API：`http://121.41.195.165/heartlake/api/admin`
+- WebSocket：`ws://121.41.195.165/heartlake/ws/broadcast`
 
 ## 1. 链路总览
 

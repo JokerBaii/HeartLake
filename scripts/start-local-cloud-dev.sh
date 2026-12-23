@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PUBLIC_ORIGIN="${PUBLIC_ORIGIN:-http://121.41.195.165}"
+PUBLIC_ORIGIN="${PUBLIC_ORIGIN:-http://121.41.195.165/heartlake}"
 ADMIN_HOST="${ADMIN_HOST:-0.0.0.0}"
 ADMIN_PORT="${ADMIN_PORT:-5173}"
 FRONTEND_HOST="${FRONTEND_HOST:-0.0.0.0}"
