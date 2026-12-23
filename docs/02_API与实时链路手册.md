@@ -38,11 +38,11 @@
 ### 用户认证链
 
 - `POST /api/auth/anonymous`
-  返回 `token`、`refresh_token`、`session_id`，首次匿名登录额外返回 `recovery_key`。
+  提交安装 UUID `device_id` 和安全存储中的随机密钥 `device_secret`（64 位小写十六进制）。返回 `token`、`refresh_token`、`session_id`，首次匿名登录额外返回 `recovery_key`。
 - `POST /api/auth/recover`
-  使用恢复密钥和设备号找回账号，成功后回补新的 `token`、`refresh_token`、`session_id`。
+  提交 `recovery_key` 和全新的 `device_id`、`device_secret`，成功后撤销原刷新会话并签发新的 `token`、`refresh_token`、`session_id`。
 - `POST /api/auth/refresh`
-  使用 `refresh_token` 换新访问令牌；兼容仍持有有效访问令牌的会话回补。
+  使用 `refresh_token` 换新访问令牌，不接受单独的访问令牌续期。
 
 ### 管理端认证链
 

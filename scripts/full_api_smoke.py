@@ -207,7 +207,7 @@ class SmokeRunner:
             "POST",
             "/api/auth/anonymous",
             session=session,
-            json_body={"device_id": device_id},
+            json_body={"device_id": device_id, "device_secret": secrets.token_hex(32)},
             validator=lambda _r, p: (
                 isinstance(unwrap_data(p), dict)
                 and all(k in unwrap_data(p) for k in ("user_id", "token", "refresh_token", "session_id")),
@@ -327,10 +327,13 @@ def main() -> int:
             "POST",
             "/api/auth/recover",
             session=public,
-            json_body={"recovery_key": user_a["recovery_key"], "device_id": user_a["device_id"] + "-recover"},
+            json_body={"recovery_key": user_a["recovery_key"], "device_id": user_a["device_id"] + "-recover", "device_secret": secrets.token_hex(32)},
         )
         recovered = unwrap_data(recover_payload)
         recover_session_id = recovered.get("session_id")
+        user_a["session"] = smoke.user_session(recovered["token"], "Codex Smoke A")
+        user_a["token"] = recovered["token"]
+        user_a["refresh_token"] = recovered["refresh_token"]
         smoke.must(
             "auth_refresh_a",
             "POST",

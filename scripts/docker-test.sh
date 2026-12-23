@@ -91,7 +91,7 @@ echo "[docker-test] 验证匿名登录接口..."
 DEVICE_ID="docker_smoke_$(date +%s)"
 AUTH_JSON="$(curl -fsS -X POST "${API_BASE}/api/auth/anonymous" \
   -H "Content-Type: application/json" \
-  -d "{\"device_id\":\"${DEVICE_ID}\"}")"
+  -d "{\"device_id\":\"${DEVICE_ID}\",\"device_secret\":\"$(openssl rand -hex 32)\"}")"
 echo "${AUTH_JSON}" | grep -Eq '"success"\s*:\s*true|"code"\s*:\s*0'
 TOKEN="$(extract_json_string_field "${AUTH_JSON}" "token")"
 USER_ID="$(extract_json_string_field "${AUTH_JSON}" "user_id")"

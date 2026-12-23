@@ -1,7 +1,7 @@
 // 本地持久化存储工具
 //
 // 分层管理敏感数据和普通数据。敏感数据（token、userId）使用
-// FlutterSecureStorage加密存储，普通数据（昵称、设备ID、偏好设置）
+// FlutterSecureStorage加密存储，普通数据（昵称、偏好设置）
 // 使用SharedPreferences。
 //
 // Web平台下SecureStorage可能因浏览器限制失败，此时会尝试一次
@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:convert';
+import 'package:uuid/uuid.dart';
 
 class StorageOperationException implements Exception {
   final String operation;
@@ -251,19 +252,38 @@ class StorageUtil {
     return _readBoolCompat(prefs, _isAnonymousKey);
   }
 
-  // 保存设备ID
-  static Future<void> saveDeviceId(String deviceId) async {
-    final prefs = await _instance;
-    await _ensurePrefsMutation(
-      prefs.setString(_deviceIdKey, deviceId),
-      'setString:$_deviceIdKey',
-    );
+  static const _bindingKey = 'installation_binding_v1';
+  static Future<Map<String, String>>? _loadingBinding;
+
+  static Map<String, String> newBinding([String? id]) {
+    const uuid = Uuid();
+    return {
+      'device_id': id ?? uuid.v4(),
+      'device_secret': (uuid.v4() + uuid.v4()).replaceAll('-', ''),
+    };
   }
 
-  // 获取设备ID
-  static Future<String?> getDeviceId() async {
+  static Future<void> saveBinding(Map<String, String> binding) async {
+    await _secureWrite(_bindingKey, jsonEncode(binding));
     final prefs = await _instance;
-    return prefs.getString(_deviceIdKey);
+    if (prefs.containsKey(_deviceIdKey)) {
+      await _ensurePrefsMutation(
+          prefs.remove(_deviceIdKey), 'remove legacy device id');
+    }
+  }
+
+  // 首次并发登录共享同一份凭证。旧版 UUID 迁移成功后才删除明文。
+  static Future<Map<String, String>> deviceBinding() => _loadingBinding ??=
+      _loadBinding().whenComplete(() => _loadingBinding = null);
+
+  static Future<Map<String, String>> _loadBinding() async {
+    final stored = await _secureRead(_bindingKey);
+    if (stored != null) {
+      return Map<String, String>.from(jsonDecode(stored) as Map);
+    }
+    final binding = newBinding((await _instance).getString(_deviceIdKey));
+    await saveBinding(binding);
+    return binding;
   }
 
   // 保存对象
@@ -289,22 +309,20 @@ class StorageUtil {
   static Future<void> clearAll() async {
     final prefs = await _instance;
     final onboardingDoneBool = _readBoolCompat(prefs, 'onboarding_done');
-    final deviceId = prefs.getString(_deviceIdKey);
-    await _runSecureStorageOperation<void>(
-      operation: 'deleteAll',
-      action: () => _secureStorage.deleteAll(),
-    );
+    await deviceBinding();
+    for (final key in [
+      _tokenKey,
+      _refreshTokenKey,
+      _userIdKey,
+      _sessionIdKey
+    ]) {
+      await _secureDelete(key);
+    }
     await _ensurePrefsMutation(prefs.clear(), 'clear preferences');
     if (onboardingDoneBool != null) {
       await _ensurePrefsMutation(
         prefs.setBool('onboarding_done', onboardingDoneBool),
         'setBool:onboarding_done',
-      );
-    }
-    if (deviceId != null) {
-      await _ensurePrefsMutation(
-        prefs.setString(_deviceIdKey, deviceId),
-        'setString:$_deviceIdKey',
       );
     }
   }

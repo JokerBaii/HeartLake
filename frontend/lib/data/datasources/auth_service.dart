@@ -9,7 +9,6 @@ import '../../utils/input_validator.dart';
 import 'base_service.dart';
 import 'api_client.dart';
 import 'user_service.dart' show UserPayloadNormalizer;
-import 'package:uuid/uuid.dart';
 import '../../utils/storage_util.dart';
 
 class StoredAuthSession {
@@ -113,14 +112,8 @@ class AuthService extends BaseService implements AuthDataSource {
   /// - is_new_user: 是否新用户
   @override
   Future<Map<String, dynamic>> anonymousLogin() async {
-    String? deviceId = await StorageUtil.getDeviceId();
-    if (deviceId == null) {
-      deviceId = const Uuid().v4();
-      await StorageUtil.saveDeviceId(deviceId);
-    }
-
     final response =
-        await post('/auth/anonymous', data: {'device_id': deviceId});
+        await post('/auth/anonymous', data: await StorageUtil.deviceBinding());
     if (!response.success) return toMap(response);
 
     final data = response.data as Map<String, dynamic>? ?? {};
@@ -156,15 +149,11 @@ class AuthService extends BaseService implements AuthDataSource {
   /// 返回包含token和用户信息的Map。
   Future<Map<String, dynamic>> recoverWithKey(String recoveryKey) async {
     InputValidator.requireLength(recoveryKey, '恢复密钥', min: 8, max: 512);
-    String? deviceId = await StorageUtil.getDeviceId();
-    if (deviceId == null) {
-      deviceId = const Uuid().v4();
-      await StorageUtil.saveDeviceId(deviceId);
-    }
-
+    // 切换账号时不复用原账号的绑定，恢复失败时保留原凭证。
+    final binding = StorageUtil.newBinding();
     final response = await post('/auth/recover', data: {
       'recovery_key': recoveryKey,
-      'device_id': deviceId,
+      ...binding,
     });
     if (!response.success) return toMap(response);
 
@@ -174,6 +163,7 @@ class AuthService extends BaseService implements AuthDataSource {
     if (token == null || userId == null) {
       return {'success': false, 'message': '服务器返回数据不完整'};
     }
+    await StorageUtil.saveBinding(binding);
     await _saveAuthData(
       token: token,
       userId: userId,

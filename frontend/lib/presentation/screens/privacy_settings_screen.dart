@@ -3,6 +3,7 @@
 // 提供隐私开关、数据导出和账号注销等功能。
 
 import 'dart:async';
+import 'login_devices_screen.dart';
 import 'package:flutter/material.dart';
 import '../../data/datasources/account_service.dart';
 import '../../data/datasources/auth_service.dart';
@@ -480,6 +481,16 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                     Card(
                       child: Column(
                         children: [
+                          ListTile(
+                            leading: Icon(Icons.devices_rounded,
+                                color: Theme.of(context).colorScheme.primary),
+                            title: const Text('登录设备'),
+                            subtitle: const Text('查看登录记录，移除其他会话'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => const LoginDevicesScreen())),
+                          ),
+                          const Divider(height: 1),
                           ListTile(
                             leading: Icon(Icons.pause_circle_outline,
                                 color: isDark

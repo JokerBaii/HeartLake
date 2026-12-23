@@ -463,7 +463,7 @@ void AccountController::getLoginDevices(
     auto result = dbClient->execSqlSync(
         "SELECT session_id, device_type, device_name, ip_address, "
         "last_active_at, created_at, COUNT(*) OVER() AS total_count "
-        "FROM user_sessions WHERE user_id = $1 AND is_active = true "
+        "FROM user_sessions WHERE user_id = $1 AND is_active = true AND refresh_expires_at > NOW() "
         "ORDER BY COALESCE(last_active_at, created_at) DESC "
         "LIMIT $2 OFFSET $3",
         userId, static_cast<int64_t>(pageSize), offset);

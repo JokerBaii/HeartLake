@@ -40,6 +40,9 @@ psql "$DATABASE_URL" -f backend/migrations/<file>.sql
 - `020_query_path_index_tuning.sql`
 - `021_auth_refresh_sessions.sql`
 - `022_persistent_conversations.sql`
+- `023_device_binding.sql`
+
+部署设备绑定版本前先备份并执行 023。旧设备号重复时仅保留排序首位的绑定，其余账号需通过恢复密钥重新绑定。
 
 部署新版会话服务前请先执行 022。仍有效的纸船联系人和匿名会话将取消到期时间，已关闭或已过期的记录不会重新开放。
 

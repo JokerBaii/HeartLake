@@ -97,6 +97,19 @@ std::string sha256Hex(const std::string &value) {
   return oss.str();
 }
 
+std::optional<std::pair<std::string, std::string>>
+readDeviceBinding(const Json::Value &body) {
+  if (!body.isObject() || !body["device_id"].isString() ||
+      !body["device_secret"].isString()) return std::nullopt;
+  auto id = body["device_id"].asString();
+  auto secret = body["device_secret"].asString();
+  if (id.empty() || id.size() > 128 ||
+      id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos ||
+      secret.size() != 64 || secret.find_first_not_of("0123456789abcdef") != std::string::npos)
+    return std::nullopt;
+  return std::make_pair(id, sha256Hex(secret));
+}
+
 std::string extractClientIp(const HttpRequestPtr &req) {
   const auto xRealIp = heartlake::utils::trimAscii(req->getHeader("X-Real-IP"));
   if (!xRealIp.empty()) {
@@ -232,14 +245,16 @@ SessionIssueResult issueRefreshSession(const drogon::orm::DbClientPtr &dbClient,
         "is_active = true, refresh_token_hash = $6, "
         "refresh_expires_at = NOW() + INTERVAL '30 days', "
         "last_active_at = NOW() "
-        "WHERE session_id = $1::uuid "
+        "WHERE session_id = $1::uuid AND user_id = $2 AND is_active "
+        "AND refresh_token_hash = $6 AND refresh_expires_at > NOW() "
         "RETURNING session_id::text AS session_id, "
         "EXTRACT(EPOCH FROM refresh_expires_at)::BIGINT AS refresh_expires_at",
         *existingSessionId, userId, deviceType, deviceName, ipAddress,
         refreshTokenHash);
   }
 
-  if (!result || result->empty()) {
+  if (result && result->empty()) throw std::runtime_error("Session revoked");
+  if (!result) {
     result = dbClient->execSqlSync(
         "INSERT INTO user_sessions "
         "(user_id, device_type, device_name, ip_address, is_active, "
@@ -318,22 +333,21 @@ void UserController::anonymousLogin(
       return;
     }
 
-    std::string device_id = (*json)["device_id"].asString();
-    if (device_id.empty()) {
-      callback(ResponseUtil::badRequest("device_id 不能为空"));
+    const auto binding = readDeviceBinding(*json);
+    if (!binding) {
+      callback(ResponseUtil::badRequest("设备凭证无效，请更新客户端"));
       return;
     }
-
+    const auto &[device_id, secretHash] = *binding;
     auto dbClient = drogon::app().getDbClient("default");
-
+    // 单条条件更新同时完成旧版随机 UUID 的首次绑定和后续校验。
     auto result = dbClient->execSqlSync(
-        "SELECT user_id, nickname, is_anonymous, status "
-        "FROM users "
-        "WHERE device_id = $1 AND status IN ('active', 'deactivated') "
-        "ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, "
-        "updated_at DESC NULLS LAST, created_at DESC "
-        "LIMIT 1",
-        device_id);
+        "UPDATE users SET device_secret_hash = $2, status = 'active', last_active_at = NOW() "
+        "WHERE device_id = $1 AND is_anonymous AND status IN ('active','deactivated') "
+        "AND (device_secret_hash = $2 OR (device_secret_hash IS NULL AND "
+        "device_id ~ '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$')) "
+        "RETURNING user_id, nickname, is_anonymous",
+        device_id, secretHash);
 
     Json::Value responseData;
     std::string user_id;
@@ -342,20 +356,6 @@ void UserController::anonymousLogin(
     if (auto rowOpt = safeRow(result)) {
       auto row = *rowOpt;
       user_id = row["user_id"].as<std::string>();
-      const auto status = row["status"].as<std::string>();
-
-      if (status == "deactivated") {
-        dbClient->execSqlSync(
-            "UPDATE users SET status = 'active', updated_at = NOW(), "
-            "last_active_at = NOW() WHERE user_id = $1",
-            user_id);
-        responseData["reactivated"] = true;
-      } else {
-        dbClient->execSqlSync(
-            "UPDATE users SET last_active_at = NOW() WHERE user_id = $1",
-            user_id);
-      }
-
       responseData["user_id"] = user_id;
       responseData["nickname"] = row["nickname"].as<std::string>();
       responseData["is_anonymous"] = row["is_anonymous"].as<bool>();
@@ -366,22 +366,18 @@ void UserController::anonymousLogin(
       const std::string internal_id = user_id;
       const std::string shadow_id = "shadow_" + IdGenerator::generateUUID();
 
-      dbClient->execSqlSync(
+      const auto recoveryKey = RecoveryKeyGenerator::generate();
+      auto inserted = dbClient->execSqlSync(
           "INSERT INTO users (id, shadow_id, user_id, username, nickname, "
-          "device_id, is_anonymous, status, created_at, last_active_at) "
-          "VALUES ($1, $2, $3, $4, $5, $6, true, 'active', NOW(), NOW())",
-          internal_id, shadow_id, user_id, user_id, nickname, device_id);
-
-      auto recoveryKey = RecoveryKeyGenerator::generate();
-      auto recoveryKeyHash = RecoveryKeyGenerator::hash(recoveryKey);
-
-      try {
-        dbClient->execSqlSync(
-            "UPDATE users SET recovery_key_hash = $1 WHERE user_id = $2",
-            recoveryKeyHash, user_id);
-      } catch (const drogon::orm::DrogonDbException &e) {
-        LOG_WARN << "Failed to persist recovery_key_hash (schema not ready?): "
-                 << e.base().what();
+          "device_id, is_anonymous, status, created_at, last_active_at, "
+          "device_secret_hash, recovery_key_hash) "
+          "VALUES ($1, $2, $3, $4, $5, $6, true, 'active', NOW(), NOW(), $7, $8) "
+          "ON CONFLICT (device_id) DO NOTHING RETURNING user_id",
+          internal_id, shadow_id, user_id, user_id, nickname, device_id,
+          secretHash, RecoveryKeyGenerator::hash(recoveryKey));
+      if (inserted.empty()) {
+        callback(ResponseUtil::conflict("设备无法登录，请使用恢复密钥"));
+        return;
       }
 
       responseData["user_id"] = user_id;
@@ -429,41 +425,20 @@ void UserController::recoverWithKey(
       return;
     }
 
-    if (!json->isMember("recovery_key") ||
-        (*json)["recovery_key"].asString().empty()) {
-      callback(ResponseUtil::badRequest("请提供恢复关键词"));
+    const auto binding = readDeviceBinding(*json);
+    if (!binding || !(*json)["recovery_key"].isString() ||
+        (*json)["recovery_key"].asString().empty() ||
+        (*json)["recovery_key"].asString().size() > 512) {
+      callback(ResponseUtil::badRequest("请更新客户端并提供有效恢复密钥"));
       return;
     }
-
-    auto recoveryKey = (*json)["recovery_key"].asString();
-    std::string deviceId;
-    if (json->isMember("device_id")) {
-      deviceId = (*json)["device_id"].asString();
-    }
-
+    const auto &[deviceId, secretHash] = *binding;
+    const auto recoveryKey = (*json)["recovery_key"].asString();
     auto dbClient = drogon::app().getDbClient("default");
-
-    // 加盐哈希无法通过 SQL 等值匹配，需在应用层逐条验证。
-    // 若传入 device_id，仅作为排序优先级而非硬过滤条件，避免换机后无法恢复。
-    auto result =
-        !deviceId.empty()
-            ? dbClient->execSqlSync(
-                  "SELECT user_id, nickname, is_anonymous, recovery_key_hash, "
-                  "status, "
-                  "CASE WHEN device_id = $1 THEN 0 ELSE 1 END AS device_rank "
-                  "FROM users "
-                  "WHERE recovery_key_hash IS NOT NULL AND "
-                  "status IN ('active', 'deactivated') "
-                  "ORDER BY device_rank ASC, updated_at DESC NULLS LAST, "
-                  "created_at DESC",
-                  deviceId)
-            : dbClient->execSqlSync(
-                  "SELECT user_id, nickname, is_anonymous, recovery_key_hash, "
-                  "status "
-                  "FROM users "
-                  "WHERE recovery_key_hash IS NOT NULL AND "
-                  "status IN ('active', 'deactivated') "
-                  "ORDER BY updated_at DESC NULLS LAST, created_at DESC");
+    auto result = dbClient->execSqlSync(
+        "SELECT user_id, nickname, is_anonymous, recovery_key_hash, status "
+        "FROM users WHERE recovery_key_hash IS NOT NULL AND "
+        "status IN ('active', 'deactivated') ORDER BY updated_at DESC NULLS LAST");
 
     if (result.empty()) {
       callback(ResponseUtil::notFound("关键词无效，请检查后重试"));
@@ -481,8 +456,6 @@ void UserController::recoverWithKey(
     }
 
     if (matchIdx == result.size()) {
-      LOG_WARN << "Recovery attempt with invalid key from device: "
-               << (deviceId.empty() ? "unknown" : deviceId);
       callback(ResponseUtil::notFound("关键词无效，请检查后重试"));
       return;
     }
@@ -491,26 +464,18 @@ void UserController::recoverWithKey(
     auto nickname = result[matchIdx]["nickname"].as<std::string>();
     const auto status = result[matchIdx]["status"].as<std::string>();
 
-    if (status == "deactivated") {
-      if (!deviceId.empty()) {
-        dbClient->execSqlSync(
-            "UPDATE users SET status = 'active', device_id = $2, "
-            "updated_at = NOW(), last_active_at = NOW() WHERE user_id = $1",
-            userId, deviceId);
-      } else {
-        dbClient->execSqlSync(
-            "UPDATE users SET status = 'active', updated_at = NOW(), "
-            "last_active_at = NOW() WHERE user_id = $1",
-            userId);
-      }
-    } else if (!deviceId.empty()) {
-      dbClient->execSqlSync(
-          "UPDATE users SET device_id = $2, last_active_at = NOW(), "
-          "updated_at = NOW() WHERE user_id = $1",
-          userId, deviceId);
-    } else {
-      dbClient->execSqlSync(
-          "UPDATE users SET last_active_at = NOW() WHERE user_id = $1", userId);
+    auto rebound = dbClient->execSqlSync(
+        "WITH rebound AS (UPDATE users SET status = 'active', device_id = $2, device_secret_hash = $3, "
+        "updated_at = NOW(), last_active_at = NOW() WHERE user_id = $1 "
+        "AND status IN ('active','deactivated') AND recovery_key_hash = $4 "
+        "AND NOT EXISTS (SELECT 1 FROM users WHERE device_id = $2 AND user_id <> $1) "
+        "RETURNING user_id), revoked AS (UPDATE user_sessions SET is_active = false "
+        "WHERE user_id IN (SELECT user_id FROM rebound) AND is_active) "
+        "SELECT user_id FROM rebound", userId, deviceId, secretHash,
+        result[matchIdx]["recovery_key_hash"].as<std::string>());
+    if (rebound.empty()) {
+      callback(ResponseUtil::conflict("无法绑定设备，请重试"));
+      return;
     }
 
     const auto issuedSession = issueRefreshSession(dbClient, req, userId);
@@ -525,6 +490,7 @@ void UserController::recoverWithKey(
     responseData["refresh_expires_at"] = issuedSession.refreshExpiresAt;
     responseData["session_id"] = issuedSession.sessionId;
     responseData["is_new_user"] = false;
+    responseData["is_anonymous"] = result[matchIdx]["is_anonymous"].as<bool>();
     responseData["reactivated"] = (status == "deactivated");
     responseData["expires_at"] =
         static_cast<Json::Int64>(time(nullptr) + 24 * 3600);
@@ -576,8 +542,6 @@ void UserController::refreshToken(
       user_id = refreshSession->userId;
       existingSessionId = refreshSession->sessionId;
       existingRefreshToken = requestRefreshToken;
-    } else if (bearerUserId) {
-      user_id = *bearerUserId;
     } else {
       callback(ResponseUtil::unauthorized("未登录"));
       return;
@@ -585,7 +549,7 @@ void UserController::refreshToken(
 
     auto userResult = dbClient->execSqlSync(
         "SELECT user_id FROM users "
-        "WHERE user_id = $1 AND status IN ('active', 'deactivated') "
+        "WHERE user_id = $1 AND status = 'active' "
         "LIMIT 1",
         user_id);
     if (userResult.empty()) {

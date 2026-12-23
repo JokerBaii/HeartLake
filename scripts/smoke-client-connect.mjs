@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { randomUUID } from 'node:crypto'
+import { randomUUID, randomBytes } from 'node:crypto'
 import process from 'node:process'
 import { createRequire } from 'node:module'
 
@@ -35,7 +35,7 @@ async function main() {
   const auth = await fetchJson(`${baseUrl}/api/auth/anonymous`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: deviceId }),
+    body: JSON.stringify({ device_id: deviceId, device_secret: randomBytes(32).toString('hex') }),
   })
 
   assertOk(auth.ok, `匿名登录失败: HTTP ${auth.status}`)

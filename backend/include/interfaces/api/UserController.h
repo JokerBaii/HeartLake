@@ -56,7 +56,7 @@ public:
    * @brief 匿名登录
    * @details POST /api/auth/anonymous
    *
-   * 无需任何凭证，服务端自动生成匿名用户身份。
+   * 提交 device_id 和 device_secret（64 位小写十六进制随机值）。
    * 返回 PASETO 令牌、用户ID、恢复密钥（仅首次返回，需用户妥善保存）。
    *
    * @param req HTTP 请求
@@ -69,7 +69,7 @@ public:
    * @brief 通过恢复密钥找回账号
    * @details POST /api/auth/recover
    *
-   * 请求体: { "recovery_key": "用户保存的恢复密钥" }
+   * 请求体: recovery_key 和新的 device_id、device_secret。
    *
    * @param req HTTP 请求
    * @param callback 响应回调
@@ -82,8 +82,7 @@ public:
    * @brief 刷新 PASETO 令牌
    * @details POST /api/auth/refresh
    *
-   * 请求体: { "refresh_token": "..." }，可选。
-   * 兼容旧客户端：若仍携带有效 Authorization 访问令牌，也可回补会话并下发 refresh_token。
+   * 请求体: { "refresh_token": "..." }，必须对应有效会话。
    *
    * @param req HTTP 请求
    * @param callback 响应回调
