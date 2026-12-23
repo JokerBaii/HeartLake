@@ -55,7 +55,7 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('移除这次登录？'),
-        content: const Text('该会话将无法续期，现有登录最多还可使用 24 小时。'),
+        content: const Text('此登录会话将立即失效，其他会话不受影响。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context), child: const Text('取消')),

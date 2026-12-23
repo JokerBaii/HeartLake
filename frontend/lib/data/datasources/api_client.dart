@@ -197,11 +197,14 @@ class ApiClient {
     }
 
     // 401 错误时尝试刷新 Token 并重试请求
-    if (statusCode == 401 && !_isRefreshRequest(error.requestOptions)) {
+    if (statusCode == 401 &&
+        !_isRefreshRequest(error.requestOptions) &&
+        error.requestOptions.extra['authRetried'] != true) {
       final refreshed = await _handleUnauthorized();
       if (refreshed) {
         try {
           final opts = error.requestOptions;
+          opts.extra['authRetried'] = true;
           opts.headers['Authorization'] = 'Bearer $_token';
           final response = await _dio.fetch(opts);
           return handler.resolve(response);
@@ -332,6 +335,7 @@ class ApiClient {
 
   /// 清除认证状态并清空本地存储（退出登录时调用）
   Future<void> clearToken() async {
+    cacheService.clear();
     _token = null;
     _refreshToken = null;
     _userId = null;
@@ -349,8 +353,8 @@ class ApiClient {
     bool useCache = true,
     Duration? cacheDuration,
   }) async {
-    if (useCache) {
-      final cacheKey = 'GET:$path:${queryParameters?.toString() ?? ''}';
+    if (useCache && !path.startsWith('/account/')) {
+      final cacheKey = 'GET:${_userId ?? 'guest'}:$path:${queryParameters?.toString() ?? ''}';
       final cached = cacheService.get(cacheKey);
       if (cached != null) {
         return Response(

@@ -270,7 +270,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('停用账号'),
-        content: const Text('停用后你的资料将不可见，但数据会保留 30 天。30 天内重新登录即可恢复。'),
+        content: const Text('停用后所有设备会退出。30 天内可通过原设备或恢复密钥恢复账号，逾期将无法恢复。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -287,7 +287,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
 
     try {
       await _accountService.deactivateAccount();
-      await sl<AuthService>().logout();
+      await sl<AuthService>().logout(revoke: false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -352,7 +352,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
 
     try {
       await _accountService.deleteAccountPermanently();
-      await sl<AuthService>().logout();
+      await sl<AuthService>().logout(revoke: false);
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }

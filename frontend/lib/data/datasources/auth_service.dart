@@ -199,9 +199,15 @@ class AuthService extends BaseService implements AuthDataSource {
   ///
   /// 清除所有本地凭证并标记为主动退出，下次启动进入登录页。
   @override
-  Future<void> logout() async {
+  Future<void> logout({bool revoke = true}) async {
+    if (revoke) {
+      final id = await StorageUtil.getSessionId();
+      if (id != null && id.isNotEmpty) {
+        // 无网络时仍允许本地退出。
+        await delete('/account/devices/$id');
+      }
+    }
     await ApiClient().clearToken();
-    await StorageUtil.clearAll();
     // 标记主动退出，下次启动进入登录页而非自动匿名登录
     await StorageUtil.saveString('manual_logout', 'true');
     _authStateController.add(null);
