@@ -539,8 +539,7 @@ class _PublishScreenState extends State<PublishScreen> {
           );
         }
         // 清除石头列表缓存，确保刷新能拿到最新数据
-        CacheService().removeByPrefix('GET:/lake/stones');
-        CacheService().removeByPrefix('GET:/stones');
+        CacheService().removeByPrefix('stones_');
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

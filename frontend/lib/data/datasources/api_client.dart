@@ -77,8 +77,10 @@ class ApiClient {
 
   ApiClient._internal() {
     _initializeDio();
-    _loadToken();
+    _ready = _loadToken();
   }
+
+  late final Future<void> _ready;
 
   /// 初始化 Dio 实例，配置超时、Header、连接池、SSL 和拦截器
   void _initializeDio() {
@@ -139,8 +141,7 @@ class ApiClient {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    _token ??= await StorageUtil.getToken();
-    _userId ??= await StorageUtil.getUserId();
+    await _ready;
 
     if (_token != null) {
       options.headers['Authorization'] = 'Bearer $_token';
@@ -198,13 +199,20 @@ class ApiClient {
 
     // 401 错误时尝试刷新 Token 并重试请求
     if (statusCode == 401 &&
-        !_isRefreshRequest(error.requestOptions) &&
+        !error.requestOptions.path.startsWith('/auth/') &&
+        _token != null &&
+        error.requestOptions.headers['X-User-Id'] == _userId &&
         error.requestOptions.extra['authRetried'] != true) {
-      final refreshed = await _handleUnauthorized();
+      final refreshed =
+          error.requestOptions.headers['Authorization'] != 'Bearer $_token' ||
+              await _handleUnauthorized();
       if (refreshed) {
         try {
           final opts = error.requestOptions;
           opts.extra['authRetried'] = true;
+          if (opts.data is FormData) {
+            opts.data = (opts.data as FormData).clone();
+          }
           opts.headers['Authorization'] = 'Bearer $_token';
           final response = await _dio.fetch(opts);
           return handler.resolve(response);
@@ -218,12 +226,6 @@ class ApiClient {
     }
 
     return handler.next(error);
-  }
-
-  bool _isRefreshRequest(RequestOptions options) {
-    final normalizedPath = options.path.toLowerCase();
-    return normalizedPath.endsWith('/auth/refresh') ||
-        normalizedPath == '/auth/refresh';
   }
 
   /// 从本地存储加载已持久化的认证令牌
@@ -276,10 +278,7 @@ class ApiClient {
           context: ErrorDescription('while refreshing unauthorized session'),
         ),
       );
-      if (!_hasTriggeredUnauthorized) {
-        _hasTriggeredUnauthorized = true;
-        _onUnauthorized?.call();
-      }
+      // 临时网络异常保留会话，只有刷新接口明确拒绝才进入登录流程。
       if (!completer.isCompleted) {
         completer.complete(false);
       }
@@ -311,6 +310,7 @@ class ApiClient {
   /// 登录成功后由 AuthService 调用，同时重置未授权标记。
   Future<void> setToken(String token,
       {String? refreshToken, String? userId, String? sessionId}) async {
+    await _ready;
     _token = token;
     _hasTriggeredUnauthorized = false;
     await StorageUtil.saveToken(token);
@@ -335,6 +335,7 @@ class ApiClient {
 
   /// 清除认证状态并清空本地存储（退出登录时调用）
   Future<void> clearToken() async {
+    await _ready;
     cacheService.clear();
     _token = null;
     _refreshToken = null;
@@ -353,8 +354,11 @@ class ApiClient {
     bool useCache = true,
     Duration? cacheDuration,
   }) async {
-    if (useCache && !path.startsWith('/account/')) {
-      final cacheKey = 'GET:${_userId ?? 'guest'}:$path:${queryParameters?.toString() ?? ''}';
+    await _ready;
+    // 活跃列表、会话和互动由 Provider 管理，避免下拉刷新重新命中旧数据。
+    if (useCache && path == '/lake/weather') {
+      final cacheKey =
+          'GET:${_userId ?? 'guest'}:$path:${queryParameters?.toString() ?? ''}';
       final cached = cacheService.get(cacheKey);
       if (cached != null) {
         return Response(

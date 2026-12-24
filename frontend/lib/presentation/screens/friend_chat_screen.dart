@@ -2,6 +2,7 @@
 //
 // 与好友的实时消息收发页面。
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 import '../../utils/app_error.dart';
 import '../../data/datasources/friend_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
@@ -99,13 +100,22 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
   }
 
   /// WebSocket 新消息回调，仅处理来自当前聊天好友的消息
+  String? _pendingContent;
+  String? _pendingId;
+
+  void _addMessage(Map<String, dynamic> message) {
+    final id = message['message_id'];
+    if (id != null && _messages.any((m) => m['message_id'] == id)) return;
+    _messages.add(message);
+  }
+
   void _onNewMessage(Map<String, dynamic> data) {
     final message = _normalizeChatMessage(data, isMine: false);
     final senderId = message['sender_id']?.toString();
     if (senderId != widget.friendId) return;
     if (!mounted) return;
     setState(() {
-      _messages.add(message);
+      _addMessage(message);
     });
     _scrollToBottom();
   }
@@ -146,9 +156,13 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
           .map((msg) => _normalizeChatMessage(msg))
           .toList();
       setState(() {
+        final live = _messages.toList();
         _messages
           ..clear()
           ..addAll(messages);
+        for (final message in live) {
+          _addMessage(message);
+        }
         _isLoading = false;
         _loadError = null;
       });
@@ -197,7 +211,13 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     FocusScope.of(context).unfocus();
 
     try {
-      final result = await _friendService.sendMessage(widget.friendId, content);
+      if (_pendingContent != content) {
+        _pendingContent = content;
+        _pendingId = const Uuid().v4();
+      }
+      final result = await _friendService.sendMessage(
+        widget.friendId, content, clientMessageId: _pendingId,
+      );
 
       if (mounted) {
         if (result['success'] != true || result['data'] is! Map) {
@@ -216,9 +236,11 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
             _normalizeChatMessage(result['data'] as Map, isMine: true);
         setState(() {
           _isSending = false;
-          _messages.add(payload);
+          _addMessage(payload);
         });
-        _controller.clear();
+        _pendingId = null;
+        _pendingContent = null;
+        if (_controller.text.trim() == content) _controller.clear();
         _scrollToBottom();
       }
     } catch (error, stackTrace) {

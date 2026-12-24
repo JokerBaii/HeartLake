@@ -2,6 +2,7 @@
 //
 // 前端仅保留当前仍在使用的自动好友/互动联系人能力，不再维护手动申请流。
 
+import 'package:uuid/uuid.dart';
 import '../../utils/input_validator.dart';
 import '../../utils/payload_contract.dart';
 import 'base_service.dart';
@@ -141,12 +142,14 @@ class FriendService extends BaseService implements FriendDataSource {
   /// [content] 消息内容，1-2000字符
   @override
   Future<Map<String, dynamic>> sendMessage(
-      String friendId, String content) async {
+      String friendId, String content, {String? clientMessageId, String? mediaId}) async {
     InputValidator.validateUUID(friendId, '好友ID');
-    InputValidator.requireLength(content, '消息内容', min: 1, max: 2000);
+    InputValidator.requireLength(content, '消息内容', min: mediaId == null ? 1 : 0, max: 2000);
     content = InputValidator.sanitizeText(content);
     final response = await post('/friends/$friendId/messages', data: {
       'content': content,
+      'client_message_id': clientMessageId ?? const Uuid().v4(),
+      if (mediaId != null) 'media_id': mediaId,
     });
     if (!response.success) return toMap(response);
     if (response.data is! Map) {

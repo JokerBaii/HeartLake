@@ -75,7 +75,6 @@ class _SplashScreenState extends State<SplashScreen>
         _sessionErrorMessage = null;
       });
     }
-    await Future.delayed(const Duration(seconds: 2));
 
     final prefs = await SharedPreferences.getInstance();
     final manualLogout = _readBoolCompat(prefs, 'manual_logout');
@@ -104,7 +103,7 @@ class _SplashScreenState extends State<SplashScreen>
       final code = result['code'];
       if (code == 401) {
         // 会话失效：清除本地令牌并回到认证页，不再自动匿名登录。
-        ApiClient().clearToken();
+        await ApiClient().clearToken();
         await prefs.remove('manual_logout');
         if (!mounted) return;
         context.go('/auth');

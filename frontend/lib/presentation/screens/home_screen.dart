@@ -25,7 +25,26 @@ class HomeScreen extends StatefulWidget {
 /// 应用主页框架的状态管理
 ///
 /// 使用 [IndexedStack] 保持各 Tab 页面状态，配合懒加载避免一次性创建所有页面。
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _selectedIndex == 0) {
+      _lakeScreenKey.currentState?.refreshStones();
+    }
+  }
+
   int _selectedIndex = 0;
   /// 通过 GlobalKey 持有 LakeScreenState 引用，用于跨 Tab 触发刷新
   final GlobalKey<LakeScreenState> _lakeScreenKey =
@@ -84,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _selectedIndex,
         children: List.generate(5, (index) {
           if (_initializedTabs.contains(index)) {
-            return _buildTab(index);
+            return TickerMode(enabled: index == _selectedIndex, child: _buildTab(index));
           }
           return const SizedBox.shrink();
         }),

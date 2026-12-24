@@ -111,7 +111,12 @@ class AuthService extends BaseService implements AuthDataSource {
   /// - recovery_key: 恢复密钥
   /// - is_new_user: 是否新用户
   @override
-  Future<Map<String, dynamic>> anonymousLogin() async {
+  Future<Map<String, dynamic>> anonymousLogin() =>
+      _loginRequest ??= _loginDevice().whenComplete(() => _loginRequest = null);
+
+  Future<Map<String, dynamic>>? _loginRequest;
+
+  Future<Map<String, dynamic>> _loginDevice() async {
     final response =
         await post('/auth/anonymous', data: await StorageUtil.deviceBinding());
     if (!response.success) return toMap(response);
@@ -216,13 +221,26 @@ class AuthService extends BaseService implements AuthDataSource {
   /// 刷新访问令牌
   ///
   /// 使用refresh_token刷新访问令牌。
+  final _refreshRequests = <String, Future<Map<String, dynamic>>>{};
+
   Future<Map<String, dynamic>> refreshToken({String? refreshToken}) async {
-    final refreshTk = refreshToken ?? await StorageUtil.getRefreshToken();
+    final key = refreshToken ?? await StorageUtil.getRefreshToken() ?? '';
+    return _refreshRequests.putIfAbsent(
+        key,
+        () => _refreshSession(key)
+            .whenComplete(() => _refreshRequests.remove(key)));
+  }
+
+  Future<Map<String, dynamic>> _refreshSession(String refreshToken) async {
+    final refreshTk = refreshToken.isEmpty ? null : refreshToken;
     final payload = (refreshTk != null && refreshTk.isNotEmpty)
         ? {'refresh_token': refreshTk}
         : null;
 
     final response = await post('/auth/refresh', data: payload);
+    if (refreshTk != await StorageUtil.getRefreshToken()) {
+      return {'success': false, 'message': '登录会话已切换'};
+    }
     if (!response.success) return toMap(response);
 
     final data = response.data;
@@ -272,6 +290,9 @@ class AuthService extends BaseService implements AuthDataSource {
     final result = await refreshToken(refreshToken: refreshTokenValue);
     if (result['success'] == true) {
       return result['token'] as String?;
+    }
+    if (result['code'] != 401) {
+      throw StateError('暂时无法刷新会话');
     }
     return null;
   }

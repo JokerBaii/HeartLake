@@ -84,9 +84,8 @@ void main() {
     };
 
     // 初始化依赖注入容器
-    setupServiceLocator();
-
     appConfig.initialize();
+    setupServiceLocator();
     CacheService().startAutoCleanup();
 
     final authService = sl<AuthService>();
@@ -94,9 +93,9 @@ void main() {
     // 设置401未授权恢复链，优先刷新会话，失败后再跳转登录页
     ApiClient().configureAuth(
       tokenRefreshCallback: authService.refreshAccessToken,
-      onUnauthorized: () {
-        rootNavigatorKey.currentState
-            ?.pushNamedAndRemoveUntil('/', (_) => false);
+      onUnauthorized: () async {
+        await authService.logout(revoke: false);
+        rootNavigatorKey.currentContext?.go('/auth');
       },
     );
 

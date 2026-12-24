@@ -35,6 +35,8 @@ class StoneProvider with ChangeNotifier {
   final Map<String, int> _stoneIndexById = {};
   Map<String, dynamic>? _weather;
   bool _isLoading = false;
+  bool _refreshPending = false;
+  int _feedVersion = 0;
   bool _isLoadingMore = false;
   bool _hasMore = true;
   int _currentPage = 1;
@@ -189,6 +191,7 @@ class StoneProvider with ChangeNotifier {
     }
 
     try {
+      if (_isLoading) _refreshPending = true;
       _stones.insert(0, Stone.fromJson(stoneData));
       _rebuildStoneIndex();
       _invalidateCache();
@@ -381,9 +384,13 @@ class StoneProvider with ChangeNotifier {
   /// [refresh] 为 true 时从第一页重新加载，否则加载当前页。
   /// 非刷新模式下优先读取缓存，缓存命中则直接返回。
   Future<void> loadStones({bool refresh = false}) async {
-    if (_isLoading) return;
-
+    if (_isLoading) {
+      if (refresh) _refreshPending = true;
+      return;
+    }
+    final version = ++_feedVersion;
     _isLoading = true;
+    _isLoadingMore = false;
     if (refresh) {
       _errorMessage = null;
       _hasMore = true;
@@ -427,14 +434,16 @@ class StoneProvider with ChangeNotifier {
       }
 
       final result = await _stoneService.getStones(page: page);
+      if (version != _feedVersion || _refreshPending) return;
 
       if (result['success'] == true) {
         final newStones = (result['stones'] as List?)?.cast<Stone>() ?? [];
 
         if (refresh || page == 1) {
-          _stones = newStones;
+          _stones = List.of(newStones);
         } else {
-          _stones.addAll(newStones);
+          _stones.addAll(
+              newStones.where((s) => !_stoneIndexById.containsKey(s.stoneId)));
         }
         _currentPage = page;
         _rebuildStoneIndex();
@@ -459,6 +468,7 @@ class StoneProvider with ChangeNotifier {
         _errorMessage = message;
       }
     } catch (error, stackTrace) {
+      if (version != _feedVersion) return;
       reportAppError(
         error,
         stackTrace,
@@ -466,8 +476,15 @@ class StoneProvider with ChangeNotifier {
       );
       _errorMessage = '石头列表加载失败，请稍后重试';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (version == _feedVersion) {
+        _isLoading = false;
+        if (_refreshPending) {
+          _refreshPending = false;
+          await loadStones(refresh: true);
+        } else {
+          notifyListeners();
+        }
+      }
     }
   }
 
@@ -475,7 +492,8 @@ class StoneProvider with ChangeNotifier {
   ///
   /// 已在加载中或没有更多数据时直接返回，防止重复请求。
   Future<void> loadMore() async {
-    if (_isLoadingMore || !_hasMore) return;
+    if (_isLoading || _isLoadingMore || !_hasMore) return;
+    final version = _feedVersion;
 
     _isLoadingMore = true;
     notifyListeners();
@@ -483,6 +501,7 @@ class StoneProvider with ChangeNotifier {
     try {
       final page = _currentPage + 1;
       final result = await _stoneService.getStones(page: page);
+      if (version != _feedVersion) return;
 
       if (result['success'] == true) {
         final newStones = (result['stones'] as List?)?.cast<Stone>() ?? [];
@@ -492,7 +511,8 @@ class StoneProvider with ChangeNotifier {
         );
 
         if (newStones.isNotEmpty) {
-          _stones.addAll(newStones);
+          _stones.addAll(
+              newStones.where((s) => !_stoneIndexById.containsKey(s.stoneId)));
           _currentPage = page;
           _rebuildStoneIndex();
 
@@ -512,6 +532,7 @@ class StoneProvider with ChangeNotifier {
         _errorMessage = message;
       }
     } catch (error, stackTrace) {
+      if (version != _feedVersion) return;
       reportAppError(
         error,
         stackTrace,
@@ -519,8 +540,10 @@ class StoneProvider with ChangeNotifier {
       );
       _errorMessage = '加载更多失败，请稍后重试';
     } finally {
-      _isLoadingMore = false;
-      notifyListeners();
+      if (version == _feedVersion) {
+        _isLoadingMore = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -549,7 +572,7 @@ class StoneProvider with ChangeNotifier {
 
       if (result['success'] == true) {
         _invalidateCache();
-        // 新石头会通过 WebSocket 广播自动添加到列表
+        unawaited(loadStones(refresh: true));
       }
       return result;
     } catch (error, stackTrace) {
@@ -620,6 +643,8 @@ class StoneProvider with ChangeNotifier {
 
   /// 清空所有状态并重置分页（退出登录时调用）
   void clear() {
+    _feedVersion++;
+    _refreshPending = false;
     _stones = [];
     _stoneIndexById.clear();
     _weather = null;
@@ -634,6 +659,7 @@ class StoneProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _feedVersion++;
     while (_lakeSubscribers > 0) {
       deactivateLakeRealtime();
     }

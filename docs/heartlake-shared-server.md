@@ -62,3 +62,7 @@ curl -fsS https://121.41.195.165/heartlake/api/app/android.json
 升级前备份数据库，使用 heartlake 角色依次执行 025_friend_message_delivery.sql 和 026_account_export_payload.sql，再替换后端二进制和 Nginx 心湖片段。新字段允许空值，回退旧二进制时保留迁移和文件。上传目录取 Drogon 最终配置，当前位于 /opt/heartlake/public/uploads。数据库备份不含媒体文件。
 
 同机博客和 Maian 应用已停用并关闭自启。Nginx 保留心湖、Plant、独立管理站及 ACME 路径，其他路径返回 404。心湖 IP 证书使用 maian-ip 证书名，保留 maian-certbot-renew.timer 与 /var/www/maian-acme。
+
+## 客户端联调
+
+1.0.2（构建号 3）合并并发登录与令牌刷新。只有服务端明确拒绝刷新时才触发失效处理。湖面在回到前台时重新加载，分页结果必须与当前刷新轮次一致。评论、聊天和石头列表绕过通用 GET 缓存。文本发送失败时，在同一会话页面重试相同草稿会复用消息编号。

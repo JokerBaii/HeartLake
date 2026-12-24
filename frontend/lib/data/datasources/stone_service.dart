@@ -100,6 +100,7 @@ class StoneService extends BaseService implements StoneDataSource {
     String? moodType,
     bool isAnonymous = true,
     List<String>? tags,
+    List<String>? mediaIds,
   }) async {
     InputValidator.requireLength(content, '石头内容', min: 1, max: 5000);
     content = InputValidator.sanitizeText(content);
@@ -123,7 +124,11 @@ class StoneService extends BaseService implements StoneDataSource {
       InputValidator.requireListLength(tags, '标签', max: 10);
       tags = tags.map((t) => InputValidator.sanitizeText(t)).toList();
     }
+    if (mediaIds != null) {
+      InputValidator.requireListLength(mediaIds, '附件', max: 9);
+    }
     final response = await post('/stones', data: {
+      if (mediaIds != null) 'media_ids': mediaIds,
       'content': content,
       'stone_type': stoneType,
       'stone_color': stoneColor,
@@ -149,6 +154,7 @@ class StoneService extends BaseService implements StoneDataSource {
     return {
       'success': true,
       'stone_id': response.data?['stone_id'],
+      'stone': response.data,
     };
   }
 
