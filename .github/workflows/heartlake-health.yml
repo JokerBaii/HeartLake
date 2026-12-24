@@ -1,0 +1,18 @@
+name: HeartLake public health check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/heartlake-health.yml']
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check HTTPS, database and Redis from outside the deployment network
+        run: |
+          set -euo pipefail
+          curl -fsS --connect-timeout 10 --max-time 20 --retry 1 \
+            https://121.41.195.165/heartlake/api/health/detailed |
+            jq -e '.status == "ok" and .db_status == "ok" and .redis_status == "ok"'

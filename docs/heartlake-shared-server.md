@@ -52,3 +52,7 @@ curl -fsS https://121.41.195.165/heartlake/api/app/android.json
 ```
 
 先上传 APK 再切换清单。保持旧包可用，避免打断正在下载的用户。需要暂停推送时可将清单移出更新目录。
+
+## 排查连接超时
+
+在 GitHub Actions 手动运行 HeartLake public health check，可从另一条网络验证 HTTPS、数据库和 Redis。检查只读取公开健康接口。外网失败时，通过云控制台核对实例状态、安全组和系统资源，再分别检查 Nginx 与本地后端。仅凭外部连接超时无法判断后端进程是否退出。
