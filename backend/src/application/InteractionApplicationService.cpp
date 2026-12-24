@@ -282,45 +282,6 @@ void emitTempFriendLifecycleEvent(
   }
 }
 
-void refreshBoatTempFriendshipAsync(const std::string &userId,
-                                    const std::string &stoneOwnerId,
-                                    const std::string &boatId) {
-  if (stoneOwnerId.empty() || stoneOwnerId == userId) {
-    return;
-  }
-
-  const auto tempFriendId = drogon::utils::getUuid();
-  const std::string uid1 = std::min(userId, stoneOwnerId);
-  const std::string uid2 = std::max(userId, stoneOwnerId);
-
-  auto dbClient = drogon::app().getDbClient("default");
-  dbClient->execSqlAsync(
-      "INSERT INTO temp_friends (temp_friend_id, user1_id, user2_id, "
-      "requester_id, source, source_id, status, expires_at) "
-      "VALUES ($1, $2, $3, $4, 'boat', $5, 'active', NULL) "
-      "ON CONFLICT ON CONSTRAINT unique_temp_friendship DO NOTHING "
-      "RETURNING temp_friend_id",
-      [uid1, uid2, userId](const drogon::orm::Result &result) {
-        if (result.empty()) {
-          return;
-        }
-        Json::Value extra(Json::objectValue);
-        extra["source"] = "boat";
-        extra["triggered_by"] = userId;
-        emitTempFriendLifecycleEvent(
-            "temp_friend_created",
-            result[0]["temp_friend_id"].as<std::string>(),
-            uid1,
-            uid2,
-            extra);
-      },
-      [boatId](const drogon::orm::DrogonDbException &e) {
-        LOG_ERROR << "Failed to refresh boat temp friendship for boat " << boatId
-                  << ": " << e.base().what();
-      },
-      tempFriendId, uid1, uid2, userId, boatId);
-}
-
 void assessBoatPsychologicalRiskAsync(const std::string &userId,
                                       const std::string &boatId,
                                       const std::string &content) {
@@ -996,13 +957,20 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
         "  SELECT $1, $2, $3, $4, true, 'active', NOW() "
         "  FROM target "
         "  RETURNING boat_id, stone_id, sender_id, content"
+        "), contact AS ("
+        " INSERT INTO temp_friends(temp_friend_id,user1_id,user2_id,requester_id,source,source_id,status,expires_at) "
+        " SELECT $5,LEAST(i.sender_id,t.stone_owner_id),GREATEST(i.sender_id,t.stone_owner_id),"
+        " i.sender_id,'boat',i.boat_id,'active',NULL FROM inserted i JOIN target t USING(stone_id) "
+        " WHERE i.sender_id<>t.stone_owner_id ON CONFLICT ON CONSTRAINT unique_temp_friendship "
+        " DO NOTHING RETURNING temp_friend_id"
         ") "
-        "SELECT i.boat_id, i.stone_id, i.sender_id, i.content, "
+        "SELECT (SELECT temp_friend_id FROM contact) AS contact_id, "
+        "       i.boat_id, i.stone_id, i.sender_id, i.content, "
         "       t.stone_owner_id, t.mood_type, u.boat_count "
         "FROM inserted i "
         "JOIN target t ON t.stone_id = i.stone_id "
         "JOIN updated u ON u.stone_id = i.stone_id",
-        boatId, stoneId, userId, content);
+        boatId, stoneId, userId, content, drogon::utils::getUuid());
 
     if (writeResult.empty()) {
       throw std::runtime_error("石头不存在");
@@ -1033,7 +1001,13 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
     const auto notificationId = createInteractionNotificationAsync(
         stoneOwnerId, userId, "boat", "有人给你的石头回了一封纸船", boatId,
         "boat");
-    refreshBoatTempFriendshipAsync(userId, stoneOwnerId, boatId);
+    if (!row["contact_id"].isNull()) {
+      Json::Value extra;
+      extra["source"] = "boat";
+      extra["triggered_by"] = userId;
+      emitTempFriendLifecycleEvent("temp_friend_created", safeStringColumn(row, "contact_id"),
+                                   userId, stoneOwnerId, extra);
+    }
     assessBoatPsychologicalRiskAsync(userId, boatId, content);
 
     // 3. 返回结果

@@ -51,6 +51,7 @@ public:
 
   // 数据管理
   ADD_METHOD_TO(AccountController::exportData, "/api/account/export", drogon::Post, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::downloadExport, "/api/account/export/download/{1}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
   ADD_METHOD_TO(AccountController::getExportStatus, "/api/account/export/{1}", drogon::Get, "heartlake::filters::SecurityAuditFilter");
   ADD_METHOD_TO(AccountController::deactivateAccount, "/api/account/deactivate", drogon::Post, "heartlake::filters::SecurityAuditFilter");
   ADD_METHOD_TO(AccountController::deleteAccountPermanently, "/api/account/delete-permanent", drogon::Post, "heartlake::filters::SecurityAuditFilter");
@@ -124,6 +125,10 @@ public:
   /// POST /api/account/export - 创建数据导出任务（异步处理）
   void exportData(const HttpRequestPtr &req,
                   std::function<void(const HttpResponsePtr &)> &&callback);
+
+  void downloadExport(const HttpRequestPtr &req,
+                      std::function<void(const HttpResponsePtr &)> &&callback,
+                      const std::string &taskId);
 
   /// GET /api/account/export/{taskId} - 查询数据导出任务状态
   void getExportStatus(const HttpRequestPtr &req,

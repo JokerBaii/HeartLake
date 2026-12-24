@@ -1,10 +1,10 @@
 # 共享服务器运行说明
 
-当前后端入口为 `https://121.41.195.165/heartlake/api`，WebSocket 入口为 `wss://121.41.195.165/heartlake/ws/broadcast`。原站点继续使用根路径、`/api` 和 `/admin`。[管理后台](https://121.41.195.165/heartlake/admin/) 使用相同前缀。
+当前后端入口为 `https://121.41.195.165/heartlake/api`，WebSocket 入口为 `wss://121.41.195.165/heartlake/ws/broadcast`。[管理后台](https://121.41.195.165/heartlake/admin/) 使用相同前缀。
 
 ## 运行环境
 
-Ubuntu 24.04 的 Nginx 在 HTTP server 中包含 `deploy/nginx/heartlake-http.conf`，在 HTTPS server 中包含 `deploy/nginx/heartlake-shared.conf`。PostgreSQL 16（含 vector 扩展）、Redis 与后端只监听回环地址。独立的 heartlake 数据库已应用 001 至 024。凭证仅存放在服务器 `/etc/heartlake.env` 与受限的 `/opt/heartlake/config.json`。不要将这些文件提交到仓库。
+Ubuntu 24.04 的 Nginx 在 HTTP server 中包含 `deploy/nginx/heartlake-http.conf`，在 HTTPS server 中包含 `deploy/nginx/heartlake-shared.conf`。PostgreSQL 16（含 vector 扩展）、Redis 与后端只监听回环地址。独立的 heartlake 数据库已应用 001 至 026。凭证仅存放在服务器 `/etc/heartlake.env` 与受限的 `/opt/heartlake/config.json`。不要将这些文件提交到仓库。
 
 服务使用 `deploy/systemd/heartlake.service`，运行目录为 `/opt/heartlake`。Release 二进制与构建环境配套的 x86-64 运行库及加载器一起部署在应用目录，未替换系统库。升级时请成套更新，保留可回滚版本。已开启 CPU ONNX 本地情绪推理，配置单线程和单个模型实例。开启后程序会将 HTTP 工作线程提升至 4。服务内存软限制为 384 MiB，硬限制为 512 MiB。自动守护、情绪追踪、自动跟进仍关闭，未配置外部模型。
 
@@ -56,3 +56,9 @@ curl -fsS https://121.41.195.165/heartlake/api/app/android.json
 ## 排查连接超时
 
 在 GitHub Actions 手动运行 HeartLake public health check，可从另一条网络验证 HTTPS、数据库和 Redis。检查只读取公开健康接口。外网失败时，通过云控制台核对实例状态、安全组和系统资源，再分别检查 Nginx 与本地后端。仅凭外部连接超时无法判断后端进程是否退出。
+
+## 互动与媒体部署
+
+升级前备份数据库，使用 heartlake 角色依次执行 025_friend_message_delivery.sql 和 026_account_export_payload.sql，再替换后端二进制和 Nginx 心湖片段。新字段允许空值，回退旧二进制时保留迁移和文件。上传目录取 Drogon 最终配置，当前位于 /opt/heartlake/public/uploads。数据库备份不含媒体文件。
+
+同机博客和 Maian 应用已停用并关闭自启。Nginx 保留心湖、Plant、独立管理站及 ACME 路径，其他路径返回 404。心湖 IP 证书使用 maian-ip 证书名，保留 maian-certbot-renew.timer 与 /var/www/maian-acme。

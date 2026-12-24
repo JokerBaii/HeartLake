@@ -67,10 +67,14 @@
 - `show_online_status`
 - `allow_message_from_stranger`
 
+- `GET /api/account/export/download/{taskId}` 仅允许本人下载已完成的个人资料和石头数据，有效期 7 天。
+
 ## 5. 媒体
 
 - `POST /api/media/upload`
 - `GET /api/media/{category}/{filename}`
+
+上传一次接受一个文件，返回 `media_id / media_type / path / url / size_bytes`。图片上限 5 MiB，MP3、AAC、M4A、WAV 上限 20 MiB，MP4 上限 50 MiB。校验扩展名与容器头。新上传的 `share_` 链接允许持有完整链接的人直接读取，支持单段 Range。请勿将链接写入公开日志。上传和引用附件需要登录，引用时检查所有权。
 
 ## 6. 石头与湖面
 
@@ -81,6 +85,8 @@
 - `DELETE /api/stones/{stoneId}`
 - `GET /api/lake/weather`
 - `GET /api/stones/{stoneId}/resonance`
+
+发布石头可附带 `media_ids` 数组，最多 9 个本人的附件，不允许重复。详情、列表和发布响应按提交顺序返回 `media_ids / media_urls / media`。
 
 ## 7. 互动
 
@@ -115,6 +121,12 @@
 - `GET /api/temp-friends/{tempFriendId}`
 - `DELETE /api/temp-friends/{tempFriendId}`
 - `GET /api/temp-friends/check/{targetUserId}`
+
+评论只建立互动联系人。近 120 天双方之间至少有一条私聊且亲密分达到 12 才进入自动好友列表。已移除的好友对移除方隐藏。
+
+发送消息接受 `content` 和可选的 `media_id`。重试时复用同一个 `client_message_id`，同一发送者重复提交只写一次，同编号不同消息返回 409。发送响应、历史记录及实时事件均包含 `message_id / sender_id / receiver_id / created_at / message_type`。历史返回最近 200 条，按时间和 ID 正序展示。附件消息另含 `media_id / media_url / size_bytes`。
+
+在隔离数据库运行 `python3 scripts/check_social_delivery.py --port 8080` 验证并发登录、好友门槛、重复消息和附件归属。
 
 ## 9. 关怀与增值
 

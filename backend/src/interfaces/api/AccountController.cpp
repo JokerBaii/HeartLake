@@ -883,7 +883,7 @@ void AccountController::exportData(
     auto userId = *userIdOpt;
     auto dbClient = drogon::app().getDbClient("default");
 
-    std::string taskId = IdGenerator::generateUserId();
+    std::string taskId = IdGenerator::generateUUID();
 
     // 创建导出任务
     dbClient->execSqlSync("INSERT INTO data_export_tasks (task_id, user_id, "
@@ -909,6 +909,35 @@ void AccountController::exportData(
   }
 }
 
+void AccountController::downloadExport(
+    const HttpRequestPtr &req,
+    std::function<void(const HttpResponsePtr &)> &&callback,
+    const std::string &taskId) {
+  const auto user = Validator::getUserId(req);
+  if (!user) {
+    callback(ResponseUtil::unauthorized("未登录"));
+    return;
+  }
+  try {
+    auto rows = drogon::app().getDbClient("default")->execSqlSync(
+        "SELECT payload FROM data_export_tasks WHERE task_id=$1 AND user_id=$2 "
+        "AND status='completed' AND expires_at>NOW() AND payload IS NOT NULL", taskId, *user);
+    if (rows.empty()) {
+      callback(ResponseUtil::notFound("导出不存在或已过期"));
+      return;
+    }
+    auto response = drogon::HttpResponse::newHttpResponse();
+    response->setContentTypeCode(drogon::CT_APPLICATION_JSON);
+    response->addHeader("Cache-Control", "no-store");
+    response->addHeader("Content-Disposition", "attachment; filename=heartlake.json");
+    response->setBody(rows[0]["payload"].as<std::string>());
+    callback(response);
+  } catch (const std::exception &e) {
+    LOG_ERROR << "downloadExport error: " << e.what();
+    callback(ResponseUtil::internalError());
+  }
+}
+
 void AccountController::getExportStatus(
     const HttpRequestPtr &req,
     std::function<void(const HttpResponsePtr &)> &&callback,
@@ -924,7 +953,8 @@ void AccountController::getExportStatus(
     auto dbClient = drogon::app().getDbClient("default");
 
     auto result = dbClient->execSqlSync(
-        "SELECT task_id, status, download_url, created_at, completed_at "
+        "SELECT task_id, CASE WHEN expires_at<=NOW() THEN 'expired' ELSE status END AS status, "
+        "CASE WHEN expires_at>NOW() THEN download_url END AS download_url, created_at, completed_at "
         "FROM data_export_tasks WHERE task_id = $1 AND user_id = $2",
         taskId, userId);
 

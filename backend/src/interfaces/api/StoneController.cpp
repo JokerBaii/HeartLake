@@ -200,9 +200,25 @@ void StoneController::createStone(
             return;
         }
 
+        std::vector<std::string> mediaIds;
+        if (json->isMember("media_ids")) {
+            const auto& ids = (*json)["media_ids"];
+            if (!ids.isArray() || ids.size() > 9) {
+                callback(ResponseUtil::badRequest("最多上传 9 个附件"));
+                return;
+            }
+            for (const auto& id : ids) {
+                if (!id.isString() || id.asString().empty() || id.asString().size() > 128) {
+                    callback(ResponseUtil::badRequest("附件编号无效"));
+                    return;
+                }
+                mediaIds.push_back(id.asString());
+            }
+        }
+
         // 使用ApplicationService发布石头
         auto service = getStoneService();
-        auto result = service->publishStone(userId, content, stoneType, stoneColor, moodType, isAnonymous, tags);
+        auto result = service->publishStone(userId, content, stoneType, stoneColor, moodType, isAnonymous, tags, mediaIds);
 
         std::string stoneId = result["stone_id"].asString();
 

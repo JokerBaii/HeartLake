@@ -34,6 +34,7 @@
 #include <drogon/drogon.h>
 #include <json/json.h>
 #include <stdexcept>
+#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -259,12 +260,30 @@ void attachAuthorPayload(Json::Value &stone, const drogon::orm::Row &row) {
   stone["nickname"] = nickname;
 }
 
+// 只在存在附件时聚合，所有读取路径保留用户提交的顺序。
+constexpr const char *kAttachments =
+    "CASE WHEN cardinality(s.media_ids)>0 THEN (SELECT json_agg(json_build_object("
+    "'media_id',m.media_id,'media_type',m.media_type,'path',m.path,'size_bytes',m.size_bytes) "
+    "ORDER BY f.ord)::text FROM unnest(s.media_ids) WITH ORDINALITY f(id,ord) "
+    "JOIN media_uploads m ON m.media_id=f.id AND m.owner_id=s.user_id) END AS attachments, ";
+
 Json::Value buildStoneJson(const drogon::orm::Row &row,
                            bool includeHasRippled = false) {
   Json::Value stone;
   stone["stone_id"] = safeString(row, "stone_id");
   stone["user_id"] = safeString(row, "user_id");
   stone["content"] = safeString(row, "content");
+  stone["media_ids"] = Json::arrayValue;
+  stone["media_urls"] = Json::arrayValue;
+  stone["media"] = Json::arrayValue;
+  if (!row["attachments"].isNull()) {
+    std::istringstream stream(row["attachments"].as<std::string>());
+    stream >> stone["media"];
+    for (const auto &file : stone["media"]) {
+      stone["media_ids"].append(file["media_id"]);
+      stone["media_urls"].append(file["path"]);
+    }
+  }
   stone["stone_type"] = safeString(row, "stone_type", "medium");
   stone["stone_color"] = safeString(row, "stone_color", "#7A92A3");
   stone["mood_type"] = safeString(row, "mood_type", "calm");
@@ -294,7 +313,8 @@ Json::Value StoneApplicationService::publishStone(
     const std::string &userId, const std::string &content,
     const std::string &stoneType, const std::string &stoneColor,
     const std::string &moodType, bool isAnonymous,
-    const std::vector<std::string> &tags) {
+    const std::vector<std::string> &tags,
+    const std::vector<std::string> &mediaIds) {
   auto dbClient = drogon::app().getDbClient("default");
   std::string stoneId = "stone_" + drogon::utils::getUuid();
   const std::string normalizedMood = normalizeMood(moodType);
@@ -305,24 +325,26 @@ Json::Value StoneApplicationService::publishStone(
     auto result = dbClient->execSqlSync(
         "WITH inserted AS ("
         "  INSERT INTO stones (stone_id, user_id, content, stone_type, "
-        "stone_color, mood_type, is_anonymous, tags, created_at) "
-        "  VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, '{}')::text[], "
-        "NOW()) "
+        "stone_color, mood_type, is_anonymous, tags, media_ids, created_at) "
+        "  SELECT $1, $2::varchar, $3, $4, $5, $6, $7, NULLIF($8, '{}')::text[], "
+        "$9::text[], NOW() WHERE cardinality($9::text[]) = 0 OR "
+        "cardinality($9::text[]) = (SELECT count(*) FROM media_uploads "
+        "WHERE owner_id=$2::varchar AND media_id=ANY($9::text[])) "
         "  RETURNING stone_id, user_id, content, stone_type, stone_color, "
-        "mood_type, is_anonymous, "
+        "mood_type, is_anonymous, media_ids, "
         "            created_at, view_count, ripple_count, boat_count"
         ") "
-        "SELECT i.stone_id, i.user_id, i.content, i.stone_type, i.stone_color, "
-        "       i.mood_type, i.is_anonymous, i.created_at, i.view_count, "
-        "i.ripple_count, i.boat_count, "
+        "SELECT s.stone_id, s.user_id, s.content, s.stone_type, s.stone_color, "
+        "       s.mood_type, s.is_anonymous, s.created_at, s.view_count, "
+        "s.ripple_count, s.boat_count, " + std::string(kAttachments) +
         "       u.username, u.nickname, u.avatar_url "
-        "FROM inserted i "
-        "LEFT JOIN users u ON i.user_id = u.user_id",
+        "FROM inserted s "
+        "LEFT JOIN users u ON s.user_id = u.user_id",
         stoneId, userId, content, stoneType, stoneColor, normalizedMood,
-        isAnonymous, tagsLiteral);
+        isAnonymous, tagsLiteral, toPgTextArrayLiteral(mediaIds));
 
     if (result.empty()) {
-      throw std::runtime_error("创建石头失败");
+      throw std::runtime_error("附件重复、不存在或不属于当前账号");
     }
 
     auto row = *safeRow(result);
@@ -390,7 +412,7 @@ StoneApplicationService::getStoneDetail(const std::string &stoneId,
           "SELECT s.stone_id, s.user_id, s.content, s.stone_type, "
           "s.stone_color, "
           "s.mood_type, s.is_anonymous, s.created_at, s.view_count, "
-          "s.ripple_count, s.boat_count, "
+          "s.ripple_count, s.boat_count, " + std::string(kAttachments) +
           "u.username, u.nickname, u.avatar_url "
           "FROM stones s "
           "LEFT JOIN users u ON s.user_id = u.user_id "
@@ -474,7 +496,7 @@ Json::Value StoneApplicationService::getStoneList(
           "SELECT s.stone_id, s.user_id, s.content, s.stone_type, "
           "s.stone_color, "
           "s.mood_type, s.is_anonymous, s.created_at, s.view_count, "
-          "s.ripple_count, s.boat_count, "
+          "s.ripple_count, s.boat_count, " + std::string(kAttachments) +
           "u.username, u.nickname, u.avatar_url, COUNT(*) OVER() AS "
           "total_count "
           "FROM stones s "

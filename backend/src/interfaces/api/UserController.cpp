@@ -343,6 +343,9 @@ void UserController::anonymousLogin(
     const auto &[device_id, secretHash] = *binding;
     auto dbClient = drogon::app().getDbClient("default");
     auto transaction = dbClient->newTransaction();
+    // 同设备首次并发登录按事务串行，后到者复用已提交的账号并重新核验凭证。
+    transaction->execSqlSync(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", device_id);
     // 单条条件更新同时完成旧版随机 UUID 的首次绑定和后续校验。
     auto result = transaction->execSqlSync(
         "UPDATE users SET device_secret_hash = $2, status = 'active', deactivated_at = NULL, last_active_at = NOW() "
@@ -688,7 +691,7 @@ void UserController::getUserInfo(
           heartlake::infrastructure::IntimacyService::getInstance();
       const double intimacyScore =
           intimacy.getIntimacyScore(*currentUserIdOpt, userId);
-      const bool canChat = intimacy.canChat(*currentUserIdOpt, userId);
+      const bool canChat = intimacyScore >= 12.0;
       const auto intimacyLevel =
           heartlake::infrastructure::IntimacyService::levelFromScore(
               intimacyScore);

@@ -13,6 +13,8 @@ HeartLake 是一套匿名情绪社区系统，包含 Flutter 移动端、Vue 3 �
 - [共享服务器与 Android 更新发布](docs/heartlake-shared-server.md)
 - [账号审查结果](docs/heartlake-account-review.md)
 
+评论后可以从互动联系人开始私聊。近 120 天至少有一条私聊且亲密分达到 12 才进入好友列表。消息重试去重、附件格式和访问范围见[接口清单](docs/05_API接口全量清单.md)。
+
 ## 运行架构
 
 ```text

@@ -48,8 +48,8 @@ std::string inferCategory(const std::string &extension) {
   static const std::array<std::string_view, 5> imageExts = {"jpg", "jpeg",
                                                              "png", "webp",
                                                              "gif"};
-  static const std::array<std::string_view, 3> audioExts = {"mp3", "wav",
-                                                             "aac"};
+  static const std::array<std::string_view, 4> audioExts = {"mp3", "wav",
+                                                             "aac", "m4a"};
   static const std::array<std::string_view, 1> videoExts = {"mp4"};
 
   if (std::find(imageExts.begin(), imageExts.end(), extension) !=
@@ -65,6 +65,23 @@ std::string inferCategory(const std::string &extension) {
     return "video";
   }
   return "";
+}
+
+// 只检查容器签名，不在 HTTP 线程解码整个视频。
+bool matchesContainer(std::string_view bytes, const std::string &ext) {
+  if (ext == "png") return bytes.starts_with("\x89PNG\r\n\x1a\n");
+  if (ext == "jpg" || ext == "jpeg") return bytes.starts_with("\xff\xd8\xff");
+  if (ext == "gif") return bytes.starts_with("GIF87a") || bytes.starts_with("GIF89a");
+  if (ext == "webp" || ext == "wav")
+    return bytes.size() >= 12 && bytes.starts_with("RIFF") &&
+           bytes.substr(8, 4) == (ext == "wav" ? "WAVE" : "WEBP");
+  if (ext == "mp4" || ext == "m4a")
+    return bytes.size() >= 12 && bytes.substr(4, 4) == "ftyp";
+  if (ext == "mp3" || ext == "aac")
+    return bytes.starts_with("ID3") ||
+           (bytes.size() >= 2 && static_cast<unsigned char>(bytes[0]) == 0xff &&
+            (static_cast<unsigned char>(bytes[1]) & 0xe0) == 0xe0);
+  return false;
 }
 
 size_t maxBytesForCategory(const std::string &category) {
@@ -144,8 +161,8 @@ void MediaController::upload(
     }
 
     const auto &files = parser.getFiles();
-    if (files.empty()) {
-      callback(ResponseUtil::badRequest("请选择要上传的文件"));
+    if (files.size() != 1) {
+      callback(ResponseUtil::badRequest("每次请选择一个文件"));
       return;
     }
 
@@ -157,7 +174,7 @@ void MediaController::upload(
     }
 
     const std::vector<std::string> allowedExtensions = {
-        "jpg", "jpeg", "png", "webp", "gif", "mp3", "wav", "aac", "mp4"};
+        "jpg", "jpeg", "png", "webp", "gif", "mp3", "wav", "aac", "m4a", "mp4"};
     const auto extensionValidation =
         Validator::fileExtension(originalName, allowedExtensions, "上传文件");
     if (!extensionValidation) {
@@ -187,6 +204,11 @@ void MediaController::upload(
       return;
     }
 
+    if (!matchesContainer(file.fileContent(), extension)) {
+      callback(ResponseUtil::badRequest("文件内容与扩展名不匹配"));
+      return;
+    }
+
     const auto uploadDir = std::filesystem::path(drogon::app().getUploadPath()) /
                            category;
     std::error_code ec;
@@ -202,7 +224,7 @@ void MediaController::upload(
                                std::chrono::system_clock::now().time_since_epoch())
                                .count();
     const auto generatedFilename =
-        std::to_string(timestamp) + "_" + IdGenerator::generateUUID() + "." +
+        "share_" + std::to_string(timestamp) + "_" + IdGenerator::generateUUID() + "." +
         extension;
     const auto targetPath = uploadDir / generatedFilename;
     if (file.saveAs(targetPath.string()) != 0) {
@@ -223,6 +245,18 @@ void MediaController::upload(
     data["relative_url"] = data["path"];
     data["url"] = buildMediaUrl(req, category, generatedFilename);
 
+    data["media_id"] = generatedFilename;
+    try {
+      drogon::app().getDbClient("default")->execSqlSync(
+          "INSERT INTO media_uploads(media_id,owner_id,media_type,path,size_bytes) "
+          "VALUES ($1,$2,$3,$4,$5)",
+          generatedFilename, *userIdOpt, data["media_type"].asString(),
+          data["path"].asString(), static_cast<int64_t>(fileSize));
+    } catch (...) {
+      std::filesystem::remove(targetPath, ec);
+      if (ec) LOG_ERROR << "Failed to remove unregistered upload: " << ec.message();
+      throw;
+    }
     callback(ResponseUtil::success(data, "上传成功"));
   } catch (const std::exception &e) {
     LOG_ERROR << "Media upload error: " << e.what();
@@ -235,7 +269,6 @@ void MediaController::serve(
     std::function<void(const HttpResponsePtr &)> &&callback,
     const std::string &category, const std::string &filename) {
   try {
-    (void)req;
     static const std::array<std::string_view, 3> allowedCategories = {
         "images", "audio", "video"};
     if (std::find(allowedCategories.begin(), allowedCategories.end(),
@@ -258,9 +291,36 @@ void MediaController::serve(
       return;
     }
 
-    auto response =
-        drogon::HttpResponse::newFileResponse(path.string(), "", drogon::CT_NONE, "");
-    response->addHeader("Cache-Control", "public, max-age=86400");
+    const auto size = std::filesystem::file_size(path);
+    const auto &range = req->getHeader("Range");
+    drogon::HttpResponsePtr response;
+    if (range.empty()) {
+      response = drogon::HttpResponse::newFileResponse(path.string());
+    } else {
+      static const std::regex bytes(R"(^bytes=([0-9]{0,18})-([0-9]{0,18})$)");
+      std::smatch match;
+      size_t begin = size, end = size ? size - 1 : 0;
+      if (std::regex_match(range, match, bytes)) {
+        if (match[1].length()) {
+          begin = std::stoull(match[1].str());
+          if (match[2].length()) {
+            end = std::min<size_t>(end, std::stoull(match[2].str()));
+          }
+        } else if (match[2].length()) {
+          begin = size - std::min<size_t>(size, std::stoull(match[2].str()));
+        }
+      }
+      if (begin >= size || begin > end) {
+        response = drogon::HttpResponse::newHttpResponse();
+        response->setStatusCode(drogon::k416RequestedRangeNotSatisfiable);
+        response->addHeader("Content-Range", "bytes */" + std::to_string(size));
+      } else {
+        response = drogon::HttpResponse::newFileResponse(path.string(), begin, end - begin + 1);
+      }
+    }
+    response->addHeader("Accept-Ranges", "bytes");
+    response->addHeader("X-Content-Type-Options", "nosniff");
+    response->addHeader("Cache-Control", "private, max-age=86400");
     callback(response);
   } catch (const std::exception &e) {
     LOG_ERROR << "Serve media error: " << e.what();

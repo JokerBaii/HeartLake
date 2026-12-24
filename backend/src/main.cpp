@@ -16,6 +16,7 @@
  *   7. 调用 app.run() 进入事件循环
  */
 #include <drogon/drogon.h>
+#include <regex>
 #include "utils/PasetoUtil.h"
 #include "utils/RBACManager.h"
 #include <iostream>
@@ -361,6 +362,9 @@ int main(int argc, char *argv[]) {
         // 使用配置文件加载数据库客户端
         LOG_INFO << "Loading config file...";
         app.loadConfigFile(configFile);
+        // 50 MiB 视频预留 multipart 开销，大请求体落盘。
+        app.setClientMaxBodySize(51 * 1024 * 1024);
+        app.setClientMaxMemoryBodySize(1024 * 1024);
         // loadConfigFile() 会回填默认配置，若配置文件未显式声明线程数，可能把前面的 setThreadNum 覆盖回默认值。
         // 在配置加载后再次强制设置线程数，避免高并发下退化为单线程。
         app.setThreadNum(static_cast<size_t>(serverThreads));
@@ -513,6 +517,13 @@ int main(int argc, char *argv[]) {
                         break;
                     }
                 }
+            }
+
+            // 只有新版分享链接可交给不携带 Authorization 的播放器。
+            if (needsAuth && req->method() == Get && path.find("/api/media/") == 0) {
+                static const std::regex sharedFile(
+                    R"(^/api/media/(images|audio|video)/share_[0-9]+_[a-fA-F0-9]{32}[.](jpg|jpeg|png|webp|gif|mp3|aac|wav|m4a|mp4)$)");
+                needsAuth = !std::regex_match(path, sharedFile);
             }
 
             // GET 查看石头不需要认证（除了 /my 开头的路径）

@@ -4,10 +4,10 @@
  * 支持用户个人数据的异步导出（GDPR 合规），流程：
  * 1. 创建导出任务（状态 pending → processing → completed/failed）
  * 2. 从 users / stones 表提取用户数据，序列化为 JSON
- * 3. 计算 SHA-256 校验和，写入本地文件
+ * 3. 计算 SHA-256 校验和，将数据和任务完成状态一并写入数据库
  * 4. 更新任务状态并生成下载链接（7 天有效期）
  *
- * taskId 经过白名单校验（仅字母数字和连字符），防止路径穿越攻击。
+ * 下载时校验登录态、任务归属及过期时间。
  */
 
 #include "infrastructure/services/DataExportService.h"
@@ -65,7 +65,7 @@ std::string DataExportService::exportUserData(const std::string& userId) {
 
     // 导出石头数据
     auto stonesResult = db->execSqlSync(
-        "SELECT stone_id, content, mood_type, visibility, created_at FROM stones WHERE user_id = $1", userId);
+        "SELECT stone_id, content, mood_type, created_at FROM stones WHERE user_id = $1", userId);
     Json::Value stones(Json::arrayValue);
     for (const auto& row : stonesResult) {
         Json::Value stone;
@@ -101,28 +101,15 @@ void DataExportService::processExportTask(const std::string& taskId, const std::
         std::string jsonData = exportUserData(userId);
         std::string checksum = calculateChecksum(jsonData);
 
-        // taskId 白名单校验：只允许字母数字和连字符，防止路径穿越
-        auto isValidTaskId = [](const std::string& id) {
-            return !id.empty() && std::all_of(id.begin(), id.end(), [](char c) {
-                return std::isalnum(static_cast<unsigned char>(c)) || c == '-';
-            });
-        };
-        if (!isValidTaskId(taskId)) {
-            throw std::invalid_argument("非法的 taskId，仅允许字母数字和连字符");
-        }
-
-        // 保存到文件
-        std::string filePath = "./exports/" + taskId + ".json";
-        std::ofstream outFile(filePath);
-        outFile << jsonData;
-        outFile.close();
-
-        if (!outFile.good()) {
-            throw std::runtime_error("导出文件写入失败: " + filePath);
-        }
-
-        std::string downloadUrl = "/api/account/export/download/" + taskId;
-        updateTaskStatus(taskId, "completed", downloadUrl, checksum);
+        const auto prefix = std::getenv("HEARTLAKE_PUBLIC_PREFIX");
+        const std::string url = std::string(prefix ? prefix : "") + "/api/account/export/download/" + taskId;
+        auto db = drogon::app().getDbClient("default");
+        db->execSqlSync(
+            "UPDATE data_export_tasks SET status='completed',payload=$1,checksum=$2,"
+            "download_url=$3,completed_at=NOW(),expires_at=NOW()+INTERVAL '7 days' "
+            "WHERE task_id=$4 AND user_id=$5", jsonData, checksum, url, taskId, userId);
+        db->execSqlSync("UPDATE data_export_tasks SET payload=NULL, download_url=NULL, "
+                        "status='expired' WHERE expires_at<=NOW() AND payload IS NOT NULL");
 
         LOG_INFO << "Export task completed: " << taskId;
     } catch (const std::exception& e) {

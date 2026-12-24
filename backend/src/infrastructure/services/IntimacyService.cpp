@@ -75,7 +75,7 @@ WITH raw_interactions AS (
 
     UNION ALL
 
-    -- 既有私聊历史作为附加信号（兼容旧数据）
+    -- 私聊是自动好友的必要条件，由 interaction_agg 统一过滤
     SELECT
         fm.sender_id AS actor_id,
         fm.receiver_id AS peer_id,
@@ -112,6 +112,7 @@ interaction_agg AS (
         MAX(ts) AS last_interacted_at
     FROM interaction_scored
     GROUP BY peer_id
+    HAVING BOOL_OR(kind = 'chat')
 ),
 candidate_peers AS (
     SELECT ia.peer_id
@@ -646,6 +647,8 @@ std::vector<IntimacyProfile> IntimacyService::getTopIntimacyPeers(
             "JOIN users u ON u.user_id = fs.peer_id "
             "WHERE u.status = 'active' "
             "  AND fs.intimacy_score >= CAST($2 AS DOUBLE PRECISION) "
+            "  AND NOT EXISTS (SELECT 1 FROM friends f WHERE f.user_id=$1 "
+            "      AND f.friend_id=fs.peer_id AND f.status='removed') "
             "ORDER BY fs.intimacy_score DESC, fs.last_interacted_at DESC "
             "LIMIT CAST($3 AS INTEGER)",
             userId, safeMinScore, safeLimit
@@ -690,6 +693,7 @@ std::vector<IntimacyProfile> IntimacyService::getTopIntimacyPeers(
         }
     } catch (const drogon::orm::DrogonDbException& e) {
         LOG_ERROR << "getTopIntimacyPeers failed: " << e.base().what();
+        throw;
     }
 
     return peers;
@@ -707,7 +711,8 @@ double IntimacyService::getIntimacyScore(
             kIntimacyBaseQuery +
             "SELECT fs.intimacy_score "
             "FROM final_score fs "
-            "WHERE fs.peer_id = $2 "
+            "WHERE fs.peer_id = $2 AND NOT EXISTS (SELECT 1 FROM friends f "
+            "WHERE f.user_id=$1 AND f.friend_id=$2 AND f.status='removed') "
             "LIMIT 1",
             userId, peerId
         );
@@ -717,6 +722,7 @@ double IntimacyService::getIntimacyScore(
         }
     } catch (const drogon::orm::DrogonDbException& e) {
         LOG_ERROR << "getIntimacyScore failed: " << e.base().what();
+        throw;
     }
 
     return 0.0;

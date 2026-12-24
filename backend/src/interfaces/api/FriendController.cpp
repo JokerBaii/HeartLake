@@ -4,7 +4,7 @@
  *
  * 心湖采用"亲密分自动好友"模式取代传统的手动申请/同意流程：
  * IntimacyService 根据互动频率、涟漪共振、情绪共鸣等多维度指标
- * 实时计算双方亲密分，达到阈值（kIntimacyThreshold = 12）自动开启
+ * 至少私聊一次后，亲密分达到阈值（kIntimacyThreshold = 12）自动开启
  * 私聊权限。getFriends 返回按亲密分排序的好友列表（含14维评分明细），
  * removeFriend 仅标记为 hidden 而非真正删除关系。私聊消息通过
  * WebSocket 实时推送，使用协程避免回调嵌套导致的连接池竞争。
@@ -22,7 +22,6 @@
 #include <memory>
 #include <functional>
 #include <algorithm>
-#include <unordered_set>
 
 using namespace heartlake::controllers;
 using namespace heartlake::utils;
@@ -35,35 +34,12 @@ static std::string intimacyLevelZh(const std::string& level) {
 
 constexpr double kIntimacyThreshold = 12.0;
 
-static bool isRemovedByCurrentUser(
-    const std::string& userId,
-    const std::string& friendId
-) {
-    auto db = drogon::app().getDbClient("default");
-    auto result = db->execSqlSync(
-        "SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2 AND status = 'removed' LIMIT 1",
-        userId, friendId
-    );
-    return !result.empty();
-}
-
-static bool hasActiveTempFriendship(
-    const std::string& userId,
-    const std::string& peerId
-) {
-    auto db = drogon::app().getDbClient("default");
-    auto result = db->execSqlSync(
-        "SELECT 1 FROM temp_friends "
-        "WHERE status = 'active' "
-        "  AND (expires_at IS NULL OR expires_at > NOW()) "
-        "  AND ((user1_id = $1 AND user2_id = $2) "
-        "    OR (user1_id = $2 AND user2_id = $1)) "
-        "LIMIT 1",
-        userId, peerId
-    );
-    return !result.empty();
-}
-
+// 一次读取两个权限标志，避免在 HTTP 工作线程同步等待两次查询。
+static constexpr auto kConversationAccess =
+    "SELECT EXISTS(SELECT 1 FROM friends WHERE user_id=$1 AND friend_id=$2 "
+    "AND status='removed') AS removed, EXISTS(SELECT 1 FROM temp_friends "
+    "WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW()) "
+    "AND ((user1_id=$1 AND user2_id=$2) OR (user1_id=$2 AND user2_id=$1))) AS active";
 
 // ==================== 好友请求相关 ====================
 
@@ -185,11 +161,6 @@ void FriendController::removeFriend(
     drogon::async_run([userId, friendId, callback]() -> drogon::Task<void> {
         try {
             auto db = drogon::app().getDbClient("default");
-            // 兼容历史手动好友关系：先清理双向记录
-            co_await db->execSqlCoro(
-                "DELETE FROM friends WHERE (user_id = $1 AND friend_id = $2) OR (user_id = $2 AND friend_id = $1)",
-                userId, friendId
-            );
             // 亲密分自动好友模式下，删除操作语义为“仅自己隐藏该好友”
             co_await db->execSqlCoro(
                 "INSERT INTO friends (friendship_id, user_id, friend_id, status, created_at) "
@@ -244,25 +215,8 @@ void FriendController::getFriends(
 
         auto& intimacy = heartlake::infrastructure::IntimacyService::getInstance();
         auto peers = intimacy.getTopIntimacyPeers(userId, limit, kIntimacyThreshold);
-        std::unordered_set<std::string> removedPeers;
-        try {
-            auto db = drogon::app().getDbClient("default");
-            auto removedResult = db->execSqlSync(
-                "SELECT friend_id FROM friends WHERE user_id = $1 AND status = 'removed'",
-                userId
-            );
-            for (const auto& row : removedResult) {
-                removedPeers.insert(row["friend_id"].as<std::string>());
-            }
-        } catch (const std::exception& e) {
-            LOG_WARN << "Load removed friends failed for user " << userId << ": " << e.what();
-        }
-
         Json::Value friends(Json::arrayValue);
         for (const auto& peer : peers) {
-            if (removedPeers.find(peer.userId) != removedPeers.end()) {
-                continue;
-            }
             Json::Value item;
             item["friendship_id"] = "intimacy_auto:" + peer.userId;
             item["friend_id"] = peer.userId;
@@ -328,6 +282,23 @@ void FriendController::getPendingRequests(
 
 // ==================== 好友消息相关 ====================
 
+static Json::Value messagePayload(const drogon::orm::Row& row) {
+    Json::Value msg;
+    msg["id"] = row["id"].as<int>();
+    msg["message_id"] = msg["id"];
+    for (const auto* key : {"sender_id", "receiver_id", "content", "created_at", "client_message_id"}) {
+        if (!row[key].isNull()) msg[key] = row[key].as<std::string>();
+    }
+    msg["message_type"] = "text";
+    if (!row["media_id"].isNull()) {
+        msg["media_id"] = row["media_id"].as<std::string>();
+        msg["media_url"] = row["path"].as<std::string>();
+        msg["message_type"] = row["media_type"].as<std::string>();
+        msg["size_bytes"] = Json::Int64(row["size_bytes"].as<int64_t>());
+    }
+    return msg;
+}
+
 void FriendController::sendMessage(
     const HttpRequestPtr& req,
     std::function<void(const HttpResponsePtr&)>&& callback,
@@ -341,25 +312,32 @@ void FriendController::sendMessage(
     auto userId = *userIdOpt;
 
     auto json = req->getJsonObject();
-    if (!json || !json->isMember("content")) {
-        callback(ResponseUtil::badRequest("缺少content字段"));
+    if (!json || !json->isObject() ||
+        !json->get("content", "").isString() ||
+        !json->get("media_id", "").isString() ||
+        !json->get("client_message_id", "").isString()) {
+        callback(ResponseUtil::badRequest("消息字段格式错误"));
+        return;
+    }
+    const auto content = json->get("content", "").asString();
+    const auto mediaId = json->get("media_id", "").asString();
+    const auto clientId = json->get("client_message_id", "").asString();
+    if ((content.find_first_not_of(" \t\r\n") == std::string::npos && mediaId.empty()) ||
+        content.size() > 8000 || mediaId.size() > 128 || clientId.size() > 80 ||
+        friendId == userId) {
+        callback(ResponseUtil::badRequest("请检查消息内容、附件或收件人"));
         return;
     }
 
-    std::string content = (*json)["content"].asString();
-    if (content.empty() || content.size() > 5000) {
-        callback(ResponseUtil::badRequest("content长度必须在1-5000之间"));
-        return;
-    }
-
-    // BUG-7 修复：将嵌套回调改为协程模式，避免回调嵌套导致的连接池竞争和潜在死锁
-    drogon::async_run([userId, friendId, content, callback]() -> drogon::Task<void> {
+    drogon::async_run([userId, friendId, content, mediaId, clientId, callback]() -> drogon::Task<void> {
         try {
-            if (isRemovedByCurrentUser(userId, friendId)) {
+            auto db = drogon::app().getDbClient("default");
+            auto access = co_await db->execSqlCoro(kConversationAccess, userId, friendId);
+            if (access[0]["removed"].as<bool>()) {
                 callback(ResponseUtil::forbidden("你已移除此好友，暂不可私聊"));
                 co_return;
             }
-            const bool hasTempFriendship = hasActiveTempFriendship(userId, friendId);
+            const bool hasTempFriendship = access[0]["active"].as<bool>();
             double score = 0.0;
             if (!hasTempFriendship) {
                 auto& intimacy = heartlake::infrastructure::IntimacyService::getInstance();
@@ -370,37 +348,48 @@ void FriendController::sendMessage(
                 co_return;
             }
 
-            auto db = drogon::app().getDbClient("default");
-            // 插入消息
-            co_await db->execSqlCoro(
-                "INSERT INTO friend_messages (sender_id, receiver_id, content, created_at) VALUES ($1, $2, $3, NOW())",
-                userId, friendId, content
-            );
-
-            // 推送实时消息给接收方
-            Json::Value wsMsg;
-            wsMsg["sender_id"] = userId;
-            wsMsg["receiver_id"] = friendId;
-            wsMsg["content"] = content;
-            const auto timestamp = static_cast<Json::Int64>(time(nullptr));
-            wsMsg["timestamp"] = timestamp;
-            wsMsg["created_at"] = timestamp;
-            wsMsg["friend_id"] = friendId;
-            wsMsg["peer_id"] = friendId;
-            BroadcastWebSocketController::sendToUser(
-                friendId,
-                buildRealtimeEvent("new_friend_message", std::move(wsMsg)));
-
-            Json::Value data;
-            data["sender_id"] = userId;
-            data["receiver_id"] = friendId;
+            auto saved = co_await db->execSqlCoro(
+                "WITH sent AS ("
+                "INSERT INTO friend_messages(sender_id,receiver_id,content,client_message_id,media_id) "
+                "SELECT $1::varchar,$2::varchar,$3::text,NULLIF($4,''),NULLIF($5,'') "
+                "WHERE $5='' OR EXISTS (SELECT 1 FROM media_uploads WHERE media_id=$5 AND owner_id=$1) "
+                "ON CONFLICT (sender_id,client_message_id) DO NOTHING RETURNING *) "
+                "SELECT m.*,u.path,u.media_type,u.size_bytes FROM sent m LEFT JOIN media_uploads u USING(media_id)",
+                userId, friendId, content, clientId, mediaId);
+            const bool inserted = !saved.empty();
+            if (!inserted && !clientId.empty()) {
+                // 冲突后使用新语句快照读取并发事务提交的原消息。
+                saved = co_await db->execSqlCoro(
+                    "SELECT m.*,u.path,u.media_type,u.size_bytes FROM friend_messages m "
+                    "LEFT JOIN media_uploads u USING(media_id) WHERE m.sender_id=$1 AND m.client_message_id=$2",
+                    userId, clientId);
+            }
+            if (saved.empty()) {
+                callback(ResponseUtil::badRequest("附件不存在或不属于当前账号"));
+                co_return;
+            }
+            auto data = messagePayload(saved[0]);
+            if (data["receiver_id"].asString() != friendId || data["content"].asString() != content ||
+                data.get("media_id", "").asString() != mediaId) {
+                callback(ResponseUtil::conflict("消息编号已用于其他消息"));
+                co_return;
+            }
+            if (inserted) {
+                try {
+                    auto event = data;
+                    event["friend_id"] = userId;
+                    event["peer_id"] = userId;
+                    BroadcastWebSocketController::sendToUser(
+                        friendId, buildRealtimeEvent("new_friend_message", std::move(event)));
+                } catch (const std::exception& e) {
+                    LOG_ERROR << "Message persisted but push failed: " << e.what();
+                }
+            }
             data["friend_id"] = friendId;
             data["friend_user_id"] = friendId;
             data["peer_id"] = friendId;
-            data["content"] = content;
             data["status"] = "sent";
             data["chat_mode"] = hasTempFriendship ? "temp_friend" : "friend";
-            data["created_at"] = timestamp;
             callback(ResponseUtil::success(data, "消息已发送"));
         } catch (const std::exception& e) {
             LOG_ERROR << "Error in sendMessage: " << e.what();
@@ -424,11 +413,13 @@ void FriendController::getMessages(
     // BUG-7 修复：将嵌套回调改为协程模式，避免回调嵌套导致的连接池竞争和潜在死锁
     drogon::async_run([userId, friendId, callback]() -> drogon::Task<void> {
         try {
-            if (isRemovedByCurrentUser(userId, friendId)) {
+            auto db = drogon::app().getDbClient("default");
+            auto access = co_await db->execSqlCoro(kConversationAccess, userId, friendId);
+            if (access[0]["removed"].as<bool>()) {
                 callback(ResponseUtil::forbidden("你已移除此好友，无法查看私聊"));
                 co_return;
             }
-            const bool hasTempFriendship = hasActiveTempFriendship(userId, friendId);
+            const bool hasTempFriendship = access[0]["active"].as<bool>();
             double score = 0.0;
             if (!hasTempFriendship) {
                 auto& intimacy = heartlake::infrastructure::IntimacyService::getInstance();
@@ -439,31 +430,21 @@ void FriendController::getMessages(
                 co_return;
             }
 
-            auto db = drogon::app().getDbClient("default");
-            // SEC-04: 查询消息记录 — 添加 LIMIT 防止海量数据拖垮服务
             auto r = co_await db->execSqlCoro(
-                "SELECT id, sender_id, receiver_id, content, created_at FROM friend_messages "
-                "WHERE (sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1) "
-                "ORDER BY created_at ASC LIMIT 200",
-                userId, friendId
-            );
+                "SELECT recent.*, u.path, u.media_type, u.size_bytes FROM ("
+                "SELECT m.*, COUNT(*) OVER() AS total FROM friend_messages m "
+                "WHERE LEAST(sender_id, receiver_id)=LEAST($1::varchar,$2::varchar) "
+                "AND GREATEST(sender_id, receiver_id)=GREATEST($1::varchar,$2::varchar) "
+                "ORDER BY created_at DESC, id DESC LIMIT 200) recent "
+                "LEFT JOIN media_uploads u USING(media_id) ORDER BY created_at ASC, id ASC",
+                userId, friendId);
             Json::Value messages(Json::arrayValue);
-            for (const auto& row : r) {
-                Json::Value msg;
-                msg["id"] = row["id"].as<int64_t>();
-                msg["sender_id"] = row["sender_id"].as<std::string>();
-                msg["receiver_id"] = row["receiver_id"].as<std::string>();
-                msg["content"] = row["content"].as<std::string>();
-                msg["created_at"] = row["created_at"].as<std::string>();
-                messages.append(msg);
-            }
+            for (const auto& row : r) messages.append(messagePayload(row));
             callback(ResponseUtil::success(
                 ResponseUtil::buildCollectionPayload(
                     "messages",
                     messages,
-                    static_cast<int>(messages.size()),
-                    1,
-                    std::max(1, static_cast<int>(messages.size()))
+                    r.empty() ? 0 : r[0]["total"].as<int>(), 1, 200
                 )
             ));
         } catch (const std::exception& e) {

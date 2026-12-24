@@ -62,7 +62,8 @@ public:
         const std::string& stoneColor,
         const std::string& moodType,
         bool isAnonymous,
-        const std::vector<std::string>& tags = {}
+        const std::vector<std::string>& tags = {},
+        const std::vector<std::string>& mediaIds = {}
     );
 
     /**
