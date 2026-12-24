@@ -70,3 +70,5 @@ curl -fsS https://121.41.195.165/heartlake/api/app/android.json
 1.0.3（构建号 4）在启动页和登录页使用日夜动态湖面。客户端按主题加载 `assets/images/cover_art_day.jpg` 或 `cover_art_night.jpg`，由 Flutter 实时绘制动画。系统要求减少动态效果时展示静态画面。发布前运行 `flutter test test/lake_cover_test.dart`，并核对成品 APK 中的两张图片。
 
 1.0.4（构建号 5）完成全客户端 30 页澄澈湖蓝无卡片改版、全平台应用名统一为中文「心湖」及新版自适应图标；好友聊天接入图片、视频与 Android 原生 AAC（`.m4a`）录音/播放通道（`VoiceChannel.kt` + `RECORD_AUDIO`），所有 `MethodChannel.Result` 回调切回主线程，并兼容后端 `media_url` / `message_type` 附件消息结构。发布前需核对成品 APK 的签名、`application-label:'心湖'`、`RECORD_AUDIO` 权限、自适应图标及两张封面底图。
+
+1.0.5（构建号 6）修复 `AuthService.refreshToken` 在 `whenComplete(() => _refreshRequests.remove(key))` 中返回自身 `Future` 导致已登录用户冷启动永久卡在启动页转圈的问题，并加固 `WebSocketManager.connect` 并发断开时的空指针保护；新增 `test/auth_refresh_test.dart` 回归覆盖。

@@ -226,9 +226,11 @@ class AuthService extends BaseService implements AuthDataSource {
   Future<Map<String, dynamic>> refreshToken({String? refreshToken}) async {
     final key = refreshToken ?? await StorageUtil.getRefreshToken() ?? '';
     return _refreshRequests.putIfAbsent(
-        key,
-        () => _refreshSession(key)
-            .whenComplete(() => _refreshRequests.remove(key)));
+      key,
+      () => _refreshSession(key).whenComplete(() {
+        _refreshRequests.remove(key);
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> _refreshSession(String refreshToken) async {

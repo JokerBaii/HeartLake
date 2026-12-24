@@ -1,7 +1,7 @@
 name: Publish signed Android APK
 on:
   push:
-    tags: ['v1.0.4']
+    tags: ['v1.0.5']
 
 permissions:
   contents: write
@@ -15,14 +15,14 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 2 --connect-timeout 20 --max-time 500 \
-            https://121.41.195.165/heartlake/api/app/heartlake-5.apk -o HeartLake-1.0.4.apk
-          echo 'b1395b0ac329ebf8c8c7a36bd2274b800852622c6c9953ce0988f26d4dab1ab1  HeartLake-1.0.4.apk' > SHA256SUMS
+            https://121.41.195.165/heartlake/api/app/heartlake-6.apk -o HeartLake-1.0.5.apk
+          echo '5c9aa66eecdeb5ee0f34fae5e52c9e637f004cf3f764ee95f253475f3dc59c82  HeartLake-1.0.5.apk' > SHA256SUMS
           sha256sum -c SHA256SUMS
-          unzip -tq HeartLake-1.0.4.apk assets/flutter_assets/assets/images/cover_art_{day,night}.jpg assets/flutter_assets/assets/images/app_icon.png
+          unzip -tq HeartLake-1.0.5.apk assets/flutter_assets/assets/images/cover_art_{day,night}.jpg assets/flutter_assets/assets/images/app_icon.png
       - name: Publish APK and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" HeartLake-1.0.4.apk SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "心湖 v1.0.4" \
-            --notes "Android 正式签名版。全客户端 30 页澄澈湖蓝无卡片改版、全平台统一中文名「心湖」及新版自适应图标；好友聊天新增图片、视频与原生 AAC 语音录制播放。"
+          gh release create "$GITHUB_REF_NAME" HeartLake-1.0.5.apk SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "心湖 v1.0.5" \
+            --notes "Android 正式签名版。修复已登录用户冷启动刷新令牌时 Future 自等待导致停留在封面转圈的问题，并加固 WebSocket 并发重连空安全保护。"

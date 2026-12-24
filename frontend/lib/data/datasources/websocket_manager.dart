@@ -169,7 +169,9 @@ class WebSocketManager implements RoomSubscriptionClient {
         const Duration(seconds: 6),
         onTimeout: () => false,
       );
-      _connectCompleter!.complete(ready);
+      if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
+        _connectCompleter!.complete(ready);
+      }
       if (!ready) {
         _closeConnection(allowReconnect: true);
         _scheduleReconnect();
@@ -184,7 +186,9 @@ class WebSocketManager implements RoomSubscriptionClient {
       if (_authReadyCompleter != null && !_authReadyCompleter!.isCompleted) {
         _authReadyCompleter!.complete(false);
       }
-      _connectCompleter!.complete(false);
+      if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
+        _connectCompleter!.complete(false);
+      }
       _emitErrorEvent('实时连接失败，正在重试', code: 'connect_failed', error: e);
       _scheduleReconnect();
       return false;
