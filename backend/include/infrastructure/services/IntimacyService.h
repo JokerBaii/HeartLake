@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <drogon/utils/coroutine.h>
 #include <string>
 #include <vector>
 
@@ -75,12 +76,23 @@ public:
     ) const;
 
     /**
-     * @brief 查询两个用户之间的亲密分
+     * @brief 查询两个用户之间的亲密分（同步版本，仅限非 DbLoop 线程调用）
      * @param userId 用户 A
      * @param peerId 用户 B
      * @return 亲密分，无互动记录时返回 0.0
      */
     double getIntimacyScore(
+        const std::string& userId,
+        const std::string& peerId
+    ) const;
+
+    /**
+     * @brief 协程异步查询两个用户之间的亲密分（供 Drogon 协程安全调用，避免阻塞 DbLoop）
+     * @param userId 用户 A
+     * @param peerId 用户 B
+     * @return 亲密分，无互动记录时返回 0.0
+     */
+    drogon::Task<double> getIntimacyScoreCoro(
         const std::string& userId,
         const std::string& peerId
     ) const;

@@ -176,12 +176,13 @@ void VectorSearchController::updateStoneEmbedding(
 
     auto dbClient = drogon::app().getDbClient("default");
 
-    dbClient->execSqlAsync(
-        "SELECT content FROM stones WHERE stone_id = $1",
-        [callback, dbClient, stoneId](const drogon::orm::Result &r) {
+    drogon::async_run([callback, dbClient, stoneId]() -> drogon::Task<void> {
+        try {
+            auto r = co_await dbClient->execSqlCoro(
+                "SELECT content FROM stones WHERE stone_id = $1", stoneId);
             if (r.empty()) {
                 callback(ResponseUtil::notFound("石头不存在"));
-                return;
+                co_return;
             }
 
             const std::string content = r[0]["content"].as<std::string>();
@@ -190,47 +191,40 @@ void VectorSearchController::updateStoneEmbedding(
             auto embedding = embeddingEngine.generateEmbedding(content);
             if (embedding.empty()) {
                 callback(ResponseUtil::internalError("向量生成失败"));
-                return;
+                co_return;
             }
 
             const std::string vectorStr = serializeEmbedding(embedding);
 
-            try {
-                auto trans = dbClient->newTransaction();
-                trans->execSqlSync(
-                    "INSERT INTO stone_embeddings (stone_id, embedding, created_at) "
-                    "VALUES ($1, $2, NOW()) "
-                    "ON CONFLICT (stone_id) DO UPDATE SET embedding = EXCLUDED.embedding, created_at = NOW()",
-                    stoneId, vectorStr);
-                trans->execSqlSync(
-                    "UPDATE stones SET embedding = $1::vector WHERE stone_id = $2",
-                    vectorStr, stoneId);
+            auto trans = co_await dbClient->newTransactionCoro();
+            co_await trans->execSqlCoro(
+                "INSERT INTO stone_embeddings (stone_id, embedding, created_at) "
+                "VALUES ($1, $2, NOW()) "
+                "ON CONFLICT (stone_id) DO UPDATE SET embedding = EXCLUDED.embedding, created_at = NOW()",
+                stoneId, vectorStr);
+            co_await trans->execSqlCoro(
+                "UPDATE stones SET embedding = $1::vector WHERE stone_id = $2",
+                vectorStr, stoneId);
 
-                syncEmbeddingToEdgeIndex(stoneId, embedding);
+            syncEmbeddingToEdgeIndex(stoneId, embedding);
 
-                Json::Value resp;
-                resp["code"] = 0;
-                resp["message"] = "向量嵌入更新成功";
-                Json::Value data;
-                data["method"] = "pgvector_and_stone_embeddings";
-                resp["data"] = data;
-                callback(drogon::HttpResponse::newHttpJsonResponse(resp));
-            } catch (const drogon::orm::DrogonDbException &e) {
-                LOG_ERROR << "Failed to update embeddings for stone " << stoneId
-                          << ": " << e.base().what();
-                callback(ResponseUtil::internalError("更新向量索引失败"));
-            } catch (const std::exception &e) {
-                LOG_ERROR << "Failed to sync embeddings for stone " << stoneId
-                          << ": " << e.what();
-                callback(ResponseUtil::internalError("更新向量索引失败"));
-            }
-        },
-        [callback, stoneId](const drogon::orm::DrogonDbException &e) {
-            LOG_ERROR << "Failed to load stone " << stoneId
-                      << " for embedding update: " << e.base().what();
-            callback(ResponseUtil::internalError("读取石头失败"));
-        },
-        stoneId);
+            Json::Value resp;
+            resp["code"] = 0;
+            resp["message"] = "向量嵌入更新成功";
+            Json::Value data;
+            data["method"] = "pgvector_and_stone_embeddings";
+            resp["data"] = data;
+            callback(drogon::HttpResponse::newHttpJsonResponse(resp));
+        } catch (const drogon::orm::DrogonDbException &e) {
+            LOG_ERROR << "Failed to update embeddings for stone " << stoneId
+                      << ": " << e.base().what();
+            callback(ResponseUtil::internalError("更新向量索引失败"));
+        } catch (const std::exception &e) {
+            LOG_ERROR << "Failed to sync embeddings for stone " << stoneId
+                      << ": " << e.what();
+            callback(ResponseUtil::internalError("更新向量索引失败"));
+        }
+    });
 }
 
 } // namespace controllers

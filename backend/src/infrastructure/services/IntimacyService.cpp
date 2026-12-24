@@ -699,6 +699,14 @@ std::vector<IntimacyProfile> IntimacyService::getTopIntimacyPeers(
     return peers;
 }
 
+static const std::string kIntimacyScoreQuery =
+    kIntimacyBaseQuery +
+    "SELECT fs.intimacy_score "
+    "FROM final_score fs "
+    "WHERE fs.peer_id = $2 AND NOT EXISTS (SELECT 1 FROM friends f "
+    "WHERE f.user_id=$1 AND f.friend_id=$2 AND f.status='removed') "
+    "LIMIT 1";
+
 double IntimacyService::getIntimacyScore(
     const std::string& userId,
     const std::string& peerId
@@ -707,15 +715,7 @@ double IntimacyService::getIntimacyScore(
 
     try {
         // 非协程上下文，使用同步查询
-        auto result = db->execSqlSync(
-            kIntimacyBaseQuery +
-            "SELECT fs.intimacy_score "
-            "FROM final_score fs "
-            "WHERE fs.peer_id = $2 AND NOT EXISTS (SELECT 1 FROM friends f "
-            "WHERE f.user_id=$1 AND f.friend_id=$2 AND f.status='removed') "
-            "LIMIT 1",
-            userId, peerId
-        );
+        auto result = db->execSqlSync(kIntimacyScoreQuery, userId, peerId);
 
         if (auto rowOpt = safeRow(result)) {
             return (*rowOpt)["intimacy_score"].as<double>();
@@ -726,6 +726,26 @@ double IntimacyService::getIntimacyScore(
     }
 
     return 0.0;
+}
+
+drogon::Task<double> IntimacyService::getIntimacyScoreCoro(
+    const std::string& userId,
+    const std::string& peerId
+) const {
+    auto db = drogon::app().getDbClient("default");
+
+    try {
+        auto result = co_await db->execSqlCoro(kIntimacyScoreQuery, userId, peerId);
+
+        if (auto rowOpt = safeRow(result)) {
+            co_return (*rowOpt)["intimacy_score"].as<double>();
+        }
+    } catch (const drogon::orm::DrogonDbException& e) {
+        LOG_ERROR << "getIntimacyScoreCoro failed: " << e.base().what();
+        throw;
+    }
+
+    co_return 0.0;
 }
 
 bool IntimacyService::canChat(

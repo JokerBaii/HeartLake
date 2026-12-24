@@ -341,7 +341,7 @@ void FriendController::sendMessage(
             double score = 0.0;
             if (!hasTempFriendship) {
                 auto& intimacy = heartlake::infrastructure::IntimacyService::getInstance();
-                score = intimacy.getIntimacyScore(userId, friendId);
+                score = co_await intimacy.getIntimacyScoreCoro(userId, friendId);
             }
             if (!hasTempFriendship && score < kIntimacyThreshold) {
                 callback(ResponseUtil::forbidden("亲密分不足，暂不可私聊（>=12可开启）"));
@@ -423,7 +423,7 @@ void FriendController::getMessages(
             double score = 0.0;
             if (!hasTempFriendship) {
                 auto& intimacy = heartlake::infrastructure::IntimacyService::getInstance();
-                score = intimacy.getIntimacyScore(userId, friendId);
+                score = co_await intimacy.getIntimacyScoreCoro(userId, friendId);
             }
             if (!hasTempFriendship && score < kIntimacyThreshold) {
                 callback(ResponseUtil::forbidden("亲密分不足，暂不可查看私聊（>=12可开启）"));
