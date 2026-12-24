@@ -4,7 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../widgets/water_background.dart';
+import '../widgets/artistic_lake_cover.dart';
 import '../../utils/app_theme.dart';
 import '../../data/datasources/auth_service.dart';
 import '../../data/datasources/api_client.dart';
@@ -154,125 +154,83 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary;
+    final subtitleColor =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.textSecondary;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
     return Scaffold(
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          const Positioned.fill(child: WaterBackground()),
-          Center(
+          const Positioned.fill(
+            child: ArtisticLakeCover(),
+          ),
+          SafeArea(
             child: FadeTransition(
               opacity: _fadeAnimation,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 120,
-                    height: 120,
-                    decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.5),
-                            width: 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.2),
-                            blurRadius: 20,
-                            offset: const Offset(0, 10),
-                          )
-                        ]),
-                    child: const Icon(
-                      Icons.water_drop,
-                      size: 60,
-                      color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 28, 44),
+                child: Column(
+                  children: [
+                    const Spacer(flex: 11),
+                    const ArtisticCoverEditorialTitle(
+                      subtitle: '一纸轻舟，静听水声',
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                  Text(
-                    '心湖',
-                    style: TextStyle(
-                        fontSize: 48,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        letterSpacing: 4,
-                        shadows: [
-                          Shadow(
-                              color: AppTheme.heavyStone.withValues(alpha: 0.3),
-                              blurRadius: 10,
-                              offset: const Offset(0, 5))
-                        ]),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Heart Lake',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white70,
-                      letterSpacing: 6,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    '把心事投到湖里',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.white.withValues(alpha: 0.7),
-                      letterSpacing: 2,
-                    ),
-                  ),
-                  const SizedBox(height: 48),
-                  if (_isCheckingSession) ...[
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    ),
-                  ] else if (_sessionErrorMessage != null) ...[
-                    Container(
-                      width: 320,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.24),
+                    const Spacer(flex: 3),
+                    if (_isCheckingSession)
+                      SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(accent),
+                        ),
+                      )
+                    else if (_sessionErrorMessage != null)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.white.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.white
+                                .withValues(alpha: isDark ? 0.16 : 0.85),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              _sessionErrorMessage!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: titleColor,
+                                fontSize: 14,
+                                height: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            FilledButton(
+                              onPressed: _checkLoginAndNavigate,
+                              child: const Text('重试验证'),
+                            ),
+                            const SizedBox(height: 4),
+                            TextButton(
+                              onPressed: () => context.go('/auth'),
+                              child: Text(
+                                '返回登录',
+                                style: TextStyle(color: subtitleColor),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          Text(
-                            _sessionErrorMessage!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              height: 1.5,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: _checkLoginAndNavigate,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: AppTheme.primaryColor,
-                            ),
-                            child: const Text('重试验证'),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: () => context.go('/auth'),
-                            child: const Text(
-                              '返回登录',
-                              style: TextStyle(color: Colors.white),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
