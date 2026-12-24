@@ -1,7 +1,7 @@
 name: Publish signed Android APK
 on:
   push:
-    tags: ['v1.0.2']
+    tags: ['v1.0.3']
 
 permissions:
   contents: write
@@ -15,13 +15,14 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 2 --connect-timeout 20 --max-time 500 \
-            https://121.41.195.165/heartlake/api/app/heartlake-3.apk -o HeartLake-1.0.2.apk
-          echo 'cbd3974ae42f832df91c4f58e756b40c886883512ab32da051842a9966f3c4f6  HeartLake-1.0.2.apk' > SHA256SUMS
+            https://121.41.195.165/heartlake/api/app/heartlake-4.apk -o HeartLake-1.0.3.apk
+          echo '074691c56791e2ae9adce8b2c10a3d8808ec4ddd89b2a72edfad59a388db9407  HeartLake-1.0.3.apk' > SHA256SUMS
           sha256sum -c SHA256SUMS
+          unzip -tq HeartLake-1.0.3.apk assets/flutter_assets/assets/images/cover_art_{day,night}.jpg
       - name: Publish APK and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" HeartLake-1.0.2.apk SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "心湖 v1.0.2" \
-            --notes "Android 正式签名版。修复并发登录、好友消息误报失败及重复发送问题，改善评论和石头的刷新，缩短启动等待，减少后台页面动画。"
+          gh release create "$GITHUB_REF_NAME" HeartLake-1.0.3.apk SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "心湖 v1.0.3" \
+            --notes "Android 正式签名版。补齐启动页和登录页的日夜动态湖面，随主题切换水墨山湖和星夜月湖，支持系统减少动态效果设置。"
