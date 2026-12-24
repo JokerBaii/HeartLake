@@ -12,6 +12,7 @@ import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
 import '../providers/friend_provider.dart';
+import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'lake_god_chat_screen.dart';
@@ -233,8 +234,7 @@ class _GuardianScreenState extends State<GuardianScreen>
     throw StateError('守护者统计字段 $key 不是合法数字');
   }
 
-  Color _accentColor(bool isDark) =>
-      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+  Color _accentColor(bool isDark) => Theme.of(context).colorScheme.primary;
 
   Color _glassFill(bool isDark) => isDark
       ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
@@ -286,18 +286,13 @@ class _GuardianScreenState extends State<GuardianScreen>
       children: [
         Row(
           children: [
-            Icon(Icons.insights_rounded, color: accent, size: 18),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '情感洞察',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: titleColor,
-                ),
-              ),
+            AppTheme.sectionLabelPill(
+              context,
+              '情感洞察',
+              icon: Icons.insights_rounded,
+              margin: EdgeInsets.zero,
             ),
+            const Spacer(),
             if (!_insightsLoading && _insightsError == null)
               IconButton(
                 tooltip: '刷新洞察',
@@ -316,54 +311,75 @@ class _GuardianScreenState extends State<GuardianScreen>
               ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (_insightsLoading)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: accent,
-                ),
-              ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppTheme.adaptiveBorderColor(context),
+              width: 0.85,
             ),
-          )
-        else if (_insightsError != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Center(
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    color: subtitleColor,
-                    size: 28,
+          ),
+          child: _insightsLoading
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _insightsError!,
-                    style: TextStyle(color: subtitleColor, fontSize: 13),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _insightsLoading = true;
-                        _insightsError = null;
-                      });
-                      _loadInsights();
-                    },
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else if (_insights != null)
-          ..._buildInsightsContent(isDark, titleColor, subtitleColor),
+                )
+              : _insightsError != null
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.insights_outlined,
+                              color: subtitleColor,
+                              size: 26,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _insightsError!,
+                              style:
+                                  TextStyle(color: subtitleColor, fontSize: 13),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: () {
+                                setState(() {
+                                  _insightsLoading = true;
+                                  _insightsError = null;
+                                });
+                                _loadInsights();
+                              },
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _insights != null
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: _buildInsightsContent(
+                            isDark,
+                            titleColor,
+                            subtitleColor,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -729,11 +745,11 @@ class _GuardianScreenState extends State<GuardianScreen>
                     padding: EdgeInsets.fromLTRB(20, topPad, 20, bottomPad),
                     children: [
                       _buildGuardianHero(isDark, titleColor, subtitleColor),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       _buildMetricsGlassBar(isDark),
-                      _buildWaterDivider(isDark, verticalMargin: 22),
+                      const SizedBox(height: 20),
                       _buildInsightsSection(isDark),
-                      _buildWaterDivider(isDark, verticalMargin: 22),
+                      const SizedBox(height: 18),
                       if (_stats!['can_transfer_lamp'] == true) ...[
                         SizedBox(
                           width: double.infinity,
@@ -818,66 +834,76 @@ class _GuardianScreenState extends State<GuardianScreen>
     final accent = _accentColor(isDark);
     final emblemColor = isGuardian ? AppTheme.vipGold : accent;
 
-    return Column(
-      children: [
-        const SizedBox(height: 8),
-        Container(
-          width: 82,
-          height: 82,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                emblemColor.withValues(alpha: isDark ? 0.32 : 0.24),
-                emblemColor.withValues(alpha: 0.03),
-              ],
-            ),
-          ),
-          child: Icon(
-            isGuardian ? Icons.shield_rounded : Icons.shield_outlined,
-            size: 42,
-            color: emblemColor,
-          ),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+      decoration: BoxDecoration(
+        color: AppTheme.adaptiveCardColor(context),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: AppTheme.adaptiveBorderColor(context),
+          width: 0.9,
         ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            color: emblemColor.withValues(alpha: isDark ? 0.18 : 0.12),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: emblemColor.withValues(alpha: isDark ? 0.34 : 0.26),
-              width: 0.8,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  emblemColor.withValues(alpha: isDark ? 0.32 : 0.24),
+                  emblemColor.withValues(alpha: 0.03),
+                ],
+              ),
             ),
-          ),
-          child: Text(
-            isGuardian ? '守护灯火已点亮' : '守护者成长中',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+            child: Icon(
+              isGuardian ? Icons.shield_rounded : Icons.shield_outlined,
+              size: 38,
               color: emblemColor,
-              letterSpacing: 0.4,
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          isGuardian ? '你是一位守护者' : '成为守护者',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: titleColor,
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: emblemColor.withValues(alpha: isDark ? 0.18 : 0.12),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: emblemColor.withValues(alpha: isDark ? 0.34 : 0.26),
+                width: 0.8,
+              ),
+            ),
+            child: Text(
+              isGuardian ? '守护灯火已点亮' : '守护者成长中',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: emblemColor,
+                letterSpacing: 0.4,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '用温暖的涟漪，照亮他人的心湖',
-          style: TextStyle(
-            fontSize: 13.5,
-            color: subtitleColor,
+          const SizedBox(height: 10),
+          Text(
+            isGuardian ? '你是一位守护者' : '成为守护者',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              color: titleColor,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 5),
+          Text(
+            '用温暖的涟漪，照亮他人的心湖',
+            style: TextStyle(
+              fontSize: 13,
+              color: subtitleColor,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -920,61 +946,63 @@ class _GuardianScreenState extends State<GuardianScreen>
     Color titleColor,
     Color subtitleColor,
   ) {
-    final accent = _accentColor(isDark);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const LakeGodChatScreen()),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.adaptiveCardColor(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppTheme.adaptiveBorderColor(context),
+          width: 0.85,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
-                  borderRadius: BorderRadius.circular(13),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LakeGodChatScreen()),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                const LakeIconBadge(
+                  icon: Icons.auto_awesome_rounded,
+                  color: LakeGlyphColors.violet,
+                  size: 42,
+                  iconSize: 21,
                 ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  color: accent,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '与湖神对话',
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: titleColor,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '与湖神对话',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: titleColor,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '倾诉心事，获得温暖陪伴',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: subtitleColor,
+                      const SizedBox(height: 3),
+                      Text(
+                        '倾诉心事，获得温暖陪伴',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: subtitleColor,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: subtitleColor,
-              ),
-            ],
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: subtitleColor,
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -9,6 +9,8 @@ import 'discover_screen.dart';
 import 'publish_screen.dart';
 import 'friends_screen.dart';
 import 'profile_screen.dart';
+import '../widgets/lake_icon_badge.dart';
+import '../widgets/lake_symbol.dart';
 
 /// 应用主页框架
 ///
@@ -193,35 +195,81 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: NavigationBarTheme(
                     data: Theme.of(context).navigationBarTheme.copyWith(
                           backgroundColor: Colors.transparent,
+                          indicatorColor: Colors.transparent,
                           height: 64,
                         ),
                     child: NavigationBar(
                       selectedIndex: _selectedIndex,
                       onDestinationSelected: _onTabTapped,
-                      destinations: const [
+                      destinations: [
                         NavigationDestination(
-                          icon: Icon(Icons.water_outlined),
-                          selectedIcon: Icon(Icons.water),
+                          icon: LakeSymbol(
+                            LakeSymbolKind.lake,
+                            size: 26,
+                            color: isDark
+                                ? const Color(0xFFA8BDD4)
+                                : const Color(0xFF4F667E),
+                            hierarchical: false,
+                          ),
+                          selectedIcon: const LakeNavSelectedGlyph(
+                            symbol: LakeSymbolKind.lake,
+                          ),
                           label: '观湖',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.explore_outlined),
-                          selectedIcon: Icon(Icons.explore),
+                          icon: LakeSymbol(
+                            LakeSymbolKind.resonance,
+                            size: 26,
+                            color: isDark
+                                ? const Color(0xFFA8BDD4)
+                                : const Color(0xFF4F667E),
+                            hierarchical: false,
+                          ),
+                          selectedIcon: const LakeNavSelectedGlyph(
+                            symbol: LakeSymbolKind.resonance,
+                          ),
                           label: '共鸣',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.add_circle_outline_rounded),
-                          selectedIcon: Icon(Icons.add_circle_rounded),
+                          icon: LakeSymbol(
+                            LakeSymbolKind.throwStone,
+                            size: 26,
+                            color: isDark
+                                ? const Color(0xFFA8BDD4)
+                                : const Color(0xFF4F667E),
+                            hierarchical: false,
+                          ),
+                          selectedIcon: const LakeNavSelectedGlyph(
+                            symbol: LakeSymbolKind.throwStone,
+                          ),
                           label: '投石',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.people_outline_rounded),
-                          selectedIcon: Icon(Icons.people_rounded),
+                          icon: LakeSymbol(
+                            LakeSymbolKind.friends,
+                            size: 26,
+                            color: isDark
+                                ? const Color(0xFFA8BDD4)
+                                : const Color(0xFF4F667E),
+                            hierarchical: false,
+                          ),
+                          selectedIcon: const LakeNavSelectedGlyph(
+                            symbol: LakeSymbolKind.friends,
+                          ),
                           label: '好友',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.person_outline_rounded),
-                          selectedIcon: Icon(Icons.person_rounded),
+                          icon: LakeSymbol(
+                            LakeSymbolKind.reflection,
+                            size: 26,
+                            color: isDark
+                                ? const Color(0xFFA8BDD4)
+                                : const Color(0xFF4F667E),
+                            hierarchical: false,
+                          ),
+                          selectedIcon: const LakeNavSelectedGlyph(
+                            symbol: LakeSymbolKind.reflection,
+                          ),
                           label: '倒影',
                         ),
                       ],

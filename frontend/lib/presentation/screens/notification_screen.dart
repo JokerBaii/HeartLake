@@ -1,9 +1,12 @@
-// 消息提醒界面（宋韵宣纸水墨 · 分类筛选 · 柔和未读朱砂印）
+// 消息提醒界面（宋韵宣纸水墨 · 分类筛选）
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../../utils/message_time.dart';
 import 'package:flutter/services.dart';
+import '../widgets/background_receiving.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/datasources/stone_service.dart';
@@ -11,9 +14,9 @@ import '../../di/service_locator.dart';
 import '../../domain/entities/stone.dart';
 import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
-import '../../utils/payload_contract.dart';
 import '../providers/notification_provider.dart';
 import '../providers/theme_provider.dart';
+import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
@@ -24,7 +27,7 @@ import 'stone_detail_screen.dart';
 ///
 /// 展示收到的涟漪、纸船、好友互动与湖神回响：
 /// - 顶部四段宣纸分类切换（全部 / 涟漪 / 纸船 / 好友）
-/// - 一键全部已读与逐条点击直达对应详情
+/// - 逐条点击直达对应详情
 /// - 友好中文相对时间展示，告别原始时间戳与开发提示文案
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
@@ -66,18 +69,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
     await context.read<NotificationProvider>().loadNotifications(refresh: true);
   }
 
-  Future<void> _markAsRead(String notificationId) async {
-    await context.read<NotificationProvider>().markAsRead(notificationId);
-  }
-
-  Future<void> _markAllAsRead() async {
-    HapticFeedback.lightImpact();
-    await context.read<NotificationProvider>().markAllAsRead();
-    if (mounted) {
-      _showMessage('已全部标记为已读');
-    }
-  }
-
   String _extractType(Map<String, dynamic> notification) {
     return (notification['type'] ?? notification['notification_type'] ?? '')
         .toString()
@@ -109,7 +100,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
       case 'ripple':
         return Icons.water_drop_rounded;
       case 'boat':
-        return Icons.sailing_outlined;
+        return Icons.sailing_rounded;
       case 'ai_reply':
         return Icons.auto_awesome_rounded;
       case 'connection':
@@ -119,9 +110,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
       case 'friend_accepted':
         return Icons.how_to_reg_rounded;
       case 'message':
-        return Icons.chat_bubble_outline_rounded;
+        return Icons.chat_bubble_rounded;
       default:
-        return Icons.notifications_none_rounded;
+        return Icons.notifications_rounded;
     }
   }
 
@@ -144,21 +135,21 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   String _formatFriendlyTime(dynamic raw) {
-    final text = raw?.toString().trim() ?? '';
-    if (text.isEmpty) return '';
-    final parsed = DateTime.tryParse(text);
-    if (parsed == null) return text;
-    final local = parsed.toLocal();
+    final local = parseMessageTime(raw);
+    if (local == null) return '';
     final now = DateTime.now();
     final diff = now.difference(local);
     if (diff.inSeconds < 60) return '刚刚';
     if (diff.inMinutes < 60) return '${diff.inMinutes}分钟前';
-    if (diff.inHours < 24 && local.day == now.day) {
+    if (DateUtils.isSameDay(local, now)) {
       final hh = local.hour.toString().padLeft(2, '0');
       final mm = local.minute.toString().padLeft(2, '0');
       return '今天 $hh:$mm';
     }
-    if (diff.inHours < 48) return '昨天';
+    if (DateUtils.isSameDay(
+        local, DateTime(now.year, now.month, now.day - 1))) {
+      return '昨天';
+    }
     if (local.year == now.year) {
       return '${local.month}月${local.day}日';
     }
@@ -235,7 +226,9 @@ class _NotificationScreenState extends State<NotificationScreen> {
   ) {
     final selectedTypes = _categories[_selectedCategory].types;
     if (selectedTypes.isEmpty) return all;
-    return all.where((item) => selectedTypes.contains(_extractType(item))).toList();
+    return all
+        .where((item) => selectedTypes.contains(_extractType(item)))
+        .toList();
   }
 
   Widget _buildCategoryBar(
@@ -379,76 +372,26 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }) {
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
-    final isRead = notification['is_read'] == true;
     final type = _extractType(notification);
     final itemAccent = _typeAccent(type, isDark);
     final timeText = _formatFriendlyTime(notification['created_at']);
 
     return Material(
-      color: isRead
-          ? Colors.transparent
-          : itemAccent.withValues(alpha: isDark ? 0.08 : 0.05),
+      color: Colors.transparent,
       child: InkWell(
-        onTap: () async {
-          if (!isRead) {
-            final notifId = extractNotificationEntityId(notification);
-            if (notifId != null) {
-              await _markAsRead(notifId);
-            }
-          }
-          if (mounted) {
-            await _navigateToContent(notification);
-          }
-        },
+        onTap: () => _navigateToContent(notification),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 左侧矿彩圆章图标
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: itemAccent.withValues(
-                        alpha: isRead
-                            ? (isDark ? 0.10 : 0.08)
-                            : (isDark ? 0.20 : 0.14),
-                      ),
-                    ),
-                    child: Icon(
-                      _getNotificationIcon(type),
-                      size: 19,
-                      color: isRead
-                          ? itemAccent.withValues(alpha: 0.72)
-                          : itemAccent,
-                    ),
-                  ),
-                  if (!isRead)
-                    Positioned(
-                      top: -1,
-                      right: -1,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: AppTheme.sealVermilion,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isDark
-                                ? const Color(0xFF132238)
-                                : const Color(0xFFFAFBFD),
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              // 左侧宋韵矿彩釉面圆章图标
+              LakeIconBadge(
+                  icon: _getNotificationIcon(type),
+                  color: itemAccent,
+                  size: 40,
+                  iconSize: 20,
+                  isCircle: true),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(
@@ -492,10 +435,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       style: TextStyle(
                         fontSize: 14.5,
                         height: 1.5,
-                        fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
-                        color: isRead
-                            ? titleColor.withValues(alpha: 0.80)
-                            : titleColor,
+                        fontWeight: FontWeight.w500,
+                        color: titleColor,
                       ),
                     ),
                   ],
@@ -529,7 +470,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final notificationState = context.watch<NotificationProvider>();
     final allNotifications = notificationState.notifications;
     final filtered = _filterNotifications(allNotifications);
-    final unreadCount = notificationState.unreadCount;
     final isLoading = notificationState.isLoadingNotifications;
     final errorMessage = notificationState.errorMessage;
 
@@ -549,13 +489,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
         title: '消息提醒',
         showBack: true,
         actions: [
-          if (unreadCount > 0)
-            LakeDockActionButton(
-              icon: Icons.done_all_rounded,
-              tooltip: '全部已读',
-              iconColor: accent,
-              onPressed: _markAllAsRead,
-            ),
           LakeDockActionButton(
             icon: Icons.refresh_rounded,
             tooltip: '刷新',
@@ -589,6 +522,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 bottomClearance,
               ),
               children: [
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                  const BackgroundReceiving(),
                 _buildCategoryBar(
                   context,
                   isDark: isDark,
@@ -596,14 +531,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   subtitleColor: subtitleColor,
                 ),
                 const SizedBox(height: 14),
-                if (unreadCount > 0)
-                  AppTheme.sectionLabelPill(
-                    context,
-                    '未读 $unreadCount 条',
-                    icon: Icons.circle,
-                    accentColor: AppTheme.sealVermilion,
-                    margin: const EdgeInsets.only(bottom: 10),
-                  ),
                 if (isLoading && allNotifications.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 100),
@@ -635,7 +562,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   _buildEmptyOrErrorState(
                     context,
                     isDark: isDark,
-                    errorMessage: allNotifications.isEmpty ? errorMessage : null,
+                    errorMessage:
+                        allNotifications.isEmpty ? errorMessage : null,
                   )
                 else
                   Container(
@@ -664,6 +592,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
                         ],
                       ],
                     ),
+                  ),
+                if (allNotifications.isNotEmpty && notificationState.hasMore)
+                  TextButton(
+                    onPressed: isLoading
+                        ? null
+                        : () => notificationState.loadNotifications(),
+                    child: Text(isLoading ? '加载中…' : '加载更早的消息'),
                   ),
               ],
             ),

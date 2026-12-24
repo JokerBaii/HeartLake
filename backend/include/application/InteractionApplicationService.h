@@ -154,24 +154,6 @@ public:
     // ==================== 通知 ====================
 
     /**
-     * @brief 标记单条通知为已读
-     * @param notificationId 通知 ID
-     * @param userId 通知所属用户 ID（防止越权标记他人通知）
-     */
-    void markNotificationRead(
-        const std::string& notificationId,
-        const std::string& userId
-    );
-
-    /**
-     * @brief 一键标记该用户所有未读通知为已读
-     * @param userId 用户 ID
-     */
-    void markAllNotificationsRead(
-        const std::string& userId
-    );
-
-    /**
      * @brief 分页获取用户通知列表
      * @param userId 用户 ID
      * @param page 页码

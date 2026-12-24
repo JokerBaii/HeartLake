@@ -41,6 +41,31 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         voice = VoiceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        MessageAlerts(this, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heartlake/media")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "playVideo" -> {
+                        try {
+                            val url = call.argument<String>("url")?.trim().orEmpty()
+                            val title = call.argument<String>("title")?.trim().orEmpty()
+                            if (url.isEmpty()) {
+                                result.error("INVALID_URL", "视频地址无效", null)
+                            } else {
+                                val intent = Intent(this, VideoPlayerActivity::class.java).apply {
+                                    putExtra(VideoPlayerActivity.EXTRA_URL, url)
+                                    putExtra(VideoPlayerActivity.EXTRA_TITLE, title)
+                                }
+                                startActivity(intent)
+                                result.success(true)
+                            }
+                        } catch (e: Exception) {
+                            result.error("VIDEO_ERROR", "暂时无法播放该视频", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heartlake/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

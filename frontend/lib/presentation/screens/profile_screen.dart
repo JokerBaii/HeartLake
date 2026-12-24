@@ -7,10 +7,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
-import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../utils/app_error.dart';
 import '../providers/theme_provider.dart';
@@ -24,24 +22,20 @@ import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
 import '../../utils/storage_util.dart';
 import '../widgets/water_background.dart';
-import '../widgets/app_update_tile.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import '../widgets/lake_icon_badge.dart';
+import '../widgets/lake_symbol.dart';
 import '../widgets/lake_top_dock.dart';
-import 'help_screen.dart';
+import '../widgets/theme_gallery_sheet.dart';
 import 'vip_screen.dart';
-import 'privacy_settings_screen.dart';
-import 'emotion_calendar_screen.dart';
-import 'notification_screen.dart';
 import 'guardian_screen.dart';
 import 'safe_harbor_screen.dart';
 import 'my_stones_screen.dart';
 import 'my_boats_screen.dart';
 import 'my_ripples_screen.dart';
-import 'emotion_trends_screen.dart';
-import 'emotion_heatmap_screen.dart';
 import 'received_boats_screen.dart';
 import 'consultation_screen.dart';
-import 'login_devices_screen.dart';
+import 'emotion_hub_screen.dart';
+import 'settings_screen.dart';
 
 /// 个人中心页面
 ///
@@ -80,9 +74,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _hasLight = false; // 灯是否点亮
   int? _vipDaysLeft;
   String? _currentUserId;
-  bool _deviceBound = false;
-  bool _bindingDevice = false;
-  bool _publicIdentityDefault = true;
   final ImagePicker _picker = ImagePicker();
 
   static const _statsEvents = [
@@ -97,85 +88,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadUserStats();
     _loadFullProfile();
     _loadVIPStatus();
-    _loadIdentityAndDeviceState();
+    _ensureSilentDeviceBinding();
     _setupWebSocketListeners();
   }
 
-  Future<void> _loadIdentityAndDeviceState() async {
+  /// 本机设备绑定默认静默完成，无需在倒影页额外打扰用户
+  Future<void> _ensureSilentDeviceBinding() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final defaultAnonymous = prefs.getBool('publish_default_anonymous') ?? false;
       final bound = await StorageUtil.isHardwareBound();
-      if (mounted) {
-        setState(() {
-          _publicIdentityDefault = !defaultAnonymous;
-          _deviceBound = bound;
-        });
-      }
-      // 未绑定且支持硬件标识时，静默尝试绑定（不覆盖他人账号）
       if (!bound) {
         final hw = await StorageUtil.hardwareDeviceBinding();
         if (hw != null) {
-          final res = await _accountService.bindCurrentDevice(force: false);
-          if (mounted && res['success'] == true) {
-            setState(() => _deviceBound = true);
-          }
+          await _accountService.bindCurrentDevice(force: false);
         }
       }
     } catch (_) {}
-  }
-
-  Future<void> _togglePublicIdentityDefault(bool value) async {
-    setState(() => _publicIdentityDefault = value);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('publish_default_anonymous', !value);
-    } catch (_) {}
-  }
-
-  Future<void> _bindThisDevice() async {
-    if (_bindingDevice) return;
-    setState(() => _bindingDevice = true);
-    try {
-      var res = await _accountService.bindCurrentDevice(force: false);
-      if (!mounted) return;
-      if (res['success'] != true &&
-          (res['status_code'] == 409 ||
-              (res['message']?.toString().contains('已绑定其他') ?? false))) {
-        final confirm = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('换绑当前设备'),
-            content: const Text('这台设备之前绑定过另一个账号，是否改为绑定当前账号？绑定后卸载重装将直接登录当前账号。'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('确认绑定'),
-              ),
-            ],
-          ),
-        );
-        if (confirm != true || !mounted) return;
-        res = await _accountService.bindCurrentDevice(force: true);
-      }
-      if (!mounted) return;
-      if (res['success'] == true) {
-        setState(() => _deviceBound = true);
-        _showMessage('已绑定本机，卸载重装可直接登录');
-      } else {
-        _showMessage(res['message']?.toString() ?? '绑定设备失败，请稍后重试');
-      }
-    } catch (error) {
-      if (mounted) {
-        _showMessage(_extractErrorMessage(error, '绑定设备失败，请稍后重试'));
-      }
-    } finally {
-      if (mounted) setState(() => _bindingDevice = false);
-    }
   }
 
   final _vipService = sl<VIPService>();
@@ -746,8 +673,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : (_username?.trim().isNotEmpty == true)
             ? _username!
             : (_profileErrorMessage != null ? '资料未加载' : '未命名旅人');
-    final bioText =
-        _bio ?? (_profileErrorMessage != null ? '个人资料暂未刷新' : '点击添加个性签名...');
 
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
@@ -760,14 +685,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: '倒影',
         actions: [
           LakeDockActionButton(
-            tooltip: isDark ? '切换浅色模式' : '切换深色模式',
-            icon: isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            onPressed: () => themeProvider.toggleTheme(),
+            tooltip: '主题与画卷',
+            icon: Icons.palette_rounded,
+            symbol: LakeSymbolKind.scroll,
+            onPressed: () => ThemeGallerySheet.show(context),
           ),
           LakeDockActionButton(
-            tooltip: '刷新资料',
-            icon: Icons.refresh_rounded,
-            onPressed: _refreshAll,
+            tooltip: '设置',
+            icon: Icons.settings_rounded,
+            symbol: LakeSymbolKind.settings,
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
           ),
         ],
       ),
@@ -915,66 +845,100 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
+                      // 自适应宽度昵称胶囊（紧贴文字宽度，不拉伸变形）
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width - 72,
                         ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF0B172A).withValues(alpha: 0.68)
-                              : const Color(0xFFFAFBFD).withValues(alpha: 0.78),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isDark
-                                ? const Color(0xFFA8CCF0)
-                                    .withValues(alpha: 0.18)
-                                : Colors.white.withValues(alpha: 0.72),
-                            width: 0.85,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            GestureDetector(
-                              onTap: _showEditNicknameDialog,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: _showEditNicknameDialog,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF0B172A)
+                                        .withValues(alpha: 0.70)
+                                    : const Color(0xFFFAFBFD)
+                                        .withValues(alpha: 0.80),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFFA8CCF0)
+                                          .withValues(alpha: 0.20)
+                                      : Colors.white.withValues(alpha: 0.76),
+                                  width: 0.85,
+                                ),
+                              ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    displayName,
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      color: titleColor,
-                                      letterSpacing: 0.3,
+                                  Flexible(
+                                    child: Text(
+                                      displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 18.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: titleColor,
+                                        letterSpacing: 0.3,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  Icon(Icons.edit_outlined,
-                                      size: 14.5, color: subtitleColor),
+                                  Icon(
+                                    Icons.edit_outlined,
+                                    size: 14,
+                                    color: subtitleColor,
+                                  ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            GestureDetector(
-                              onTap: _showEditBioDialog,
-                              child: Text(
-                                bioText,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: subtitleColor,
-                                  fontStyle: _bio == null
-                                      ? FontStyle.italic
-                                      : FontStyle.normal,
-                                ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width - 64,
+                        ),
+                        child: GestureDetector(
+                          onTap: _showEditBioDialog,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF0B172A)
+                                      .withValues(alpha: 0.56)
+                                  : const Color(0xFFFAFBFD)
+                                      .withValues(alpha: 0.68),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              _bio?.trim().isNotEmpty == true
+                                  ? _bio!.trim()
+                                  : (_profileErrorMessage != null
+                                      ? '个人资料暂未刷新'
+                                      : '写一句个性签名…'),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: subtitleColor,
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -1056,7 +1020,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 22),
 
-                // 分组一：心绪印记
+                // 分组一：心绪印记（合并日历/趋势/热力图，保持倒影主页轻盈）
                 _buildSectionHeader(context, '心绪印记'),
                 _buildGroupedSection(
                   context,
@@ -1064,41 +1028,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   [
                     _buildMenuRow(
                       context,
-                      icon: Icons.calendar_month_outlined,
-                      iconColor: colorScheme.primary,
-                      title: '情绪日历',
+                      icon: Icons.calendar_month_rounded,
+                      iconColor: LakeGlyphColors.indigo,
+                      title: '心绪印记',
+                      trailingText: '日历 · 趋势 · 热力图',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const EmotionCalendarScreen()),
+                            builder: (_) => const EmotionHubScreen()),
                       ),
                     ),
                     _buildMenuRow(
                       context,
-                      icon: Icons.show_chart_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '情绪趋势',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const EmotionTrendsScreen()),
-                      ),
-                    ),
-                    _buildMenuRow(
-                      context,
-                      icon: Icons.grid_view_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '情绪热力图',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const EmotionHeatmapScreen()),
-                      ),
-                    ),
-                    _buildMenuRow(
-                      context,
-                      icon: Icons.water_outlined,
-                      iconColor: colorScheme.primary,
+                      icon: Icons.water_rounded,
+                      iconColor: LakeGlyphColors.celadon,
                       title: '我的涟漪',
                       onTap: () => Navigator.push(
                         context,
@@ -1118,16 +1061,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   [
                     _buildMenuRow(
                       context,
-                      icon: !_vipStatusLoaded
-                          ? Icons.help_outline_rounded
-                          : (_hasLight
-                              ? Icons.lightbulb_rounded
-                              : Icons.lightbulb_outline_rounded),
-                      iconColor: !_vipStatusLoaded
-                          ? AppTheme.warningColor
-                          : (_hasLight
-                              ? AppTheme.vipGold
-                              : colorScheme.primary),
+                      icon: Icons.lightbulb_rounded,
+                      iconColor: _vipStatusLoaded && _hasLight
+                          ? LakeGlyphColors.amber
+                          : LakeGlyphColors.indigo,
                       title: _hasLight ? '灯已点亮' : '灯火计划',
                       trailingText: (_hasLight && _vipDaysLeft != null)
                           ? '余${_vipDaysLeft!}天'
@@ -1139,8 +1076,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     _buildMenuRow(
                       context,
-                      icon: Icons.volunteer_activism_outlined,
-                      iconColor: AppTheme.accentColor,
+                      icon: Icons.volunteer_activism_rounded,
+                      iconColor: LakeGlyphColors.coral,
                       title: '守护者',
                       onTap: () => Navigator.push(
                         context,
@@ -1150,8 +1087,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     _buildMenuRow(
                       context,
-                      icon: Icons.spa_outlined,
-                      iconColor: AppTheme.successColor,
+                      icon: Icons.spa_rounded,
+                      iconColor: LakeGlyphColors.jade,
                       title: '安全港湾',
                       onTap: () => Navigator.push(
                         context,
@@ -1161,8 +1098,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     _buildMenuRow(
                       context,
-                      icon: Icons.psychology_outlined,
-                      iconColor: colorScheme.primary,
+                      icon: Icons.psychology_rounded,
+                      iconColor: LakeGlyphColors.violet,
                       title: '心理咨询',
                       onTap: () => Navigator.push(
                         context,
@@ -1174,172 +1111,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // 分组三：偏好与安全
-                _buildSectionHeader(context, '偏好与安全'),
+                // 分组三：外观与设置
+                _buildSectionHeader(context, '外观与设置'),
                 _buildGroupedSection(
                   context,
                   isDark,
                   [
                     _buildMenuRow(
                       context,
-                      icon: Icons.landscape_outlined,
-                      iconColor: colorScheme.primary,
-                      title: '湖景画卷',
-                      trailingText: themeProvider.backdropStyle.label,
-                      onTap: () => _showBackdropPicker(context, themeProvider),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 6),
-                      child: Row(
-                        children: [
-                          _buildRowIconBadge(
-                            Icons.person_outline_rounded,
-                            colorScheme.primary,
-                            isDark,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              '投石公开网名与头像',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: titleColor,
-                              ),
-                            ),
-                          ),
-                          Switch.adaptive(
-                            value: _publicIdentityDefault,
-                            activeTrackColor: colorScheme.primary,
-                            onChanged: _togglePublicIdentityDefault,
-                          ),
-                        ],
-                      ),
+                      icon: Icons.palette_rounded,
+                      iconColor: LakeGlyphColors.indigo,
+                      title: '主题与画卷',
+                      trailingText:
+                          '${themeProvider.isDarkMode ? "黑夜" : "白天"} · ${themeProvider.currentThemeLabel}',
+                      onTap: () => ThemeGallerySheet.show(context),
                     ),
                     _buildMenuRow(
                       context,
-                      icon: _deviceBound
-                          ? Icons.verified_user_outlined
-                          : Icons.phonelink_lock_outlined,
-                      iconColor: _deviceBound
-                          ? AppTheme.successColor
-                          : colorScheme.primary,
-                      title: '本机设备绑定',
-                      trailingText: _bindingDevice
-                          ? '绑定中…'
-                          : (_deviceBound ? '已绑定 · 重装直登' : '点击绑定'),
-                      onTap: _bindThisDevice,
-                    ),
-                    _buildMenuRow(
-                      context,
-                      icon: Icons.devices_outlined,
-                      iconColor: colorScheme.primary,
-                      title: '登录设备管理',
+                      icon: Icons.settings_rounded,
+                      iconColor: LakeGlyphColors.slate,
+                      title: '设置',
+                      trailingText: '身份 · 隐私 · 账号',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const LoginDevicesScreen()),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 6),
-                      child: Row(
-                        children: [
-                          _buildRowIconBadge(
-                            isDark
-                                ? Icons.dark_mode_outlined
-                                : Icons.light_mode_outlined,
-                            colorScheme.primary,
-                            isDark,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              '深色模式',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: titleColor,
-                              ),
-                            ),
-                          ),
-                          Switch.adaptive(
-                            value: isDark,
-                            activeTrackColor: colorScheme.primary,
-                            onChanged: (_) => themeProvider.toggleTheme(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _buildMenuRow(
-                      context,
-                      icon: Icons.notifications_outlined,
-                      iconColor: colorScheme.primary,
-                      title: '消息通知',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const NotificationScreen()),
-                      ),
-                    ),
-                    _buildMenuRow(
-                      context,
-                      icon: Icons.shield_outlined,
-                      iconColor: colorScheme.primary,
-                      title: '隐私与安全',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const PrivacySettingsScreen()),
-                      ),
-                    ),
-                    if (!kIsWeb && Platform.isAndroid) const AppUpdateTile(),
-                    _buildMenuRow(
-                      context,
-                      icon: Icons.help_outline_rounded,
-                      iconColor: colorScheme.primary,
-                      title: '帮助与反馈',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const HelpScreen()),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // 退出登录（克制独立宣纸条）
-                _buildGroupedSection(
-                  context,
-                  isDark,
-                  [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: _confirmLogout,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.logout_rounded,
-                              size: 18,
-                              color: AppTheme.sealVermilion,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              '退出登录',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.sealVermilion,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                          ],
-                        ),
+                            builder: (_) => const SettingsScreen()),
                       ),
                     ),
                   ],
@@ -1349,182 +1145,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  void _showBackdropPicker(
-    BuildContext context,
-    ThemeProvider themeProvider,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
-        final titleColor = AppTheme.adaptiveTitleColor(sheetContext);
-        final subtitleColor = AppTheme.adaptiveSubtitleColor(sheetContext);
-        final accent =
-            isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
-        final sheetBg =
-            isDark ? const Color(0xFF101C30) : const Color(0xFFFAFBFD);
-        final borderColor = isDark
-            ? const Color(0xFF9AC5F0).withValues(alpha: 0.16)
-            : const Color(0xFFD5E1ED);
-        final current = sheetContext.watch<ThemeProvider>().backdropStyle;
-        final maxSheetHeight = MediaQuery.of(sheetContext).size.height * 0.78;
-        final galleryStyles = LakeBackdropStyle.values
-            .where((s) => s != LakeBackdropStyle.auto)
-            .toList();
-
-        return SizedBox(
-          width: double.infinity,
-          child: Container(
-            constraints: BoxConstraints(maxHeight: maxSheetHeight),
-            padding: EdgeInsets.fromLTRB(
-              20,
-              12,
-              20,
-              MediaQuery.of(sheetContext).padding.bottom + 20,
-            ),
-            decoration: BoxDecoration(
-              color: sheetBg,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
-              border: Border(top: BorderSide(color: borderColor, width: 1)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: subtitleColor.withValues(alpha: 0.28),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Text(
-                      '湖景画卷 · 十六境',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: titleColor,
-                      ),
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () {
-                        themeProvider.setBackdropStyle(LakeBackdropStyle.auto);
-                        Navigator.pop(sheetContext);
-                      },
-                      child: Text(
-                        current == LakeBackdropStyle.auto ? '已随境流转' : '随境流转',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: accent,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const BouncingScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 1.48,
-                    ),
-                    itemCount: galleryStyles.length,
-                    itemBuilder: (_, index) {
-                      final style = galleryStyles[index];
-                      final selected = current == style;
-                      return GestureDetector(
-                        onTap: () {
-                          themeProvider.setBackdropStyle(style);
-                          Navigator.pop(sheetContext);
-                        },
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.asset(
-                                style.assetPath,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    Container(color: accent),
-                              ),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.black.withValues(alpha: 0.56),
-                                    ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: selected
-                                        ? accent
-                                        : Colors.white.withValues(alpha: 0.35),
-                                    width: selected ? 2.2 : 0.8,
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                left: 10,
-                                right: 10,
-                                bottom: 8,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        style.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    if (selected)
-                                      const Icon(
-                                        Icons.check_circle_rounded,
-                                        size: 16,
-                                        color: Colors.white,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -1576,14 +1196,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildRowIconBadge(IconData icon, Color color, bool isDark) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.16 : 0.10),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Icon(icon, size: 17.5, color: color),
+    return LakeIconBadge(
+      icon: icon,
+      color: color,
+      size: 34,
     );
   }
 
@@ -1636,40 +1252,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _confirmLogout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('退出登录'),
-        content: const Text('确定要退出当前账号吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              '确定',
-              style: TextStyle(color: AppTheme.sealVermilion),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true && mounted) {
-      _removeWebSocketListeners();
-      _wsManager.disconnect();
-      if (mounted) {
-        await Provider.of<UserProvider>(context, listen: false).logout();
-      }
-      if (mounted) {
-        context.go('/auth');
-      }
-    }
   }
 
   Widget _buildStatDivider(bool isDark) {

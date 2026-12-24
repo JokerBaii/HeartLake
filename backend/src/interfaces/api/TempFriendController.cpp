@@ -70,7 +70,7 @@ void TempFriendController::getMyTempFriends(
     auto &currentUserId = *userIdOpt2;
     auto dbClient = drogon::app().getDbClient("default");
 
-    // 查询临时好友列表
+    // 查询临时好友列表（公开身份全平台可见；匿名身份在互动相遇中隐藏真实头像和网名）
     auto querySql =
         std::string("SELECT ") + kTempFriendAliasedColumns +
         ", "
@@ -85,7 +85,11 @@ void TempFriendController::getMyTempFriends(
         "CASE "
         "  WHEN tf.user1_id = $1 THEN u2.avatar_url "
         "  ELSE u1.avatar_url "
-        "END as friend_avatar "
+        "END as friend_avatar, "
+        "CASE "
+        "  WHEN tf.user1_id = $1 THEN COALESCE(u2.is_anonymous, true) "
+        "  ELSE COALESCE(u1.is_anonymous, true) "
+        "END as friend_is_anonymous "
         "FROM temp_friends tf "
         "LEFT JOIN users u1 ON tf.user1_id = u1.user_id "
         "LEFT JOIN users u2 ON tf.user2_id = u2.user_id "
@@ -99,16 +103,24 @@ void TempFriendController::getMyTempFriends(
     Json::Value friends(Json::arrayValue);
     for (const auto &row : result) {
       Json::Value friend_;
+      const bool peerAnonymous = row["friend_is_anonymous"].isNull()
+                                     ? true
+                                     : row["friend_is_anonymous"].as<bool>();
+      const bool identityVisible = !peerAnonymous;
       friend_["temp_friend_id"] = row["temp_friend_id"].as<std::string>();
       friend_["friend_user_id"] = row["friend_user_id"].as<std::string>();
       friend_["friend_id"] = row["friend_user_id"].as<std::string>();
+      friend_["is_anonymous"] = peerAnonymous;
+      friend_["is_identity_visible"] = identityVisible;
       friend_["friend_nickname"] =
-          row["friend_nickname"].isNull()
-              ? "匿名用户"
+          (!identityVisible || row["friend_nickname"].isNull())
+              ? "匿名旅人"
               : row["friend_nickname"].as<std::string>();
-      friend_["friend_avatar"] = row["friend_avatar"].isNull()
-                                     ? ""
-                                     : row["friend_avatar"].as<std::string>();
+      friend_["friend_avatar"] =
+          (!identityVisible || row["friend_avatar"].isNull())
+              ? ""
+              : row["friend_avatar"].as<std::string>();
+      friend_["avatar_url"] = friend_["friend_avatar"];
       friend_["source"] = row["source"].as<std::string>();
       friend_["created_at"] = row["created_at"].as<std::string>();
       friend_["expires_at"] = row["expires_at"].isNull() ? Json::Value() : Json::Value(row["expires_at"].as<std::string>());
@@ -149,7 +161,9 @@ void TempFriendController::getTempFriendDetail(
         "  ELSE tf.status "
         "END AS effective_status, "
         "u1.nickname as user1_nickname, u1.avatar_url as user1_avatar, "
-        "u2.nickname as user2_nickname, u2.avatar_url as user2_avatar "
+        "COALESCE(u1.is_anonymous, true) as user1_is_anonymous, "
+        "u2.nickname as user2_nickname, u2.avatar_url as user2_avatar, "
+        "COALESCE(u2.is_anonymous, true) as user2_is_anonymous "
         "FROM temp_friends tf "
         "LEFT JOIN users u1 ON tf.user1_id = u1.user_id "
         "LEFT JOIN users u2 ON tf.user2_id = u2.user_id "
@@ -174,20 +188,27 @@ void TempFriendController::getTempFriendDetail(
 
     // 判断对方是谁
     std::string friendUserId, friendNickname, friendAvatar;
+    bool peerAnonymous = true;
     if (row["user1_id"].as<std::string>() == currentUserId) {
       friendUserId = row["user2_id"].as<std::string>();
-      friendNickname = row["user2_nickname"].isNull()
-                           ? "匿名用户"
+      peerAnonymous = row["user2_is_anonymous"].isNull()
+                          ? true
+                          : row["user2_is_anonymous"].as<bool>();
+      friendNickname = (peerAnonymous || row["user2_nickname"].isNull())
+                           ? "匿名旅人"
                            : row["user2_nickname"].as<std::string>();
-      friendAvatar = row["user2_avatar"].isNull()
+      friendAvatar = (peerAnonymous || row["user2_avatar"].isNull())
                          ? ""
                          : row["user2_avatar"].as<std::string>();
     } else {
       friendUserId = row["user1_id"].as<std::string>();
-      friendNickname = row["user1_nickname"].isNull()
-                           ? "匿名用户"
+      peerAnonymous = row["user1_is_anonymous"].isNull()
+                          ? true
+                          : row["user1_is_anonymous"].as<bool>();
+      friendNickname = (peerAnonymous || row["user1_nickname"].isNull())
+                           ? "匿名旅人"
                            : row["user1_nickname"].as<std::string>();
-      friendAvatar = row["user1_avatar"].isNull()
+      friendAvatar = (peerAnonymous || row["user1_avatar"].isNull())
                          ? ""
                          : row["user1_avatar"].as<std::string>();
     }
@@ -196,6 +217,9 @@ void TempFriendController::getTempFriendDetail(
     data["friend_id"] = friendUserId;
     data["friend_nickname"] = friendNickname;
     data["friend_avatar"] = friendAvatar;
+    data["avatar_url"] = friendAvatar;
+    data["is_anonymous"] = peerAnonymous;
+    data["is_identity_visible"] = !peerAnonymous;
     callback(ResponseUtil::success(data, "获取成功"));
 
   } catch (const std::exception &e) {

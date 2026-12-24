@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../utils/app_theme.dart';
+import 'lake_symbol.dart';
 
 /// 悬浮液态玻璃顶栏标准内容高度（不含系统状态栏安全区）
 const double kLakeTopDockHeight = 68.0;
@@ -366,9 +367,10 @@ class LakeTopDock extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// 嵌入液态玻璃顶栏的精致圆形玻璃按钮（44×44 触控热区）
+/// 嵌入液态玻璃顶栏的极简无框图标按钮（44×44 触控热区，遵循 Apple HIG `toolbars.md › Actions`）
 class LakeDockActionButton extends StatelessWidget {
   final IconData icon;
+  final LakeSymbolKind? symbol;
   final String tooltip;
   final VoidCallback onPressed;
   final Color? iconColor;
@@ -378,6 +380,7 @@ class LakeDockActionButton extends StatelessWidget {
   const LakeDockActionButton({
     super.key,
     required this.icon,
+    this.symbol,
     required this.tooltip,
     required this.onPressed,
     this.iconColor,
@@ -399,52 +402,28 @@ class LakeDockActionButton extends StatelessWidget {
           onTap: onPressed,
           customBorder: const CircleBorder(),
           child: SizedBox(
-            width: 44,
-            height: 44,
+            width: 42,
+            height: 42,
             child: Center(
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: isDark
-                            ? [
-                                Colors.white.withValues(alpha: 0.13),
-                                Colors.white.withValues(alpha: 0.05),
-                              ]
-                            : [
-                                Colors.white.withValues(alpha: 0.62),
-                                const Color(0xFFE5F0FE)
-                                    .withValues(alpha: 0.36),
-                              ],
-                      ),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.14)
-                            : Colors.white.withValues(alpha: 0.80),
-                        width: 0.9,
-                      ),
-                      boxShadow: isDark
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: const Color(0xFF1B52A8)
-                                    .withValues(alpha: 0.08),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 19,
-                      color: resolvedIconColor,
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Center(
+                      child: symbol != null
+                          ? LakeSymbol(
+                              symbol!,
+                              size: 25,
+                              color: resolvedIconColor,
+                              hierarchical: true,
+                            )
+                          : Icon(
+                              icon,
+                              size: 23,
+                              color: resolvedIconColor,
+                            ),
                     ),
                   ),
                   if (indicatorDotColor != null && badgeCount == 0)

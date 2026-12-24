@@ -3,10 +3,7 @@
  *
  * 心湖的"灯火"机制——为情绪低落的用户提供免费心理咨询等关怀权益。
  *
- * 自动发放逻辑：
- * - 计算全网 7 天情绪值的 P20 百分位数作为动态阈值
- * - 用户情绪分数低于 P20 时自动发放 30 天 VIP
- * - 已有有效 VIP 的用户不重复发放
+ * 自动关怀统一由 EmotionTrackingService 处理。
  *
  * 权益体系：
  * - 基于 vip_privileges 表的 RBAC 权益控制
@@ -15,7 +12,7 @@
  * - 免费心理咨询预约（每期 VIP 1 次）
  *
  * 过期保护：有进行中的咨询预约时延长 VIP 有效期，不中断服务。
- * 兼容历史数据：expires_at < 2000-01-01 视为永久 VIP。
+ * 仅正等级且未设截止时间的账号为永久 VIP。
  */
 
 #include "infrastructure/services/VIPService.h"
@@ -30,14 +27,8 @@ using namespace heartlake::utils;
 using namespace drogon;
 
 namespace {
-constexpr std::time_t kLegacyPermanentVipCutoff = 946684800;  // 2000-01-01 00:00:00 UTC
-
-bool isLegacyPermanentVip(const std::time_t expiresAt) {
-    return expiresAt > 0 && expiresAt < kLegacyPermanentVipCutoff;
-}
-
-bool isVipActiveByExpiry(const std::time_t expiresAt) {
-    return isLegacyPermanentVip(expiresAt) || expiresAt > std::time(nullptr);
+bool isVipActiveByExpiry(std::time_t expiresAt) {
+    return expiresAt > std::time(nullptr);
 }
 
 bool resolveVipPrivilege(
@@ -46,7 +37,7 @@ bool resolveVipPrivilege(
     const std::string& privilegeKey
 ) {
     auto userResult = dbClient->execSqlSync(
-        "SELECT vip_level, vip_expires_at FROM users WHERE user_id = $1",
+        "SELECT vip_level, EXTRACT(EPOCH FROM vip_expires_at)::bigint AS vip_expires_at FROM users WHERE user_id = $1",
         userId
     );
 
@@ -55,7 +46,7 @@ bool resolveVipPrivilege(
     }
 
     const auto vipLevel = userResult[0]["vip_level"].as<int>();
-    if (vipLevel == 0) {
+    if (vipLevel <= 0) {
         return false;
     }
 
@@ -82,88 +73,6 @@ bool resolveVipPrivilege(
 }
 }  // namespace
 
-bool VIPService::checkEmotionAndGrantVIP(
-    const std::string& userId,
-    float emotionScore,
-    const std::vector<std::string>& /*emotionTags*/
-) {
-    auto dbClient = app().getDbClient();
-
-    try {
-        // 1. 检查用户是否已经是VIP
-        auto vipCheckResult = dbClient->execSqlSync(
-            "SELECT vip_level, vip_expires_at FROM users WHERE user_id = $1",
-            userId
-        );
-
-        if (vipCheckResult.size() > 0) {
-            auto vipRow = vipCheckResult[0];
-            int vipLevel = vipRow["vip_level"].as<int>();
-            if (vipLevel > 0 && !vipRow["vip_expires_at"].isNull()) {
-                auto expiresAt = vipRow["vip_expires_at"].as<std::time_t>();
-                if (isVipActiveByExpiry(expiresAt)) {
-                    LOG_DEBUG << "User " << userId << " is already VIP, skip grant";
-                    return false;
-                }
-            }
-        }
-
-        // 2. 计算全网情绪值的20%百分位数
-        auto percentileResult = dbClient->execSqlSync(
-            "SELECT percentile_cont(0.20) WITHIN GROUP (ORDER BY avg_emotion_score) as p20 "
-            "FROM user_emotion_profile "
-            "WHERE date >= CURRENT_DATE - INTERVAL '7 days' AND avg_emotion_score IS NOT NULL"
-        );
-
-        if (percentileResult.size() == 0 || percentileResult[0]["p20"].isNull()) {
-            LOG_ERROR << "Cannot calculate emotion percentile for VIP auto grant";
-            return false;
-        }
-
-        float p20Threshold = percentileResult[0]["p20"].as<float>();
-        LOG_DEBUG << "Emotion 20% percentile threshold: " << p20Threshold;
-
-        // 如果用户情绪值不在最低20%，不发放VIP
-        if (emotionScore > p20Threshold) {
-            LOG_DEBUG << "User " << userId << " emotion score " << emotionScore
-                     << " is above 20% threshold " << p20Threshold;
-            return false;
-        }
-
-        // 3. 发放VIP（30天有效期）
-        std::time_t expiresAt = std::time(nullptr) + (30 * 24 * 3600);
-
-        auto trans = dbClient->newTransaction();
-        trans->execSqlSync(
-            "UPDATE users SET vip_level = 1, vip_expires_at = to_timestamp($1), "
-            "updated_at = CURRENT_TIMESTAMP WHERE user_id = $2",
-            expiresAt,
-            userId
-        );
-
-        // 4. 记录升级日志
-        trans->execSqlSync(
-            "INSERT INTO vip_upgrade_logs (user_id, old_vip_level, new_vip_level, "
-            "upgrade_type, reason, expires_at) VALUES ($1, 0, 1, $2, $3, to_timestamp($4))",
-            userId,
-            "auto_emotion",
-            "情绪值低于全网20%，系统自动关怀",
-            expiresAt
-        );
-
-        // 5. 发送通知
-        sendVIPNotification(userId, 1, "情绪关怀");
-
-        LOG_INFO << "VIP granted to user " << userId
-                 << " due to low emotion (score: " << emotionScore << ", in bottom 20%)";
-
-        return true;
-    } catch (const std::exception& e) {
-        LOG_ERROR << "Error granting VIP to user " << userId << ": " << e.what();
-        return false;
-    }
-}
-
 bool VIPService::hasPrivilege(
     const std::string& userId,
     const std::string& privilegeKey
@@ -185,7 +94,7 @@ std::vector<std::string> VIPService::getUserPrivileges(const std::string& userId
     try {
         // 查询用户VIP等级
         auto userResult = dbClient->execSqlSync(
-            "SELECT vip_level, vip_expires_at FROM users WHERE user_id = $1",
+            "SELECT vip_level, EXTRACT(EPOCH FROM vip_expires_at)::bigint AS vip_expires_at FROM users WHERE user_id = $1",
             userId
         );
 
@@ -203,7 +112,7 @@ std::vector<std::string> VIPService::getUserPrivileges(const std::string& userId
             }
         }
 
-        if (vipLevel == 0) {
+        if (vipLevel <= 0) {
             return privileges;  // 不是VIP
         }
 
@@ -230,7 +139,7 @@ bool VIPService::isVIPExpired(const std::string& userId) {
 
     try {
         auto result = dbClient->execSqlSync(
-            "SELECT vip_level, vip_expires_at FROM users WHERE user_id = $1",
+            "SELECT vip_level, EXTRACT(EPOCH FROM vip_expires_at)::bigint AS vip_expires_at FROM users WHERE user_id = $1",
             userId
         );
 
@@ -240,7 +149,7 @@ bool VIPService::isVIPExpired(const std::string& userId) {
 
         auto row = *safeRow(result);
         int vipLevel = row["vip_level"].as<int>();
-        if (vipLevel == 0) {
+        if (vipLevel <= 0) {
             return true;  // 不是VIP
         }
 
@@ -271,152 +180,6 @@ bool VIPService::isVIPExpired(const std::string& userId) {
     }
 }
 
-bool VIPService::upgradeVIP(
-    const std::string& userId,
-    int vipLevel,
-    int durationDays,
-    const std::string& reason
-) {
-    auto dbClient = app().getDbClient();
-
-    try {
-        // 查询当前VIP等级
-        auto userResult = dbClient->execSqlSync(
-            "SELECT vip_level FROM users WHERE user_id = $1",
-            userId
-        );
-
-        if (userResult.size() == 0) {
-            LOG_ERROR << "User not found: " << userId;
-            return false;
-        }
-
-        int oldVipLevel = userResult[0]["vip_level"].as<int>();
-
-        // 计算过期时间
-        std::time_t expiresAt = std::time(nullptr) + (durationDays * 24 * 3600);
-
-        // 更新用户VIP等级
-        dbClient->execSqlSync(
-            "UPDATE users SET vip_level = $1, vip_expires_at = to_timestamp($2), "
-            "updated_at = CURRENT_TIMESTAMP WHERE user_id = $3",
-            vipLevel,
-            expiresAt,
-            userId
-        );
-
-        // 记录升级日志
-        dbClient->execSqlSync(
-            "INSERT INTO vip_upgrade_logs (user_id, old_vip_level, new_vip_level, "
-            "upgrade_type, reason, expires_at) VALUES ($1, $2, $3, $4, $5, to_timestamp($6))",
-            userId,
-            oldVipLevel,
-            vipLevel,
-            "manual",
-            reason,
-            expiresAt
-        );
-
-        // 发送通知
-        sendVIPNotification(userId, vipLevel, reason);
-
-        LOG_INFO << "User " << userId << " upgraded to VIP " << vipLevel
-                 << " for " << durationDays << " days. Reason: " << reason;
-
-        return true;
-    } catch (const std::exception& e) {
-        LOG_ERROR << "Error upgrading VIP for user " << userId << ": " << e.what();
-        return false;
-    }
-}
-
-int VIPService::batchCheckEmotionsForVIP() {
-    auto dbClient = app().getDbClient();
-
-    try {
-        auto result = dbClient->execSqlSync(
-            "SELECT user_id, COALESCE(AVG(avg_emotion_score), 0) AS avg_emotion_score "
-            "FROM user_emotion_profile "
-            "WHERE date >= CURRENT_DATE - INTERVAL '7 days' "
-            "GROUP BY user_id"
-        );
-
-        int count = 0;
-        for (const auto& row : result) {
-            const auto userId = row["user_id"].as<std::string>();
-            const auto avgEmotionScore = row["avg_emotion_score"].as<float>();
-            if (checkEmotionAndGrantVIP(userId, avgEmotionScore, {})) {
-                count++;
-            }
-        }
-        LOG_INFO << "Batch VIP emotion check completed. Granted VIP to " << count << " users.";
-        return count;
-    } catch (const std::exception& e) {
-        LOG_ERROR << "Batch VIP emotion check failed: " << e.what();
-        return 0;
-    }
-}
-
-bool VIPService::isLowEmotion(
-    float emotionScore,
-    const std::vector<std::string>& emotionTags
-) {
-    // 情绪分数低于-0.3
-    if (emotionScore < -0.3f) {
-        return true;
-    }
-
-    // 或包含负面情绪标签
-    static const std::vector<std::string> negativeEmotions = {
-        "sad", "depressed", "anxious", "lonely",
-        "hopeless", "stressed", "worried", "upset",
-        "frustrated", "angry", "fearful"
-    };
-
-    for (const auto& tag : emotionTags) {
-        if (std::find(negativeEmotions.begin(), negativeEmotions.end(), tag)
-            != negativeEmotions.end()) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-void VIPService::sendVIPNotification(
-    const std::string& userId,
-    int vipLevel,
-    const std::string& reason
-) {
-    auto dbClient = app().getDbClient();
-
-    try {
-        std::string notificationId = utils::IdGenerator::generateNotificationId();
-        std::string content;
-
-        if (reason.find("情绪") != std::string::npos || reason.find("关怀") != std::string::npos) {
-            content = "我们注意到你可能心情不太好，特别为你开通了VIP会员，希望能给你带来更好的体验和关怀 ❤️";
-        } else {
-            content = "恭喜！你已成功升级为VIP " + std::to_string(vipLevel) + " 会员！";
-        }
-
-        dbClient->execSqlSync(
-            "INSERT INTO notifications (notification_id, user_id, type, title, content, related_id) "
-            "VALUES ($1, $2, $3, $4, $5, $6)",
-            notificationId,
-            userId,
-            "system",
-            "VIP会员通知",
-            content,
-            "vip_upgrade"
-        );
-
-        LOG_DEBUG << "VIP notification sent to user " << userId;
-    } catch (const std::exception& e) {
-        LOG_ERROR << "Error sending VIP notification to user " << userId << ": " << e.what();
-    }
-}
-
 Json::Value VIPService::getVIPStatus(const std::string& userId) {
     Json::Value status;
     auto dbClient = app().getDbClient();
@@ -431,7 +194,9 @@ Json::Value VIPService::getVIPStatus(const std::string& userId) {
 
     try {
         auto result = dbClient->execSqlSync(
-            "SELECT vip_level, vip_expires_at FROM users WHERE user_id = $1",
+            "SELECT vip_level, FLOOR(EXTRACT(EPOCH FROM vip_expires_at))::bigint AS vip_expires_at, "
+            "CEIL(EXTRACT(EPOCH FROM (vip_expires_at - NOW())) / 86400)::int AS days_left "
+            "FROM users WHERE user_id = $1",
             userId
         );
 
@@ -441,7 +206,6 @@ Json::Value VIPService::getVIPStatus(const std::string& userId) {
 
         auto row = *safeRow(result);
         int vipLevel = row["vip_level"].as<int>();
-        status["vip_level"] = vipLevel;
 
         if (vipLevel > 0) {
             if (row["vip_expires_at"].isNull()) {
@@ -449,24 +213,17 @@ Json::Value VIPService::getVIPStatus(const std::string& userId) {
                 status["is_permanent"] = true;
             } else {
                 auto expiresAt = row["vip_expires_at"].as<std::time_t>();
-                if (isLegacyPermanentVip(expiresAt)) {
+                const int daysLeft = row["days_left"].as<int>();
+                if (daysLeft > 0) {
                     status["is_vip"] = true;
-                    status["is_permanent"] = true;
-                } else {
-                    const auto now = std::time(nullptr);
-                    status["is_vip"] = (expiresAt > now);
                     status["expires_at"] = static_cast<Json::Int64>(expiresAt);
-                    status["is_permanent"] = false;
-
-                    const auto secondsLeft = expiresAt - now;
-                    const int daysLeft = secondsLeft > 0
-                        ? static_cast<int>((secondsLeft + (24 * 3600) - 1) / (24 * 3600))
-                        : 0;
                     status["days_left"] = daysLeft;
                 }
             }
         }
 
+        if (!status["is_vip"].asBool()) return status;
+        status["vip_level"] = vipLevel;
         // 获取用户的所有权益
         auto privileges = getUserPrivileges(userId);
         privilegesArray = Json::Value(Json::arrayValue);
@@ -571,34 +328,17 @@ float VIPService::getAICommentFrequency(const std::string& userId) {
     }
 }
 
+static bool hasQuota(const orm::DbClientPtr& dbClient, const std::string& userId) {
+    if (!resolveVipPrivilege(dbClient, userId, "free_counseling")) return false;
+    auto used = dbClient->execSqlSync(
+        "SELECT 1 FROM counseling_appointments WHERE user_id=$1 AND is_free_vip "
+        "AND created_at >= NOW() - INTERVAL '30 days' LIMIT 1", userId);
+    return used.empty();
+}
+
 bool VIPService::hasFreeCounselingQuota(const std::string& userId) {
-    auto dbClient = app().getDbClient();
-
     try {
-        // 1. 检查用户是否有免费咨询权益
-        if (!resolveVipPrivilege(dbClient, userId, "free_counseling")) {
-            return false;
-        }
-
-        // 2. 检查是否已经使用过免费额度
-        auto usageResult = dbClient->execSqlSync(
-            "SELECT COUNT(*) as count FROM counseling_appointments "
-            "WHERE user_id = $1 AND is_free_vip = true "
-            "AND created_at >= ("
-            "  SELECT CASE "
-            "    WHEN vip_expires_at IS NULL OR vip_expires_at < to_timestamp(946684800) "
-            "      THEN NOW() - INTERVAL '30 days' "
-            "    ELSE vip_expires_at - INTERVAL '30 days' "
-            "  END "
-            "  FROM users WHERE user_id = $1"
-            ")",
-            userId
-        );
-
-        int usedCount = safeCount(usageResult, "count");
-
-        // VIP用户有1次免费咨询机会
-        return usedCount < 1;
+        return hasQuota(app().getDbClient(), userId);
     } catch (const std::exception& e) {
         LOG_ERROR << "Error checking free counseling quota for user " << userId << ": " << e.what();
         return false;
@@ -613,34 +353,34 @@ std::string VIPService::bookCounseling(
     auto dbClient = app().getDbClient();
 
     try {
-        // 1. 如果是免费VIP预约，检查额度
-        if (isFreeVIP && !hasFreeCounselingQuota(userId)) {
-            LOG_WARN << "User " << userId << " has no free counseling quota";
-            return "";
+        auto tx = dbClient->newTransaction();
+        if (isFreeVIP) {
+            // 先取行锁，再用新的 READ COMMITTED 快照检查，避免并发重复预约。
+            tx->execSqlSync("SELECT user_id FROM users WHERE user_id=$1 FOR UPDATE", userId);
+            if (!hasQuota(tx, userId)) return "";
         }
 
         // 2. 生成预约ID
         std::string appointmentId = "appt_" + utils::IdGenerator::generateNotificationId().substr(6);
 
         // 3. 创建预约记录
-        dbClient->execSqlSync(
+        tx->execSqlSync(
             "INSERT INTO counseling_appointments "
             "(appointment_id, user_id, appointment_time, status, is_free_vip) "
-            "VALUES ($1, $2, $3::timestamp, 'scheduled', $4)",
+            "VALUES ($1, $2, $3::timestamptz, 'scheduled', $4)",
             appointmentId,
             userId,
             appointmentTime,
             isFreeVIP
         );
 
-        // 4. 如果是免费VIP预约，记录权益使用
         if (isFreeVIP) {
-            Json::Value meta;
-            meta["appointment_id"] = appointmentId;
-            Json::StreamWriterBuilder writer;
-            writer["indentation"] = "";
-            checkAndRecordPrivilegeUsage(userId, "free_counseling",
-                Json::writeString(writer, meta));
+            tx->execSqlSync(
+                "INSERT INTO vip_privilege_usage(user_id,privilege_key,usage_count,metadata) "
+                "VALUES ($1,'free_counseling',1,jsonb_build_object('appointment_id',$2::text)) "
+                "ON CONFLICT(user_id,privilege_key) DO UPDATE SET usage_count=1, "
+                "metadata=EXCLUDED.metadata, created_at=NOW(), last_used_at=NOW()",
+                userId, appointmentId);
         }
 
         // 5. 发送预约确认通知
@@ -649,7 +389,7 @@ std::string VIPService::bookCounseling(
             ? "您的VIP免费心理咨询已预约成功！预约时间：" + appointmentTime
             : "您的心理咨询已预约成功！预约时间：" + appointmentTime;
 
-        dbClient->execSqlSync(
+        tx->execSqlSync(
             "INSERT INTO notifications (notification_id, user_id, type, title, content, related_id) "
             "VALUES ($1, $2, 'system', '预约确认', $3, $4)",
             notificationId,

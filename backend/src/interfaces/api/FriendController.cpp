@@ -224,6 +224,10 @@ void FriendController::getFriends(
             item["user_id"] = peer.userId;
             item["username"] = peer.username;
             item["nickname"] = peer.nickname;
+            item["avatar_url"] = peer.avatarUrl;
+            item["avatarUrl"] = peer.avatarUrl;
+            item["is_anonymous"] = peer.isAnonymous;
+            item["is_identity_visible"] = true;
             item["status"] = "intimacy_auto";
             item["intimacy_score"] = peer.intimacyScore;
             item["intimacy_level"] = peer.intimacyLevel;
@@ -348,14 +352,17 @@ void FriendController::sendMessage(
                 co_return;
             }
 
+            const auto notificationId = IdGenerator::generateNotificationId();
             auto saved = co_await db->execSqlCoro(
                 "WITH sent AS ("
                 "INSERT INTO friend_messages(sender_id,receiver_id,content,client_message_id,media_id) "
                 "SELECT $1::varchar,$2::varchar,$3::text,NULLIF($4,''),NULLIF($5,'') "
                 "WHERE $5='' OR EXISTS (SELECT 1 FROM media_uploads WHERE media_id=$5 AND owner_id=$1) "
-                "ON CONFLICT (sender_id,client_message_id) DO NOTHING RETURNING *) "
+                "ON CONFLICT (sender_id,client_message_id) DO NOTHING RETURNING *), "
+                "notice AS (INSERT INTO notifications(notification_id,user_id,type,title,content,related_id,related_type,created_at) "
+                "SELECT $6,receiver_id,'message','新私信','你收到了一条新私信',sender_id,'user',created_at FROM sent) "
                 "SELECT m.*,u.path,u.media_type,u.size_bytes FROM sent m LEFT JOIN media_uploads u USING(media_id)",
-                userId, friendId, content, clientId, mediaId);
+                userId, friendId, content, clientId, mediaId, notificationId);
             const bool inserted = !saved.empty();
             if (!inserted && !clientId.empty()) {
                 // 冲突后使用新语句快照读取并发事务提交的原消息。
@@ -376,6 +383,15 @@ void FriendController::sendMessage(
             }
             if (inserted) {
                 try {
+                    Json::Value notice;
+                    notice["notification_id"] = notificationId;
+                    notice["notification_type"] = "message";
+                    notice["content"] = "你收到了一条新私信";
+                    notice["related_id"] = userId;
+                    notice["related_type"] = "user";
+                    notice["created_at"] = data["created_at"];
+                    BroadcastWebSocketController::sendToUser(
+                        friendId, buildRealtimeEvent("new_notification", std::move(notice)));
                     auto event = data;
                     event["friend_id"] = userId;
                     event["peer_id"] = userId;
@@ -410,8 +426,11 @@ void FriendController::getMessages(
     }
     auto userId = *userIdOpt;
 
-    // BUG-7 修复：将嵌套回调改为协程模式，避免回调嵌套导致的连接池竞争和潜在死锁
-    drogon::async_run([userId, friendId, callback]() -> drogon::Task<void> {
+    const auto [page, size] = safePagination(req, 1, 50);
+    // 旧客户端没有翻页入口，保留之前的默认窗口。
+    const int limit = req->getParameter("page").empty() &&
+                      req->getParameter("page_size").empty() ? 200 : size;
+    drogon::async_run([userId, friendId, callback, page, limit]() -> drogon::Task<void> {
         try {
             auto db = drogon::app().getDbClient("default");
             auto access = co_await db->execSqlCoro(kConversationAccess, userId, friendId);
@@ -431,20 +450,23 @@ void FriendController::getMessages(
             }
 
             auto r = co_await db->execSqlCoro(
-                "SELECT recent.*, u.path, u.media_type, u.size_bytes FROM ("
-                "SELECT m.*, COUNT(*) OVER() AS total FROM friend_messages m "
+                "WITH history AS NOT MATERIALIZED (SELECT m.* FROM friend_messages m "
                 "WHERE LEAST(sender_id, receiver_id)=LEAST($1::varchar,$2::varchar) "
                 "AND GREATEST(sender_id, receiver_id)=GREATEST($1::varchar,$2::varchar) "
-                "ORDER BY created_at DESC, id DESC LIMIT 200) recent "
-                "LEFT JOIN media_uploads u USING(media_id) ORDER BY created_at ASC, id ASC",
-                userId, friendId);
+                "), recent AS (SELECT * FROM history ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4) "
+                "SELECT recent.*, totals.total, u.path, u.media_type, u.size_bytes "
+                "FROM (SELECT COUNT(*) AS total FROM history) totals LEFT JOIN recent ON TRUE "
+                "LEFT JOIN media_uploads u USING(media_id) ORDER BY recent.created_at ASC, recent.id ASC",
+                userId, friendId, int64_t(limit), int64_t(page-1)*limit);
             Json::Value messages(Json::arrayValue);
-            for (const auto& row : r) messages.append(messagePayload(row));
+            for (const auto& row : r) {
+                if (!row["id"].isNull()) messages.append(messagePayload(row));
+            }
             callback(ResponseUtil::success(
                 ResponseUtil::buildCollectionPayload(
                     "messages",
                     messages,
-                    r.empty() ? 0 : r[0]["total"].as<int>(), 1, 200
+                    r.empty() ? 0 : r[0]["total"].as<int>(), page, limit
                 )
             ));
         } catch (const std::exception& e) {

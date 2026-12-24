@@ -36,7 +36,11 @@ abstract class RoomSubscriptionClient extends RealtimeClient {
 class WebSocketManager implements RoomSubscriptionClient {
   static final WebSocketManager _instance = WebSocketManager._internal();
   factory WebSocketManager() => _instance;
-  WebSocketManager._internal();
+  WebSocketManager._internal() : _background = false;
+
+  // 独立引擎无法同步界面引擎内存中的续期令牌，重连时从安全存储读取。
+  WebSocketManager.background() : _background = true;
+  final bool _background;
 
   WebSocketChannel? _channel;
   final Map<String, List<void Function(Map<String, dynamic>)>> _listeners = {};
@@ -138,14 +142,15 @@ class WebSocketManager implements RoomSubscriptionClient {
       return _connectCompleter!.future;
     }
 
-    _connectCompleter = Completer<bool>();
+    final attempt = _connectCompleter = Completer<bool>();
     _authReadyCompleter = Completer<bool>();
 
     try {
       // 优先使用内存态 token，SecureStorage 在 Web 端可能读到旧值
       _shouldReconnect = true;
-      var token = _normalizeToken(ApiClient().token);
+      String? token = _background ? null : _normalizeToken(ApiClient().token);
       token ??= _normalizeToken(await StorageUtil.getToken());
+      if (_connectCompleter != attempt) return false;
       if (token == null || token.isEmpty) {
         // 登录态未就绪，延迟重连
         _scheduleReconnect();
@@ -161,16 +166,23 @@ class WebSocketManager implements RoomSubscriptionClient {
         },
       );
 
-      _channel = WebSocketChannel.connect(uri);
-      _channel!.stream.listen(_onMessage,
-          onError: _onError, onDone: _onDone, cancelOnError: false);
+      final channel = _channel = WebSocketChannel.connect(uri);
+      // 切换账号或刷新令牌后，旧连接迟到的结束事件不能覆盖新连接。
+      channel.stream.listen((message) {
+        if (_channel == channel) _onMessage(message);
+      }, onError: (Object error) {
+        if (_channel == channel) _onError(error);
+      }, onDone: () {
+        if (_channel == channel) _onDone();
+      }, cancelOnError: false);
 
       final ready = await _authReadyCompleter!.future.timeout(
         const Duration(seconds: 6),
         onTimeout: () => false,
       );
-      if (_connectCompleter != null && !_connectCompleter!.isCompleted) {
-        _connectCompleter!.complete(ready);
+      if (_connectCompleter != attempt) return false;
+      if (!attempt.isCompleted) {
+        attempt.complete(ready);
       }
       if (!ready) {
         _closeConnection(allowReconnect: true);
@@ -178,6 +190,7 @@ class WebSocketManager implements RoomSubscriptionClient {
       }
       return ready;
     } catch (e) {
+      if (_connectCompleter != attempt) return false;
       reportAppError(
         e,
         StackTrace.current,
@@ -205,6 +218,8 @@ class WebSocketManager implements RoomSubscriptionClient {
     _shouldReconnect = allowReconnect;
     _isConnected = false;
     _lastPongTime = null;
+    final pending = _connectCompleter;
+    if (pending != null && !pending.isCompleted) pending.complete(false);
     _connectCompleter = null;
     if (_authReadyCompleter != null && !_authReadyCompleter!.isCompleted) {
       _authReadyCompleter!.complete(false);

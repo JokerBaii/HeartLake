@@ -676,10 +676,11 @@ void UserController::getUserInfo(
     const auto profile = service->getUserProfile(userId);
 
     Json::Value user;
+    const bool targetAnonymous = profile.get("is_anonymous", true).asBool();
     user["user_id"] = profile.get("user_id", "").asString();
     user["username"] = profile.get("username", "").asString();
     user["nickname"] = profile.get("nickname", "").asString();
-    user["is_anonymous"] = profile.get("is_anonymous", true).asBool();
+    user["is_anonymous"] = targetAnonymous;
     user["created_at"] = profile.get("created_at", "").asString();
     user["avatar_url"] = profile.get("avatar_url", "").asString();
     user["bio"] = profile.get("bio", "").asString();
@@ -689,8 +690,10 @@ void UserController::getUserInfo(
     user["is_friend"] = false;
     user["can_chat"] = false;
 
-    if (auto currentUserIdOpt = Validator::getUserId(req);
-        currentUserIdOpt && *currentUserIdOpt != userId) {
+    auto currentUserIdOpt = Validator::getUserId(req);
+    const bool isSelf = currentUserIdOpt && *currentUserIdOpt == userId;
+    bool isFriend = false;
+    if (currentUserIdOpt && !isSelf) {
       auto &intimacy =
           heartlake::infrastructure::IntimacyService::getInstance();
       const double intimacyScore =
@@ -704,6 +707,17 @@ void UserController::getUserInfo(
       user["intimacy_label"] = intimacyLevelZhForUser(intimacyLevel);
       user["is_friend"] = canChat;
       user["can_chat"] = canChat;
+      isFriend = canChat;
+    }
+
+    // 公开身份全平台可见；匿名身份仅本人或已成好友可见真实头像与网名
+    const bool identityVisible = isSelf || isFriend || !targetAnonymous;
+    user["is_identity_visible"] = identityVisible;
+    if (!identityVisible) {
+      user["username"] = "";
+      user["nickname"] = "匿名旅人";
+      user["avatar_url"] = "";
+      user["bio"] = "";
     }
 
     callback(ResponseUtil::success(user));

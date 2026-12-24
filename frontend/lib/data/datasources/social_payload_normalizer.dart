@@ -1,3 +1,4 @@
+import '../../utils/message_time.dart';
 import '../../utils/payload_contract.dart';
 
 Map<String, dynamic> _asMap(Map raw) =>
@@ -621,6 +622,17 @@ Map<String, dynamic> normalizeNotificationPayload(Map raw) {
   if (isRead != null) {
     item['is_read'] = isRead;
     item['isRead'] = isRead;
+  }
+
+  final created = parseMessageTime(item['created_at']) ??
+      parseMessageTime(item['createdAt']) ??
+      parseMessageTime(item['timestamp']);
+  item['created_at'] = item['createdAt'] = created?.toIso8601String();
+  final count = _toInt(_firstValue(item, const ['unread_count', 'unreadCount']));
+  if (count != null && count >= 0) {
+    item['unread_count'] = count;
+  } else {
+    item.remove('unread_count');
   }
 
   return item;

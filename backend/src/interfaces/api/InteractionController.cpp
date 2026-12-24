@@ -66,7 +66,6 @@ void InteractionController::createRipple(
         notifyMsg["stone_id"] = stoneId;
         notifyMsg["related_id"] = stoneId;
         notifyMsg["related_type"] = "stone";
-        notifyMsg["is_read"] = false;
         notifyMsg["from_user_id"] = userId;
         notifyMsg["ripple_count"] = rippleCount;
         BroadcastWebSocketController::sendToUser(
@@ -228,7 +227,6 @@ void InteractionController::createBoat(
         notifyMsg["boat_id"] = result["boat_id"].asString();
         notifyMsg["related_id"] = result["boat_id"].asString();
         notifyMsg["related_type"] = "boat";
-        notifyMsg["is_read"] = false;
         notifyMsg["from_user_id"] = userId;
         notifyMsg["boat_count"] = boatCount;
         BroadcastWebSocketController::sendToUser(
@@ -360,52 +358,6 @@ void InteractionController::getNotifications(
   }
 }
 
-void InteractionController::markNotificationRead(
-    const HttpRequestPtr &req,
-    std::function<void(const HttpResponsePtr &)> &&callback,
-    const std::string &notificationId) {
-  auto userIdOpt = Validator::getUserId(req);
-  if (!userIdOpt) {
-    callback(ResponseUtil::unauthorized("未登录"));
-    return;
-  }
-  auto userId = *userIdOpt;
-  try {
-    auto service = getInteractionService();
-    service->markNotificationRead(notificationId, userId);
-
-    callback(ResponseUtil::success(Json::Value(), "标记已读成功"));
-
-  } catch (const std::runtime_error &e) {
-    LOG_ERROR << "Error in markNotificationRead: " << e.what();
-    callback(ResponseUtil::error(400, e.what()));
-  } catch (const std::exception &e) {
-    LOG_ERROR << "Unexpected error in markNotificationRead: " << e.what();
-    callback(ResponseUtil::internalError("标记已读失败"));
-  }
-}
-
-void InteractionController::markAllNotificationsRead(
-    const HttpRequestPtr &req,
-    std::function<void(const HttpResponsePtr &)> &&callback) {
-  auto userIdOpt = Validator::getUserId(req);
-  if (!userIdOpt) {
-    callback(ResponseUtil::unauthorized("未登录"));
-    return;
-  }
-  auto userId = *userIdOpt;
-  try {
-    auto service = getInteractionService();
-    service->markAllNotificationsRead(userId);
-
-    callback(ResponseUtil::success(Json::Value(), "全部标记已读成功"));
-
-  } catch (const std::exception &e) {
-    LOG_ERROR << "Error in markAllNotificationsRead: " << e.what();
-    callback(ResponseUtil::internalError("全部标记已读失败"));
-  }
-}
-
 void InteractionController::getUnreadCount(
     const HttpRequestPtr &req,
     std::function<void(const HttpResponsePtr &)> &&callback) {
@@ -414,31 +366,10 @@ void InteractionController::getUnreadCount(
     callback(ResponseUtil::unauthorized("未登录"));
     return;
   }
-  auto userId = *userIdOpt;
-  try {
-    auto dbClient = drogon::app().getDbClient("default");
-    auto result = dbClient->execSqlSync(
-        "SELECT COUNT(*) as unread_count FROM notifications "
-        "WHERE user_id = $1 AND is_read = false",
-        userId);
-
-    int unreadCount = 0;
-    if (auto rowOpt = safeRow(result)) {
-      unreadCount = (*rowOpt)["unread_count"].as<int>();
-    }
-
-    Json::Value response;
-    response["unread_count"] = unreadCount;
-
-    callback(ResponseUtil::success(response));
-
-  } catch (const std::runtime_error &e) {
-    LOG_ERROR << "Error in getUnreadCount: " << e.what();
-    callback(ResponseUtil::error(401, e.what()));
-  } catch (const std::exception &e) {
-    LOG_ERROR << "Unexpected error in getUnreadCount: " << e.what();
-    callback(ResponseUtil::internalError("获取未读数量失败"));
-  }
+  // 兼容仍轮询角标的旧客户端。
+  Json::Value response;
+  response["unread_count"] = 0;
+  callback(ResponseUtil::success(response));
 }
 
 // ==================== 连接相关 ====================

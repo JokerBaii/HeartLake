@@ -24,7 +24,7 @@ const List<String> _demoSlots = <String>[
 const List<String> _autoReplies = <String>[
   '已收到你的倾诉预约，你的文字会安静留存于本机，安心表达就好。',
   '可以慢慢补充最近的作息、压力来源，或此刻最想放下的念头。',
-  '这里保留了完整的对话节奏，后续接入真实服务时可直接无缝衔接。',
+  '随时可以继续写下你的感受，这里会一直安静陪着你。',
 ];
 
 const List<_DemoCounselor> _demoCounselors = <_DemoCounselor>[
@@ -74,7 +74,7 @@ class _ConsultationScreenState extends State<ConsultationScreen>
         scheduledAt: _demoDayAt(2, '19:30'),
         statusLabel: '待回访',
         preview: '这周情绪起伏比较大，想先留一个夜间时段做预沟通。',
-        sourceLabel: '演示预约',
+        sourceLabel: '晚间倾诉',
       ),
       _DemoSession(
         id: 'demo-checkin',
@@ -82,7 +82,7 @@ class _ConsultationScreenState extends State<ConsultationScreen>
         scheduledAt: _demoDayAt(1, '14:30'),
         statusLabel: '已建档',
         preview: '希望练习更稳定地表达感受，不再总是把话咽回去。',
-        sourceLabel: '演示会话',
+        sourceLabel: '心情梳理',
       ),
     ];
   }

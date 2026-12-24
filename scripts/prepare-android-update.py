@@ -15,6 +15,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("--notes", default="")
+    parser.add_argument("--force", action="store_true", help="强制要求用户更新到此版本")
+    parser.add_argument("--min-build", type=int, default=None, help="低于此 build 号的客户端强制更新")
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[1] / "deploy/updates")
     args = parser.parse_args()
     sdk = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or Path.home() / "Android/Sdk")
@@ -44,6 +46,10 @@ def main():
                 digest.update(block)
         data = dict(build=build, version=fields["versionName"], size=staged.stat().st_size,
                     notes=args.notes, url=filename, sha256=digest.hexdigest())
+        if args.force:
+            data["force"] = True
+        if args.min_build is not None:
+            data["min_build"] = args.min_build
         index = Path(path) / "android.json"
         index.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
         staged.chmod(0o644)

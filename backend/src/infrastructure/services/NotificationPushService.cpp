@@ -65,8 +65,8 @@ Json::Value NotificationMessage::toRealtimePayload() const {
     payload["related_id"] = relatedId;
     payload["target_id"] = relatedId;
     payload["related_type"] = relatedType;
-    payload["is_read"] = isRead;
     payload["timestamp"] = static_cast<Json::Int64>(timestamp);
+    payload["created_at"] = payload["timestamp"];
     payload["extra_data"] = extraData;
     mergeRealtimeFields(payload, extraData);
     return payload;
@@ -81,18 +81,15 @@ bool NotificationPushService::push(NotificationMessage notification) {
     if (notification.notificationId.empty()) {
         notification.notificationId = heartlake::utils::IdGenerator::generateNotificationId();
     }
-    if (notification.timestamp <= 0) {
-        notification.timestamp = static_cast<int64_t>(std::time(nullptr));
-    }
-
     const auto notificationType = notificationTypeToStorage(notification.type);
     auto db = drogon::app().getDbClient("default");
 
     try {
-        db->execSqlSync(
+        auto inserted = db->execSqlSync(
             "INSERT INTO notifications "
             "(notification_id, user_id, type, title, content, related_id, related_type, is_read, created_at) "
-            "VALUES ($1, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), NULLIF($7, ''), $8, TO_TIMESTAMP($9))",
+            "VALUES ($1, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), NULLIF($7, ''), $8, NOW()) "
+            "RETURNING floor(EXTRACT(EPOCH FROM created_at))::bigint AS ts",
             notification.notificationId,
             notification.userId,
             notificationType,
@@ -100,17 +97,10 @@ bool NotificationPushService::push(NotificationMessage notification) {
             notification.content,
             notification.relatedId,
             notification.relatedType,
-            notification.isRead,
-            notification.timestamp);
-
-        auto unreadResult = db->execSqlSync(
-            "SELECT COUNT(*)::INTEGER AS unread_count "
-            "FROM notifications WHERE user_id = $1 AND is_read = false",
-            notification.userId);
+            notification.isRead);
+        notification.timestamp = inserted[0]["ts"].as<int64_t>();
 
         auto payload = notification.toRealtimePayload();
-        payload["unread_count"] =
-            unreadResult.empty() ? 0 : unreadResult[0]["unread_count"].as<int>();
         payload["type"] = "new_notification";
         heartlake::controllers::BroadcastWebSocketController::sendToUser(
             notification.userId, payload);

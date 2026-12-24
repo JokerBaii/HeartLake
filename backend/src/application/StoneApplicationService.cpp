@@ -19,7 +19,6 @@
 #include "infrastructure/cache/RedisCache.h"
 #include "infrastructure/services/EmotionTrackingService.h"
 #include "infrastructure/services/NotificationPushService.h"
-#include "infrastructure/services/VIPService.h"
 #include "infrastructure/services/WarmQuoteService.h"
 #include "interfaces/api/BroadcastWebSocketController.h"
 #include "utils/AdminRealtimeNotifier.h"
@@ -374,12 +373,6 @@ Json::Value StoneApplicationService::publishStone(
       auto sentiment = aiEngine.analyzeSentimentLocal(content);
       emotionTracker.recordEmotion(userId, sentiment.score, content);
 
-      // 情绪明显偏负时触发自动赠灯判定（VIPService
-      // 内部会做全局20%阈值与重复发放保护）
-      if (sentiment.score < -0.1f) {
-        heartlake::services::VIPService::checkEmotionAndGrantVIP(
-            userId, sentiment.score, {});
-      }
     } catch (const std::exception &e) {
       LOG_WARN << "EmotionTracking recordEmotion failed for user: " << userId
                << ": " << e.what();
@@ -814,7 +807,7 @@ void StoneApplicationService::processStoneAsync(const std::string &stoneId,
       auto msg = heartlake::infrastructure::WarmQuoteService::getInstance()
                      .getQuoteForScene(scene);
       heartlake::services::NotificationPushService::getInstance()
-          .pushSystemNotice(userId, msg.title, msg.content);
+          .pushSystemNotice(userId, msg.needVipGuide ? "温馨提醒" : msg.title, msg.content);
     }
   });
 

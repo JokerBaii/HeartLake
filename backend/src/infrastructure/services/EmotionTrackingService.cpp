@@ -13,7 +13,6 @@
  */
 
 #include "infrastructure/services/EmotionTrackingService.h"
-#include "infrastructure/services/VIPService.h"
 #include "infrastructure/services/WarmQuoteService.h"
 #include "infrastructure/services/NotificationPushService.h"
 #include "utils/IdentityShadowMap.h"
@@ -67,7 +66,8 @@ void EmotionTrackingService::scanLoop() {
 }
 
 void EmotionTrackingService::scanOnce() {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    std::unique_lock<std::mutex> scanLock(scanMutex_, std::try_to_lock);
+    if (!scanLock) return;
     auto db = drogon::app().getDbClient("default");
 
     // 30天数据自动清理
@@ -120,7 +120,7 @@ void EmotionTrackingService::recordEmotion(const std::string& userId, float scor
 }
 
 EmotionTrackingResult EmotionTrackingService::checkUserBurden(const std::string& userId) {
-    EmotionTrackingResult result;
+    EmotionTrackingResult result{};
     result.userId = userId;
     result.isExtremelyBurdened = false;
 
@@ -129,8 +129,8 @@ EmotionTrackingResult EmotionTrackingService::checkUserBurden(const std::string&
         // 使用 make_interval 参数化查询，避免 SQL 字符串拼接
         auto queryResult = db->execSqlSync(
             "SELECT "
-            "COUNT(*) FILTER (WHERE base_score < 0) as post_count, "
-            "AVG(CASE WHEN base_score < 0 THEN base_score END) as avg_score "
+            "COUNT(*) FILTER (WHERE base_score >= -1 AND base_score < 0) as post_count, "
+            "AVG(CASE WHEN base_score >= -1 AND base_score < 0 THEN base_score END) as avg_score "
             "FROM ("
             "  SELECT COALESCE(emotion_score, sentiment_score, "
             "    CASE COALESCE(mood_type, 'neutral') "
@@ -147,7 +147,7 @@ EmotionTrackingResult EmotionTrackingService::checkUserBurden(const std::string&
             "      ELSE 0.0 END"
             "  ) as base_score "
             "  FROM stones WHERE user_id = $1 "
-            "  AND created_at > NOW() - make_interval(hours => $2) "
+            "  AND created_at BETWEEN NOW() - make_interval(hours => $2) AND NOW() "
             "  AND status = 'published' AND deleted_at IS NULL"
             ") score_view",
             userId, TRACKING_HOURS
@@ -173,34 +173,34 @@ EmotionTrackingResult EmotionTrackingService::checkUserBurden(const std::string&
 void EmotionTrackingService::triggerIntervention(const EmotionTrackingResult& result) {
     auto db = drogon::app().getDbClient("default");
 
-    // 检查72小时内是否已干预过
+    // 仅定时扫描可自动赠灯。行锁和条件更新保证并发扫描只有一次成功，
+    // 发放、升级日志和干预日志随同一 SQL 提交后才推送。
     try {
-        auto check = db->execSqlSync(
-            "SELECT id FROM intervention_log WHERE user_id = $1 "
-            "AND created_at > NOW() - INTERVAL '72 hours'",
-            result.userId
-        );
-        if (!check.empty()) {
-            return; // 已干预，跳过
-        }
+        auto granted = db->execSqlSync(R"SQL(
+            WITH candidate AS (
+                SELECT user_id, vip_level FROM users
+                WHERE user_id = $1 AND status = 'active'
+                  AND created_at <= NOW() - INTERVAL '72 hours'
+                  AND (vip_level = 0 OR vip_expires_at <= NOW())
+                  AND NOT EXISTS (SELECT 1 FROM intervention_log
+                      WHERE user_id = $1 AND created_at > NOW() - INTERVAL '72 hours')
+                FOR UPDATE
+            ), granted AS (
+                UPDATE users u SET vip_level = 1, vip_expires_at = NOW() + INTERVAL '7 days',
+                    updated_at = NOW() FROM candidate c WHERE u.user_id = c.user_id
+                RETURNING u.user_id, c.vip_level AS old_level, u.vip_expires_at
+            ), logged AS (
+                INSERT INTO vip_upgrade_logs(user_id,old_vip_level,new_vip_level,upgrade_type,reason,expires_at)
+                SELECT user_id,old_level,1,'auto_emotion','extreme_burden_lamp',vip_expires_at FROM granted
+                RETURNING user_id
+            )
+            INSERT INTO intervention_log(user_id,reason) SELECT user_id,$2 FROM logged RETURNING id
+        )SQL", result.userId, result.triggerReason);
+        if (granted.empty()) return;
     } catch (const std::exception& e) {
-        LOG_WARN << "Intervention check query failed: " << e.what();
+        LOG_ERROR << "Intervention failed: " << e.what();
+        return;
     }
-
-    LOG_WARN << "Extreme burden detected for user: " << result.userId << " - " << result.triggerReason;
-
-    // 记录干预
-    try {
-        db->execSqlSync(
-            "INSERT INTO intervention_log (user_id, reason, created_at) VALUES ($1, $2, NOW())",
-            result.userId, result.triggerReason
-        );
-    } catch (const std::exception& e) {
-        LOG_WARN << "Intervention log insert failed: " << e.what();
-    }
-
-    // 自动发放灯（免费心理咨询权限）
-    services::VIPService::upgradeVIP(result.userId, 1, 7, "extreme_burden_lamp");
 
     // 获取个性化暖心语录
     auto warmMsg = WarmQuoteService::getInstance().getQuoteForBurden(result.avgNegativeScore);
@@ -215,7 +215,7 @@ void EmotionTrackingService::triggerIntervention(const EmotionTrackingResult& re
 
     std::function<void(const EmotionTrackingResult&)> callback;
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        std::lock_guard<std::mutex> lock(mutex_);
         callback = triggerCallback_;
     }
     if (callback) {
@@ -224,7 +224,7 @@ void EmotionTrackingService::triggerIntervention(const EmotionTrackingResult& re
 }
 
 void EmotionTrackingService::setTriggerCallback(std::function<void(const EmotionTrackingResult&)> callback) {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(mutex_);
     triggerCallback_ = std::move(callback);
 }
 

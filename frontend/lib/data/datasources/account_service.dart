@@ -305,6 +305,7 @@ class AccountService extends BaseService {
     'bio',
     'avatar',
     'avatar_url',
+    'is_anonymous',
     'gender',
     'birthday',
     'location',

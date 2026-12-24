@@ -6,9 +6,8 @@
  * 体现"越需要帮助的人越应该获得更多资源"的产品理念。
  *
  * 核心功能：
- *   - 情绪驱动升级：基于 emotionScore 阈值自动触发 VIP 赠送
+ *   - 情绪驱动升级：由 EmotionTrackingService 统一评估持续低落
  *   - 权益管理：按 privilegeKey 粒度控制各项特权的使用与配额
- *   - 批量扫描：定时任务批量检测用户情绪状态，触发自动升级
  *   - 咨询预约：VIP 用户可使用免费额度预约心理咨询
  *
  * @note 全部方法为 static，无状态设计，数据持久化依赖 Drogon ORM。
@@ -32,20 +31,6 @@ namespace services {
  */
 class VIPService {
 public:
-    /**
-     * 检查用户情绪并可能自动赠送VIP
-     *
-     * @param userId 用户ID
-     * @param emotionScore 情绪分数 (-1到1，负数表示负面情绪)
-     * @param emotionTags 情绪标签数组
-     * @return 是否成功赠送VIP
-     */
-    static bool checkEmotionAndGrantVIP(
-        const std::string& userId,
-        float emotionScore,
-        const std::vector<std::string>& emotionTags
-    );
-
     /**
      * 检查用户是否有特定VIP特权
      *
@@ -73,29 +58,6 @@ public:
      * @return 是否过期
      */
     static bool isVIPExpired(const std::string& userId);
-
-    /**
-     * 手动升级用户VIP
-     *
-     * @param userId 用户ID
-     * @param vipLevel VIP等级
-     * @param durationDays 有效期（天）
-     * @param reason 升级原因
-     * @return 是否成功
-     */
-    static bool upgradeVIP(
-        const std::string& userId,
-        int vipLevel,
-        int durationDays,
-        const std::string& reason
-    );
-
-    /**
-     * 批量检查用户情绪并自动赠送VIP
-     *
-     * @return 成功赠送的用户数量
-     */
-    static int batchCheckEmotionsForVIP();
 
     /**
      * 获取用户VIP状态信息
@@ -147,32 +109,6 @@ public:
         const std::string& userId,
         const std::string& appointmentTime,
         bool isFreeVIP = false
-    );
-
-private:
-    /**
-     * 判断是否为负面情绪
-     *
-     * @param emotionScore 情绪分数
-     * @param emotionTags 情绪标签
-     * @return 是否为负面情绪
-     */
-    static bool isLowEmotion(
-        float emotionScore,
-        const std::vector<std::string>& emotionTags
-    );
-
-    /**
-     * 发送VIP升级通知
-     *
-     * @param userId 用户ID
-     * @param vipLevel VIP等级
-     * @param reason 升级原因
-     */
-    static void sendVIPNotification(
-        const std::string& userId,
-        int vipLevel,
-        const std::string& reason
     );
 };
 

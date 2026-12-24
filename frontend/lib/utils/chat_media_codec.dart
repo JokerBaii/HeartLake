@@ -1,7 +1,7 @@
 // 聊天富媒体消息编解码器
 //
 // 在不破坏既有 friend_messages 文本协议与 XSS 过滤的前提下，
-// 将图片、视频、语音消息无损编码进消息内容并在客户端解析渲染。
+// 将图片（含自然宽高）、视频、语音消息无损编码进消息内容并在客户端解析渲染。
 
 enum ChatMediaType {
   text,
@@ -16,6 +16,8 @@ class ChatMediaPayload {
   final String? url;
   final String? fileName;
   final int durationSeconds;
+  final int? width;
+  final int? height;
 
   const ChatMediaPayload({
     required this.type,
@@ -23,9 +25,16 @@ class ChatMediaPayload {
     this.url,
     this.fileName,
     this.durationSeconds = 0,
+    this.width,
+    this.height,
   });
 
   bool get isMedia => type != ChatMediaType.text;
+
+  bool get hasDimensions =>
+      width != null && height != null && width! > 0 && height! > 0;
+
+  double? get aspectRatio => hasDimensions ? width! / height! : null;
 
   String get formattedDuration {
     final safe = durationSeconds < 0 ? 0 : durationSeconds;
@@ -44,18 +53,23 @@ class ChatMediaCodec {
   static const String _prefix = '[[HL_MEDIA:';
   static const String _suffix = ']]';
 
-  /// 将富媒体消息编码为安全字符串（兼容 InputValidator.sanitizeText）
+  /// 将富媒体消息编码为安全字符串（兼容 InputValidator.sanitizeText 及旧 4 段协议）
   static String encode({
     required ChatMediaType type,
     required String url,
     String? fileName,
     int durationSeconds = 0,
+    int? width,
+    int? height,
   }) {
     if (type == ChatMediaType.text) return url;
     final safeType = type.name;
     final encodedUrl = Uri.encodeComponent(url.trim());
     final encodedName = Uri.encodeComponent((fileName ?? '').trim());
     final safeDuration = durationSeconds < 0 ? 0 : durationSeconds;
+    if (width != null && height != null && width > 0 && height > 0) {
+      return '$_prefix$safeType|$encodedUrl|$encodedName|$safeDuration|$width|$height$_suffix';
+    }
     return '$_prefix$safeType|$encodedUrl|$encodedName|$safeDuration$_suffix';
   }
 
@@ -84,7 +98,8 @@ class ChatMediaCodec {
     String decodedName;
     try {
       decodedUrl = Uri.decodeComponent(parts[1]).trim();
-      decodedName = parts.length >= 3 ? Uri.decodeComponent(parts[2]).trim() : '';
+      decodedName =
+          parts.length >= 3 ? Uri.decodeComponent(parts[2]).trim() : '';
     } catch (_) {
       return ChatMediaPayload(type: ChatMediaType.text, text: rawContent);
     }
@@ -94,11 +109,17 @@ class ChatMediaCodec {
     }
 
     final duration = parts.length >= 4 ? (int.tryParse(parts[3]) ?? 0) : 0;
+    final width = parts.length >= 6 ? int.tryParse(parts[4]) : null;
+    final height = parts.length >= 6 ? int.tryParse(parts[5]) : null;
+    final validDims =
+        width != null && height != null && width > 0 && height > 0;
     return ChatMediaPayload(
       type: type,
       url: decodedUrl,
       fileName: decodedName.isEmpty ? null : decodedName,
       durationSeconds: duration < 0 ? 0 : duration,
+      width: validDims ? width : null,
+      height: validDims ? height : null,
     );
   }
 
@@ -120,11 +141,15 @@ class ChatMediaCodec {
       final segments = Uri.tryParse(mediaUrl)?.pathSegments ?? const <String>[];
       final fallbackName = segments.isNotEmpty ? segments.last : null;
       final duration = (message['duration_seconds'] as num?)?.toInt() ?? 0;
+      final width = (message['width'] as num?)?.toInt();
+      final height = (message['height'] as num?)?.toInt();
       return ChatMediaPayload(
         type: parsedType,
         url: mediaUrl,
         fileName: message['file_name']?.toString() ?? fallbackName,
         durationSeconds: duration < 0 ? 0 : duration,
+        width: width,
+        height: height,
       );
     }
 

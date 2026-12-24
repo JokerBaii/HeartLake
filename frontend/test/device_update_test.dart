@@ -13,6 +13,16 @@ void main() {
     'size': 3,
     'sha256': sha256.convert([1, 2, 3]).toString(),
   };
+  test('更新清单兼容普通更新、强制更新和最低构建号', () {
+    AndroidRelease parse(Map<String, dynamic> extra) =>
+        AndroidRelease.fromJson({...info, 'build': 13, ...extra}, source);
+    expect(parse({}).isMandatoryFor(11), isFalse);
+    expect(parse({'force': true}).isMandatoryFor(12), isTrue);
+    final minimum = parse({'min_build': 12});
+    expect(minimum.isMandatoryFor(11), isTrue);
+    expect(minimum.isMandatoryFor(12), isFalse);
+    expect(parse({'force': true, 'min_build': 12}).isMandatoryFor(11), isTrue);
+  });
   test('生产地址使用 HTTPS 和 WSS，更新包跟随网关前缀', () {
     final config = AppConfig();
     final previous = config.environment;

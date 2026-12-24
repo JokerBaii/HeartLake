@@ -26,37 +26,10 @@ GuardianIncentiveService& GuardianIncentiveService::getInstance() {
     return instance;
 }
 
-void GuardianIncentiveService::recordQualityRipple(const std::string& userId, const std::string& stoneId) {
-    addResonancePoints(userId, RIPPLE_POINTS, "quality_ripple:" + stoneId);
-    checkAndGrantGuardian(userId);
-}
-
-void GuardianIncentiveService::recordWarmBoat(const std::string& userId, const std::string& boatId, float warmthScore) {
-    const float clamped = std::clamp(warmthScore, 0.2f, 1.0f);
-    int points = std::max(1, static_cast<int>(std::round(WARM_BOAT_POINTS * clamped)));
-    if (points > 0) {
-        addResonancePoints(userId, points, "warm_boat:" + boatId);
-        checkAndGrantGuardian(userId);
-    }
-}
-
-void GuardianIncentiveService::addResonancePoints(const std::string& userId, int points, const std::string& reason) {
-    auto db = drogon::app().getDbClient("default");
-    try {
-        auto trans = db->newTransaction();
-        trans->execSqlSync(
-            "INSERT INTO resonance_points (user_id, points, reason, created_at) "
-            "VALUES ($1, $2, $3, NOW())",
-            userId, points, reason
-        );
-
-        trans->execSqlSync(
-            "UPDATE users SET resonance_total = COALESCE(resonance_total, 0) + $1 WHERE user_id = $2",
-            points, userId
-        );
-    } catch (const drogon::orm::DrogonDbException& e) {
-        LOG_ERROR << "addResonancePoints failed: " << e.base().what();
-    }
+int GuardianIncentiveService::warmBoatPoints(float warmthScore) {
+    if (!std::isfinite(warmthScore) || warmthScore <= 0.7f) return 0;
+    return std::max(1, static_cast<int>(std::round(
+        WARM_BOAT_POINTS * std::clamp(warmthScore, 0.2f, 1.0f))));
 }
 
 GuardianStats GuardianIncentiveService::getGuardianStats(const std::string& userId) {
@@ -104,68 +77,57 @@ GuardianStats GuardianIncentiveService::getGuardianStats(const std::string& user
 }
 
 bool GuardianIncentiveService::checkAndGrantGuardian(const std::string& userId) {
-    auto stats = getGuardianStats(userId);
+    auto db = drogon::app().getDbClient("default");
+    try {
+        auto granted = db->execSqlSync(
+            "UPDATE users SET is_guardian=true, guardian_since=NOW() "
+            "WHERE user_id=$1 AND is_guardian IS NOT TRUE AND resonance_total >= $2 RETURNING user_id",
+            userId, GUARDIAN_THRESHOLD);
+        if (granted.empty()) return false;
 
-    if (!stats.isGuardian && stats.totalResonancePoints >= GUARDIAN_THRESHOLD) {
-        auto db = drogon::app().getDbClient("default");
-        try {
-            db->execSqlSync(
-                "UPDATE users SET is_guardian = true, guardian_since = NOW() WHERE user_id = $1",
-                userId
-            );
+        auto& pushService = services::NotificationPushService::getInstance();
+        pushService.pushSystemNotice(
+            userId,
+            "守护者成就达成",
+            "感谢你在心湖中传递的温暖。你已成为守护者，继续累积共鸣点后可解锁「转赠灯火」功能。"
+        );
 
-            auto& pushService = services::NotificationPushService::getInstance();
-            pushService.pushSystemNotice(
-                userId,
-                "守护者成就达成",
-                "感谢你在心湖中传递的温暖。你已成为守护者，继续累积共鸣点后可解锁「转赠灯火」功能。"
-            );
-
-            LOG_INFO << "User " << userId << " granted Guardian status";
-            return true;
-        } catch (const drogon::orm::DrogonDbException& e) {
-            LOG_ERROR << "checkAndGrantGuardian failed: " << e.base().what();
-        }
+        LOG_INFO << "User " << userId << " granted Guardian status";
+        return true;
+    } catch (const drogon::orm::DrogonDbException& e) {
+        LOG_ERROR << "checkAndGrantGuardian failed: " << e.base().what();
     }
 
     return false;
 }
 
 bool GuardianIncentiveService::transferLamp(const std::string& fromUserId, const std::string& toUserId) {
-    auto stats = getGuardianStats(fromUserId);
-    if (!stats.canTransferLamp) {
-        return false;
-    }
-
+    if (fromUserId == toUserId) return false;
     auto db = drogon::app().getDbClient("default");
     try {
-        // 灯火转赠涉及多表写入，必须在事务中执行
-        auto trans = db->newTransaction();
-
-        trans->execSqlSync(
-            "INSERT INTO lamp_transfers (from_user_id, to_user_id, created_at) VALUES ($1, $2, NOW())",
-            fromUserId, toUserId
-        );
-
-        // 扣除积分
-        trans->execSqlSync(
-            "UPDATE users SET resonance_total = resonance_total - $1 WHERE user_id = $2",
-            GUARDIAN_THRESHOLD, fromUserId
-        );
-
-        // 给接收者发放灯——内联 VIP 升级 SQL，避免 upgradeVIP() 走独立连接绕过事务
-        trans->execSqlSync(
-            "UPDATE users SET vip_level = GREATEST(vip_level, 1), "
-            "vip_expires_at = COALESCE(vip_expires_at, NOW()) + INTERVAL '7 days', "
-            "updated_at = CURRENT_TIMESTAMP WHERE user_id = $1",
-            toUserId
-        );
-        trans->execSqlSync(
-            "INSERT INTO vip_upgrade_logs (user_id, old_vip_level, new_vip_level, "
-            "upgrade_type, reason, expires_at) "
-            "VALUES ($1, 0, 1, 'lamp_transfer', $2, NOW() + INTERVAL '7 days')",
-            toUserId, "lamp_transfer_from:" + fromUserId
-        );
+        // 按固定顺序锁定双方，扣分、转赠和日志原子提交，不占用嵌套连接。
+        auto sent = db->execSqlSync(R"SQL(
+            WITH pair AS MATERIALIZED (
+                SELECT user_id, vip_level, vip_expires_at FROM users
+                WHERE user_id IN ($1,$2) AND status='active' ORDER BY user_id FOR UPDATE
+            ), debit AS (
+                UPDATE users SET resonance_total=resonance_total-$3
+                WHERE user_id=$1 AND is_guardian AND resonance_total >= $4
+                  AND (SELECT count(*) FROM pair)=2
+                  AND NOT EXISTS (SELECT 1 FROM pair WHERE user_id=$2 AND vip_level>0 AND vip_expires_at IS NULL)
+                RETURNING user_id
+            ), gift AS (
+                UPDATE users u SET vip_level=GREATEST(u.vip_level,1),
+                    vip_expires_at=GREATEST(u.vip_expires_at,NOW()) + INTERVAL '7 days', updated_at=NOW()
+                FROM pair p WHERE u.user_id=$2 AND p.user_id=u.user_id AND EXISTS (SELECT 1 FROM debit)
+                RETURNING u.user_id,p.vip_level AS old_level,u.vip_level,u.vip_expires_at
+            ), log AS (
+                INSERT INTO vip_upgrade_logs(user_id,old_vip_level,new_vip_level,upgrade_type,reason,expires_at)
+                SELECT user_id,old_level,vip_level,'lamp_transfer','lamp_transfer_from:' || $1,vip_expires_at FROM gift
+            )
+            INSERT INTO lamp_transfers(from_user_id,to_user_id) SELECT $1,user_id FROM gift RETURNING id
+        )SQL", fromUserId, toUserId, GUARDIAN_THRESHOLD, GUARDIAN_THRESHOLD * 2);
+        if (sent.empty()) return false;
 
         auto& pushService = heartlake::services::NotificationPushService::getInstance();
         pushService.pushSystemNotice(

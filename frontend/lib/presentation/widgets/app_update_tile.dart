@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../utils/app_config.dart';
+import 'force_update_dialog.dart';
+import 'lake_icon_badge.dart';
 
 class AndroidRelease {
   final int build;
@@ -14,6 +16,8 @@ class AndroidRelease {
   final Uri url;
   final String digest;
   final int size;
+  final bool force;
+  final int? minBuild;
 
   AndroidRelease.fromJson(Map<String, dynamic> json, Uri manifest)
       : build = json['build'] as int,
@@ -21,7 +25,9 @@ class AndroidRelease {
         notes = json['notes'] as String? ?? '',
         url = manifest.resolve(json['url'] as String),
         digest = json['sha256'] as String,
-        size = json['size'] as int {
+        size = json['size'] as int,
+        force = json['force'] as bool? ?? false,
+        minBuild = (json['min_build'] ?? json['minBuild']) as int? {
     if (build <= 0 ||
         version.trim().isEmpty ||
         !validUrl(url) ||
@@ -32,6 +38,10 @@ class AndroidRelease {
       throw const FormatException('版本信息无效');
     }
   }
+
+  /// 判断当前 build 是否被要求强制更新
+  bool isMandatoryFor(int currentBuild) =>
+      force || (minBuild != null && currentBuild < minBuild!);
 
   static bool validUrl(Uri uri) =>
       uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty;
@@ -58,6 +68,8 @@ class _AppUpdateTileState extends State<AppUpdateTile>
     receiveTimeout: const Duration(seconds: 30),
   ));
   AndroidRelease? _release;
+  int _currentBuild = 0;
+  String _currentVersion = '';
   String _current = '';
   String _status = '';
   bool _busy = false;
@@ -97,7 +109,9 @@ class _AppUpdateTileState extends State<AppUpdateTile>
     });
     try {
       final info = (await _channel.invokeMapMethod<String, dynamic>('info'))!;
-      _current = '当前版本 ${info['version']}';
+      _currentBuild = info['build'] as int? ?? 0;
+      _currentVersion = info['version'] as String? ?? '';
+      _current = '当前版本 $_currentVersion';
       _apk = File(info['path'] as String);
       const override = String.fromEnvironment('ANDROID_UPDATE_URL');
       final uri = Uri.parse(override.isEmpty
@@ -114,13 +128,13 @@ class _AppUpdateTileState extends State<AppUpdateTile>
       }
       final release = AndroidRelease.fromJson(response.data!, uri);
       if (!mounted) return;
-      if (release.build <= (info['build'] as int)) {
+      if (release.build <= _currentBuild) {
         _status = '已是最新版本';
         return;
       }
       _release = release;
       _status = '发现新版本 ${release.version}';
-      if (!silent) await _confirm();
+      if (!silent || release.isMandatoryFor(_currentBuild)) await _confirm();
     } catch (_) {
       _status = '暂时无法检查更新，点击重试';
     } finally {
@@ -130,33 +144,13 @@ class _AppUpdateTileState extends State<AppUpdateTile>
 
   Future<void> _confirm() async {
     final release = _release!;
-    final accepted = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('心湖 ${release.version}',
-                style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            Text(release.notes.isEmpty ? '有新版本可用' : release.notes),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              icon: const Icon(Icons.downloading_rounded),
-              onPressed: () => Navigator.pop(context, true),
-              label: Text(
-                  '下载更新 · ${(release.size / 1048576).toStringAsFixed(1)} MB'),
-            ),
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('稍后再说')),
-          ]),
-        ),
-      ),
+    await showLakeUpdateDialog(
+      context,
+      release: release,
+      currentVersion: _currentVersion,
+      apkFile: _apk,
+      mandatory: release.isMandatoryFor(_currentBuild),
     );
-    if (mounted && accepted == true) await _install();
   }
 
   Future<void> _install({bool resuming = false}) async {
@@ -218,7 +212,11 @@ class _AppUpdateTileState extends State<AppUpdateTile>
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     return ListTile(
-      leading: Icon(Icons.system_update_rounded, color: primary),
+      leading: const LakeIconBadge(
+        icon: Icons.system_update_rounded,
+        color: LakeGlyphColors.celadon,
+        size: 34,
+      ),
       title: const Text('检查更新'),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text([_current, _status].where((s) => s.isNotEmpty).join(' · ')),

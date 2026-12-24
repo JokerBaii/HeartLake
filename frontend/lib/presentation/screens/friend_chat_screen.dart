@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../utils/message_time.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../data/datasources/voice_service.dart';
@@ -27,6 +28,8 @@ import '../../utils/chat_media_codec.dart';
 import '../../utils/input_validator.dart';
 import '../../utils/storage_util.dart';
 import '../providers/user_provider.dart';
+import '../widgets/lake_icon_badge.dart';
+import '../widgets/lake_symbol.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'user_detail_screen.dart';
@@ -36,6 +39,7 @@ class FriendChatScreen extends StatefulWidget {
   final String friendId;
   final String? friendName;
   final String? friendAvatar;
+  final bool isIdentityVisible;
 
   /// 可选预置消息（用于测试或离线演示）
   final List<Map<String, dynamic>>? initialMessages;
@@ -48,6 +52,7 @@ class FriendChatScreen extends StatefulWidget {
     required this.friendId,
     this.friendName,
     this.friendAvatar,
+    this.isIdentityVisible = true,
     this.initialMessages,
     this.initialShowMediaTray = false,
   });
@@ -67,12 +72,19 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   final FocusNode _inputFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
+  static const MethodChannel _mediaChannel = MethodChannel('heartlake/media');
+
   String? _peerAvatarUrl;
   String? _peerName;
+  bool _peerIdentityVisible = true;
   String? _myAvatarUrl;
   String? _myName;
+  double _lastKeyboardInset = 0;
 
   final List<Map<String, dynamic>> _messages = [];
+  int _historyPage = 1;
+  bool _moreHistory = false;
+  bool _loadingHistory = false;
   bool _isLoading = true;
   bool _isSending = false;
   bool _isUploading = false;
@@ -103,8 +115,13 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _peerAvatarUrl = widget.friendAvatar;
-    _peerName = widget.friendName;
+    _peerIdentityVisible = widget.isIdentityVisible;
+    _peerAvatarUrl = widget.isIdentityVisible &&
+            widget.friendAvatar != null &&
+            widget.friendAvatar!.trim().isNotEmpty
+        ? MediaService.resolveMediaUrl(widget.friendAvatar!)
+        : null;
+    _peerName = widget.isIdentityVisible ? widget.friendName : '匿名旅人';
     _showMediaTray = widget.initialShowMediaTray;
     _waveController = AnimationController(
       vsync: this,
@@ -141,16 +158,21 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       if (!mounted || result['success'] != true) return;
       final user = result['user'];
       if (user is Map) {
+        final visible = user['is_identity_visible'] != false;
         final avatar = user['avatar_url']?.toString().trim();
         final nick = user['nickname']?.toString().trim();
         setState(() {
-          if (avatar != null && avatar.isNotEmpty) {
-            _peerAvatarUrl = MediaService.resolveMediaUrl(avatar);
-          }
-          if ((_peerName == null || _peerName!.isEmpty) &&
-              nick != null &&
-              nick.isNotEmpty) {
-            _peerName = nick;
+          _peerIdentityVisible = visible;
+          if (!visible) {
+            _peerAvatarUrl = null;
+            _peerName = '匿名旅人';
+          } else {
+            if (avatar != null && avatar.isNotEmpty) {
+              _peerAvatarUrl = MediaService.resolveMediaUrl(avatar);
+            }
+            if (nick != null && nick.isNotEmpty) {
+              _peerName = nick;
+            }
           }
         });
       }
@@ -232,6 +254,37 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     _scrollToBottom();
   }
 
+  Future<void> _loadOlder() async {
+    if (_loadingHistory || !_moreHistory) return;
+    setState(() => _loadingHistory = true);
+    try {
+      final result = await _friendService.getMessages(widget.friendId,
+          page: _historyPage + 1);
+      if (!mounted) return;
+      if (result['success'] != true) {
+        _showSnack('加载历史消息失败，请重试', isError: true);
+        return;
+      }
+      final items =
+          (result['messages'] as List? ?? const []).whereType<Map>().toList();
+      final ids = _messages.map((m) => m['message_id']).toSet();
+      final older = items
+          .map((m) => _normalizeChatMessage(m))
+          .where((m) => ids.add(m['message_id']))
+          .toList();
+      setState(() {
+        _historyPage++;
+        _moreHistory = result['has_more'] ?? (items.length == 50);
+        _messages.insertAll(0, older);
+      });
+    } catch (error, stackTrace) {
+      reportAppError(error, stackTrace, 'FriendChatScreen._loadOlder');
+      _showSnack('加载历史消息失败，请重试', isError: true);
+    } finally {
+      if (mounted) setState(() => _loadingHistory = false);
+    }
+  }
+
   Future<void> _loadMessages() async {
     if (_friendIdError != null) {
       if (mounted) {
@@ -260,6 +313,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           .map((msg) => _normalizeChatMessage(msg))
           .toList();
       setState(() {
+        _moreHistory = result['has_more'] ?? (messages.length == 50);
         final live = _messages.toList();
         _messages
           ..clear()
@@ -284,12 +338,25 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     }
   }
 
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!mounted) return;
+    final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
+    final bottomInset =
+        view == null ? 0.0 : view.viewInsets.bottom / view.devicePixelRatio;
+    if (bottomInset > _lastKeyboardInset + 8) {
+      _scrollToBottom();
+    }
+    _lastKeyboardInset = bottomInset;
+  }
+
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 280),
+          0.0,
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
         );
       }
@@ -367,9 +434,21 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         source: source,
         maxWidth: 1920,
         maxHeight: 1920,
-        imageQuality: 84,
+        imageQuality: 85,
       );
       if (picked == null || !mounted) return;
+
+      int? naturalWidth;
+      int? naturalHeight;
+      try {
+        final bytes = await picked.readAsBytes();
+        final decoded = await decodeImageFromList(bytes);
+        if (decoded.width > 0 && decoded.height > 0) {
+          naturalWidth = decoded.width;
+          naturalHeight = decoded.height;
+        }
+        decoded.dispose();
+      } catch (_) {}
 
       final fileName = _ensureExtension(picked.name, 'jpg');
       await _uploadAndSendMedia(
@@ -379,6 +458,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         allowedExtensions: MediaService.imageExtensions,
         maxMB: 5,
         pickedFile: picked,
+        width: naturalWidth,
+        height: naturalHeight,
       );
     } catch (e) {
       _showSnack('无法选择图片，请检查相册或相机权限', isError: true);
@@ -418,6 +499,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     XFile? pickedFile,
     Uint8List? rawBytes,
     int durationSeconds = 0,
+    int? width,
+    int? height,
   }) async {
     if (_friendIdError != null) {
       _showSnack(_friendIdError!, isError: true);
@@ -489,6 +572,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         mediaId: uploadResult['data']?['media_id']?.toString(),
         fileName: fileName,
         durationSeconds: durationSeconds,
+        width: width,
+        height: height,
       );
 
       if (!mounted) return;
@@ -657,6 +742,28 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     }
   }
 
+  Future<void> _playVideoInApp(String url, String? fileName) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
+      _showSnack('视频地址无效', isError: true);
+      return;
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _mediaChannel.invokeMethod('playVideo', {
+          'url': url,
+          'title': (fileName != null && fileName.trim().isNotEmpty)
+              ? fileName.trim()
+              : '视频播放',
+        });
+        return;
+      } catch (error, stack) {
+        reportAppError(error, stack, 'FriendChatScreen._playVideoInApp');
+      }
+    }
+    await _openExternalMedia(url, '视频');
+  }
+
   Future<void> _openExternalMedia(String url, String fallbackLabel) async {
     final uri = Uri.tryParse(url);
     if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
@@ -743,7 +850,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   String _formatTime(dynamic raw) {
     if (raw == null) return '';
-    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    final dt = parseMessageTime(raw);
     if (dt == null) return '';
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
@@ -759,32 +866,38 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: true,
       appBar: LakeTopDock(
-        title: widget.friendName ?? '湖畔私聊',
+        title: _peerIdentityVisible
+            ? (_peerName ?? widget.friendName ?? '湖畔私聊')
+            : '匿名旅人',
         showBack: true,
         actions: [
-          LakeDockActionButton(
-            icon: Icons.person_outline_rounded,
-            tooltip: '查看资料',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => UserDetailScreen(
-                    userId: widget.friendId,
-                    nickname: widget.friendName,
+          if (_peerIdentityVisible)
+            LakeDockActionButton(
+              icon: Icons.person_rounded,
+              symbol: LakeSymbolKind.friends,
+              tooltip: '查看资料',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => UserDetailScreen(
+                      userId: widget.friendId,
+                      nickname: _peerName ?? widget.friendName,
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
         ],
       ),
       body: Stack(
         fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.hantan),
+            child: WaterBackground(
+                showHorizon: true, scene: LakeBackdropStyle.hantan),
           ),
           Column(
             children: [
@@ -863,17 +976,42 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                                     setState(() => _showMediaTray = false);
                                   }
                                 },
-                                child: ListView.builder(
-                                  controller: _scrollController,
-                                  padding: EdgeInsets.only(
-                                    top: topPad,
-                                    bottom: 14,
-                                    left: 16,
-                                    right: 16,
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  child: ListView.builder(
+                                    controller: _scrollController,
+                                    reverse: true,
+                                    shrinkWrap: true,
+                                    physics: const BouncingScrollPhysics(
+                                      parent: AlwaysScrollableScrollPhysics(),
+                                    ),
+                                    padding: EdgeInsets.only(
+                                      top: topPad,
+                                      bottom: 14,
+                                      left: 16,
+                                      right: 16,
+                                    ),
+                                    itemCount: _messages.length +
+                                        (_moreHistory ? 1 : 0),
+                                    itemBuilder: (context, index) {
+                                      if (index == _messages.length) {
+                                        return Center(
+                                            child: TextButton(
+                                                onPressed: _loadingHistory
+                                                    ? null
+                                                    : _loadOlder,
+                                                child: Text(_loadingHistory
+                                                    ? '加载中…'
+                                                    : '加载更早的消息')));
+                                      }
+                                      final realIndex =
+                                          _messages.length - 1 - index;
+                                      return _buildMessageRow(
+                                        _messages[realIndex],
+                                        realIndex,
+                                      );
+                                    },
                                   ),
-                                  itemCount: _messages.length,
-                                  itemBuilder: (context, index) =>
-                                      _buildMessageRow(_messages[index], index),
                                 ),
                               ),
               ),
@@ -950,27 +1088,34 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     required bool isMe,
     required bool isDark,
   }) {
-    final rawUrl = isMe ? _myAvatarUrl : _peerAvatarUrl;
+    final maskedPeer = !isMe && !_peerIdentityVisible;
+    final rawUrl = isMe ? _myAvatarUrl : (maskedPeer ? null : _peerAvatarUrl);
     final hasUrl = rawUrl != null && rawUrl.trim().isNotEmpty;
-    final displayName = isMe ? (_myName ?? '我') : (_peerName ?? widget.friendName ?? '友');
-    final initial = displayName.isNotEmpty ? displayName.substring(0, 1) : '湖';
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final accent = Theme.of(context).colorScheme.primary;
+
+    Widget fallbackPortrait() {
+      return Center(
+        child: Icon(
+          maskedPeer ? Icons.water_drop_outlined : Icons.person_rounded,
+          size: maskedPeer ? 17 : 19,
+          color: accent,
+        ),
+      );
+    }
 
     final avatar = Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isMe
-            ? accent.withValues(alpha: isDark ? 0.28 : 0.16)
-            : (isDark
-                ? const Color(0xFF1A2D46)
-                : const Color(0xFFFAFBFD)),
+        color: isDark
+            ? const Color(0xFF1A2D46).withValues(alpha: 0.92)
+            : const Color(0xFFFAFBFD).withValues(alpha: 0.92),
         border: Border.all(
           color: isDark
-              ? const Color(0xFFC8DCF4).withValues(alpha: 0.22)
-              : Colors.white.withValues(alpha: 0.95),
-          width: 1.2,
+              ? const Color(0xFFC8DCF4).withValues(alpha: 0.28)
+              : Colors.white.withValues(alpha: 0.96),
+          width: 1.3,
         ),
       ),
       child: ClipOval(
@@ -978,31 +1123,13 @@ class _FriendChatScreenState extends State<FriendChatScreen>
             ? Image.network(
                 rawUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: accent,
-                    ),
-                  ),
-                ),
+                errorBuilder: (_, __, ___) => fallbackPortrait(),
               )
-            : Center(
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: accent,
-                  ),
-                ),
-              ),
+            : fallbackPortrait(),
       ),
     );
 
-    if (isMe) return avatar;
+    if (isMe || maskedPeer) return avatar;
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
@@ -1151,18 +1278,90 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     );
   }
 
+  Size? _computeNaturalImageSize(ChatMediaPayload payload) {
+    if (!payload.hasDimensions) return null;
+    const maxW = 236.0;
+    const maxH = 300.0;
+    const minW = 104.0;
+    const minH = 84.0;
+    final ratio = (payload.width! / payload.height!).clamp(0.45, 2.4);
+    double w;
+    double h;
+    if (ratio >= 1.0) {
+      w = maxW;
+      h = w / ratio;
+      if (h < minH) {
+        h = minH;
+        w = (h * ratio).clamp(minW, maxW);
+      }
+    } else {
+      h = maxH;
+      w = h * ratio;
+      if (w > maxW) {
+        w = maxW;
+        h = (w / ratio).clamp(minH, maxH);
+      } else if (w < minW) {
+        w = minW;
+        h = (w / ratio).clamp(minH, maxH);
+      }
+    }
+    return Size(w, h);
+  }
+
   Widget _buildImageBubble(
     ChatMediaPayload payload,
     bool isMe,
     bool isDark,
   ) {
     final url = MediaService.resolveMediaUrl(payload.url ?? '');
+    final sized = _computeNaturalImageSize(payload);
+
+    final imageChild = sized != null
+        ? SizedBox(
+            width: sized.width,
+            height: sized.height,
+            child: Image.network(
+              url,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return _buildImageFallbackArt(isDark, loading: true);
+              },
+              errorBuilder: (_, __, ___) =>
+                  _buildImageFallbackArt(isDark, loading: false),
+            ),
+          )
+        : ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 236,
+              maxHeight: 300,
+              minWidth: 112,
+              minHeight: 88,
+            ),
+            child: Image.network(
+              url,
+              fit: BoxFit.contain,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return SizedBox(
+                  width: 196,
+                  height: 150,
+                  child: _buildImageFallbackArt(isDark, loading: true),
+                );
+              },
+              errorBuilder: (_, __, ___) => SizedBox(
+                width: 196,
+                height: 150,
+                child: _buildImageFallbackArt(isDark, loading: false),
+              ),
+            ),
+          );
+
     return GestureDetector(
       onTap: () => _openImageLightbox(url, payload.fileName),
       child: Container(
-        width: 216,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.18)
@@ -1179,51 +1378,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(19),
-          child: Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Image.network(
-                  url,
-                  fit: BoxFit.cover,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return _buildImageFallbackArt(isDark, loading: true);
-                  },
-                  errorBuilder: (_, __, ___) =>
-                      _buildImageFallbackArt(isDark, loading: false),
-                ),
-              ),
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0A1426).withValues(alpha: 0.56),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.photo_outlined, size: 12, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text(
-                        '图片',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(17),
+          child: imageChild,
         ),
       ),
     );
@@ -1283,7 +1439,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   ) {
     final url = MediaService.resolveMediaUrl(payload.url ?? '');
     return GestureDetector(
-      onTap: () => _openExternalMedia(url, '视频'),
+      onTap: () => _playVideoInApp(url, payload.fileName),
       child: Container(
         width: 232,
         height: 146,
@@ -1563,118 +1719,120 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                   ),
                 ),
                 child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                // 语音 / 键盘模式切换
-                _buildComposerIconButton(
-                  icon: _voiceMode
-                      ? Icons.keyboard_alt_outlined
-                      : Icons.mic_none_rounded,
-                  tooltip: _voiceMode ? '切换文字输入' : '语音消息',
-                  color: _voiceMode ? accent : titleColor,
-                  onTap: () {
-                    if (_isRecordingVoice || _voiceBusy) {
-                      _cancelVoiceRecording();
-                    }
-                    setState(() {
-                      _voiceMode = !_voiceMode;
-                      if (_voiceMode) {
-                        FocusScope.of(context).unfocus();
-                        _showMediaTray = false;
-                      } else {
-                        _inputFocusNode.requestFocus();
-                      }
-                    });
-                  },
-                ),
-                // 输入区或语音录制条
-                Expanded(
-                  child: _voiceMode
-                      ? _buildVoiceRecorderBar(isDark, accent, titleColor)
-                      : TextField(
-                          controller: _controller,
-                          focusNode: _inputFocusNode,
-                          minLines: 1,
-                          maxLines: 4,
-                          style: TextStyle(
-                            color: titleColor,
-                            fontSize: 15,
-                            height: 1.4,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '写点什么，轻轻发过去…',
-                            hintStyle: TextStyle(
-                              color: subtitleColor.withValues(alpha: 0.78),
-                              fontSize: 14.5,
-                            ),
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 11),
-                          ),
-                          onTap: () {
-                            if (_showMediaTray) {
-                              setState(() => _showMediaTray = false);
-                            }
-                          },
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _sendTextMessage(),
-                        ),
-                ),
-                // 富媒体抽屉开关
-                _buildComposerIconButton(
-                  icon: _showMediaTray
-                      ? Icons.close_rounded
-                      : Icons.add_rounded,
-                  tooltip: '图片 / 视频 / 语音',
-                  color: _showMediaTray ? accent : titleColor,
-                  onTap: () {
-                    FocusScope.of(context).unfocus();
-                    setState(() {
-                      _showMediaTray = !_showMediaTray;
-                    });
-                  },
-                ),
-                if (!_voiceMode) ...[
-                  const SizedBox(width: 2),
-                  GestureDetector(
-                    onTap: _isSending ? null : _sendTextMessage,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      margin: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: accent,
-                      ),
-                      child: Center(
-                        child: _isSending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Icon(
-                                Icons.arrow_upward_rounded,
-                                color: isDark
-                                    ? const Color(0xFF0A1324)
-                                    : Colors.white,
-                                size: 20,
-                              ),
-                      ),
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    // 语音 / 键盘模式切换
+                    _buildComposerIconButton(
+                      icon: _voiceMode
+                          ? Icons.keyboard_rounded
+                          : Icons.mic_rounded,
+                      tooltip: _voiceMode ? '切换文字输入' : '语音消息',
+                      color: _voiceMode ? accent : titleColor,
+                      onTap: () {
+                        if (_isRecordingVoice || _voiceBusy) {
+                          _cancelVoiceRecording();
+                        }
+                        setState(() {
+                          _voiceMode = !_voiceMode;
+                          if (_voiceMode) {
+                            FocusScope.of(context).unfocus();
+                            _showMediaTray = false;
+                          } else {
+                            _inputFocusNode.requestFocus();
+                          }
+                        });
+                      },
                     ),
-                  ),
-                ],
-              ],
+                    // 输入区或语音录制条
+                    Expanded(
+                      child: _voiceMode
+                          ? _buildVoiceRecorderBar(isDark, accent, titleColor)
+                          : TextField(
+                              controller: _controller,
+                              focusNode: _inputFocusNode,
+                              keyboardType: TextInputType.text,
+                              minLines: 1,
+                              maxLines: 4,
+                              style: TextStyle(
+                                color: titleColor,
+                                fontSize: 15,
+                                height: 1.4,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: '写点什么，轻轻发过去…',
+                                hintStyle: TextStyle(
+                                  color: subtitleColor.withValues(alpha: 0.78),
+                                  fontSize: 14.5,
+                                ),
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 11),
+                              ),
+                              onTap: () {
+                                if (_showMediaTray) {
+                                  setState(() => _showMediaTray = false);
+                                }
+                                _scrollToBottom();
+                              },
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (_) => _sendTextMessage(),
+                            ),
+                    ),
+                    // 富媒体抽屉开关
+                    _buildComposerIconButton(
+                      icon: _showMediaTray
+                          ? Icons.close_rounded
+                          : Icons.add_rounded,
+                      tooltip: '图片 / 视频 / 语音',
+                      color: _showMediaTray ? accent : titleColor,
+                      onTap: () {
+                        FocusScope.of(context).unfocus();
+                        setState(() {
+                          _showMediaTray = !_showMediaTray;
+                        });
+                      },
+                    ),
+                    if (!_voiceMode) ...[
+                      const SizedBox(width: 2),
+                      GestureDetector(
+                        onTap: _isSending ? null : _sendTextMessage,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accent,
+                          ),
+                          child: Center(
+                            child: _isSending
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.arrow_upward_rounded,
+                                    color: isDark
+                                        ? const Color(0xFF0A1324)
+                                        : Colors.white,
+                                    size: 20,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-          ),
-          ),
           ),
           AnimatedCrossFade(
             duration: const Duration(milliseconds: 220),
@@ -1805,27 +1963,32 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   Widget _buildMediaTray(bool isDark, Color titleColor) {
     final items = [
       (
-        icon: Icons.photo_library_outlined,
+        icon: Icons.photo_library_rounded,
+        color: LakeGlyphColors.indigo,
         label: '相册图片',
         onTap: () => _pickAndSendImage(ImageSource.gallery),
       ),
       (
-        icon: Icons.photo_camera_outlined,
+        icon: Icons.photo_camera_rounded,
+        color: LakeGlyphColors.celadon,
         label: '拍摄照片',
         onTap: () => _pickAndSendImage(ImageSource.camera),
       ),
       (
-        icon: Icons.video_library_outlined,
+        icon: Icons.video_library_rounded,
+        color: LakeGlyphColors.violet,
         label: '选择视频',
         onTap: () => _pickAndSendVideo(ImageSource.gallery),
       ),
       (
-        icon: Icons.videocam_outlined,
+        icon: Icons.videocam_rounded,
+        color: LakeGlyphColors.amber,
         label: '拍摄视频',
         onTap: () => _pickAndSendVideo(ImageSource.camera),
       ),
       (
-        icon: Icons.mic_none_rounded,
+        icon: Icons.mic_rounded,
+        color: LakeGlyphColors.jade,
         label: '语音消息',
         onTap: _startVoiceRecording,
       ),
@@ -1855,29 +2018,12 @@ class _FriendChatScreenState extends State<FriendChatScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: (isDark
-                              ? AppTheme.primaryLightColor
-                              : AppTheme.primaryColor)
-                          .withValues(alpha: isDark ? 0.18 : 0.10),
-                      border: Border.all(
-                        color: (isDark
-                                ? AppTheme.primaryLightColor
-                                : AppTheme.primaryColor)
-                            .withValues(alpha: isDark ? 0.28 : 0.18),
-                      ),
-                    ),
-                    child: Icon(
-                      item.icon,
-                      size: 21,
-                      color: isDark
-                          ? AppTheme.primaryLightColor
-                          : AppTheme.primaryColor,
-                    ),
+                  LakeIconBadge(
+                    icon: item.icon,
+                    color: item.color,
+                    size: 46,
+                    iconSize: 29,
+                    isCircle: true,
                   ),
                   const SizedBox(height: 6),
                   Text(

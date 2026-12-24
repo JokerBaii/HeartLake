@@ -3,6 +3,7 @@
 // 开放水面澄澈湖蓝风格展示其他用户的公开资料与互动统计，提供私聊入口。
 
 import 'package:flutter/material.dart';
+import '../../data/datasources/media_service.dart';
 import '../../data/datasources/user_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
@@ -171,6 +172,11 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                                       friendId: widget.userId,
                                       friendName: _user?['nickname']?.toString() ??
                                           '好友',
+                                      friendAvatar: _user?['avatar_url']
+                                          ?.toString(),
+                                      isIdentityVisible:
+                                          _user?['is_identity_visible'] !=
+                                              false,
                                     ),
                                   ),
                                 ),
@@ -226,9 +232,13 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
   }
 
   Widget _buildAvatar(bool isDark, Color accent) {
-    final avatarUrl = _user?['avatar_url']?.toString().trim();
-    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
-    final nickname = _user?['nickname']?.toString() ?? '';
+    final isVisible = _user?['is_identity_visible'] != false;
+    final rawAvatar =
+        isVisible ? (_user?['avatar_url']?.toString().trim()) : null;
+    final resolvedUrl = rawAvatar != null && rawAvatar.isNotEmpty
+        ? MediaService.resolveMediaUrl(rawAvatar)
+        : '';
+    final hasAvatar = resolvedUrl.isNotEmpty;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -242,17 +252,17 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
       ),
       child: CircleAvatar(
         radius: 46,
-        backgroundColor:
-            isDark ? AppTheme.nightSurfaceElevated : Colors.white.withValues(alpha: 0.9),
-        backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+        backgroundColor: isDark
+            ? AppTheme.nightSurfaceElevated
+            : Colors.white.withValues(alpha: 0.9),
+        backgroundImage: hasAvatar ? NetworkImage(resolvedUrl) : null,
         child: !hasAvatar
-            ? Text(
-                nickname.isNotEmpty ? nickname.substring(0, 1) : '湖',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+            ? Icon(
+                isVisible
+                    ? Icons.person_rounded
+                    : Icons.water_drop_outlined,
+                size: 38,
+                color: accent,
               )
             : null,
       ),

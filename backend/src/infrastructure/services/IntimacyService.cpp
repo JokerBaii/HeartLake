@@ -55,6 +55,7 @@ WITH raw_interactions AS (
       AND s.user_id IS NOT NULL
       AND pb.sender_id <> s.user_id
       AND COALESCE(pb.status, 'active') <> 'deleted'
+      AND s.deleted_at IS NULL AND s.status = 'published'
       AND pb.created_at >= NOW() - INTERVAL '120 days'
       AND (pb.sender_id = $1 OR s.user_id = $1)
 
@@ -70,6 +71,7 @@ WITH raw_interactions AS (
     FROM ripples r
     JOIN stones s ON s.stone_id = r.stone_id
     WHERE r.user_id <> s.user_id
+      AND s.deleted_at IS NULL AND s.status = 'published'
       AND r.created_at >= NOW() - INTERVAL '120 days'
       AND (r.user_id = $1 OR s.user_id = $1)
 
@@ -93,7 +95,7 @@ interaction_scored AS (
         CASE WHEN actor_id = $1 THEN 1 ELSE 0 END AS is_outbound,
         kind,
         ts,
-        weight * EXP(-GREATEST(EXTRACT(EPOCH FROM (NOW() - ts)), 0) / 86400.0 / 18.0) AS decayed_weight
+        weight * EXP(-LN(2.0) * GREATEST(EXTRACT(EPOCH FROM (NOW() - ts)), 0) / 86400.0 / 18.0) AS decayed_weight
     FROM raw_interactions
 ),
 interaction_agg AS (
@@ -268,6 +270,7 @@ dialogue_events AS (
             iss.ts - LAG(iss.ts) OVER (PARTITION BY iss.peer_id ORDER BY iss.ts)
         )) / 3600.0 AS gap_hours
     FROM interaction_scored iss
+    WHERE iss.kind = 'chat'
 ),
 dialogue_quality AS (
     SELECT
@@ -307,6 +310,7 @@ graph_interactions AS (
       AND s.user_id IS NOT NULL
       AND pb.sender_id <> s.user_id
       AND COALESCE(pb.status, 'active') <> 'deleted'
+      AND s.deleted_at IS NULL AND s.status = 'published'
       AND pb.created_at >= NOW() - INTERVAL '120 days'
       AND (
           pb.sender_id = $1 OR s.user_id = $1
@@ -322,6 +326,7 @@ graph_interactions AS (
     FROM ripples r
     JOIN stones s ON s.stone_id = r.stone_id
     WHERE r.user_id <> s.user_id
+      AND s.deleted_at IS NULL AND s.status = 'published'
       AND r.created_at >= NOW() - INTERVAL '120 days'
       AND (
           r.user_id = $1 OR s.user_id = $1
@@ -624,6 +629,8 @@ std::vector<IntimacyProfile> IntimacyService::getTopIntimacyPeers(
             "  fs.peer_id AS user_id, "
             "  COALESCE(NULLIF(u.username, ''), u.user_id) AS username, "
             "  COALESCE(NULLIF(u.nickname, ''), '匿名旅人') AS nickname, "
+            "  COALESCE(u.avatar_url, '') AS avatar_url, "
+            "  COALESCE(u.is_anonymous, true) AS is_anonymous, "
             "  fs.intimacy_score, "
             "  fs.interaction_count, "
             "  fs.boat_comments, "
@@ -660,6 +667,8 @@ std::vector<IntimacyProfile> IntimacyService::getTopIntimacyPeers(
             profile.userId = row["user_id"].as<std::string>();
             profile.username = row["username"].as<std::string>();
             profile.nickname = row["nickname"].as<std::string>();
+            profile.avatarUrl = row["avatar_url"].isNull() ? "" : row["avatar_url"].as<std::string>();
+            profile.isAnonymous = row["is_anonymous"].isNull() ? true : row["is_anonymous"].as<bool>();
             profile.intimacyScore = row["intimacy_score"].as<double>();
             profile.intimacyLevel = levelFromScore(profile.intimacyScore);
             profile.interactionCount = row["interaction_count"].as<int>();

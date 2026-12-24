@@ -118,6 +118,7 @@ WarmQuoteService::WarmMessage WarmQuoteService::getQuoteForScene(WarmScene scene
 
     const auto& quotes = it->second;
     std::uniform_int_distribution<size_t> dist(0, quotes.size() - 1);
+    std::lock_guard<std::mutex> lock(rngMutex_);
     msg.content = quotes[dist(rng_)];
 
     switch (scene) {

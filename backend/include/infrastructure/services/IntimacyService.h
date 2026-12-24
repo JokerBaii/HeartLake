@@ -34,6 +34,8 @@ struct IntimacyProfile {
     std::string userId;
     std::string username;
     std::string nickname;
+    std::string avatarUrl;
+    bool isAnonymous{true};
     double intimacyScore{0.0};              ///< 综合亲密分
     std::string intimacyLevel{"stranger"};  ///< 关系等级
     int interactionCount{0};                ///< 总互动次数

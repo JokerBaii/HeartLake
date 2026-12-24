@@ -44,14 +44,6 @@ public:
   ADD_METHOD_TO(InteractionController::getNotifications, "/api/notifications",
                 drogon::Get, "heartlake::filters::SecurityAuditFilter");
 
-  ADD_METHOD_TO(InteractionController::markNotificationRead,
-                "/api/notifications/{1}/read", drogon::Post,
-                "heartlake::filters::SecurityAuditFilter");
-
-  ADD_METHOD_TO(InteractionController::markAllNotificationsRead,
-                "/api/notifications/read-all", drogon::Post,
-                "heartlake::filters::SecurityAuditFilter");
-
   ADD_METHOD_TO(InteractionController::getUnreadCount,
                 "/api/notifications/unread-count", drogon::Get,
                 "heartlake::filters::SecurityAuditFilter");
@@ -141,26 +133,6 @@ public:
   void
   getNotifications(const HttpRequestPtr &req,
                    std::function<void(const HttpResponsePtr &)> &&callback);
-
-  /**
-   * 标记单条通知为已读
-   * POST /api/notifications/{notificationId}/read
-   *
-   * @param notificationId 通知ID
-   * @retval 400 通知不存在或无权操作
-   */
-  void
-  markNotificationRead(const HttpRequestPtr &req,
-                       std::function<void(const HttpResponsePtr &)> &&callback,
-                       const std::string &notificationId);
-
-  /**
-   * 一键标记所有通知为已读
-   * POST /api/notifications/read-all
-   */
-  void markAllNotificationsRead(
-      const HttpRequestPtr &req,
-      std::function<void(const HttpResponsePtr &)> &&callback);
 
   /**
    * 获取未读通知数量

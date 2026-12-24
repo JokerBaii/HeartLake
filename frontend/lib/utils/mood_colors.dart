@@ -115,7 +115,7 @@ class MoodColors {
       cardColor: Color(0xFFFFF7F0),
       name: '开心',
       description: '阳光灿烂的心情',
-      icon: Icons.wb_sunny_outlined,
+      icon: Icons.wb_sunny_rounded,
     ),
 
     // 平静 - 澄澈湖蓝
@@ -130,7 +130,7 @@ class MoodColors {
       cardColor: Color(0xFFF0F6FE),
       name: '平静',
       description: '内心安宁',
-      icon: Icons.water_outlined,
+      icon: Icons.water_rounded,
     ),
 
     // 悲伤 - 雾霭深蓝
@@ -145,7 +145,7 @@ class MoodColors {
       cardColor: Color(0xFFF2F5FA),
       name: '悲伤',
       description: '需要温暖的陪伴',
-      icon: Icons.water_drop_outlined,
+      icon: Icons.water_drop_rounded,
     ),
 
     // 焦虑 - 静谧淡紫
@@ -175,7 +175,7 @@ class MoodColors {
       cardColor: Color(0xFFFDF4F4),
       name: '愤怒',
       description: '需要释放的情绪',
-      icon: Icons.local_fire_department_outlined,
+      icon: Icons.local_fire_department_rounded,
     ),
 
     // 惊喜 - 晨光暖金
@@ -190,7 +190,7 @@ class MoodColors {
       cardColor: Color(0xFFFFFAF0),
       name: '惊喜',
       description: '意外的喜悦',
-      icon: Icons.auto_awesome_outlined,
+      icon: Icons.auto_awesome_rounded,
     ),
 
     // 迷茫 - 浅靛蓝
@@ -205,7 +205,7 @@ class MoodColors {
       cardColor: Color(0xFFF3F5FA),
       name: '迷茫',
       description: '寻找方向中',
-      icon: Icons.cloud_outlined,
+      icon: Icons.cloud_rounded,
     ),
 
     // 中性 - 晴空浅蓝
@@ -220,7 +220,7 @@ class MoodColors {
       cardColor: Color(0xFFF2F7FE),
       name: '中性',
       description: '平常的一天',
-      icon: Icons.blur_circular_rounded,
+      icon: Icons.lens_blur_rounded,
     ),
   };
 

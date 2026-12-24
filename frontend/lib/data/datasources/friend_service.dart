@@ -12,7 +12,7 @@ import 'social_payload_normalizer.dart';
 abstract class FriendDataSource {
   Future<Map<String, dynamic>> removeFriend(String friendId);
   Future<Map<String, dynamic>> getFriends();
-  Future<Map<String, dynamic>> getMessages(String friendId);
+  Future<Map<String, dynamic>> getMessages(String friendId, {int page = 1});
   Future<Map<String, dynamic>> sendMessage(String friendId, String content);
 }
 
@@ -113,9 +113,11 @@ class FriendService extends BaseService implements FriendDataSource {
   ///
   /// [friendId] 好友ID
   @override
-  Future<Map<String, dynamic>> getMessages(String friendId) async {
+  Future<Map<String, dynamic>> getMessages(String friendId,
+      {int page = 1}) async {
     InputValidator.validateUUID(friendId, '好友ID');
-    final response = await get('/friends/$friendId/messages');
+    final response = await get('/friends/$friendId/messages',
+        queryParameters: {'page': page, 'page_size': 50});
 
     if (!response.success) return toMap(response);
 
@@ -142,10 +144,11 @@ class FriendService extends BaseService implements FriendDataSource {
   /// [friendId] 好友ID
   /// [content] 消息内容，1-2000字符
   @override
-  Future<Map<String, dynamic>> sendMessage(
-      String friendId, String content, {String? clientMessageId, String? mediaId}) async {
+  Future<Map<String, dynamic>> sendMessage(String friendId, String content,
+      {String? clientMessageId, String? mediaId}) async {
     InputValidator.validateUUID(friendId, '好友ID');
-    InputValidator.requireLength(content, '消息内容', min: mediaId == null ? 1 : 0, max: 2000);
+    InputValidator.requireLength(content, '消息内容',
+        min: mediaId == null ? 1 : 0, max: 2000);
     content = InputValidator.sanitizeText(content);
     final response = await post('/friends/$friendId/messages', data: {
       'content': content,
@@ -176,12 +179,16 @@ class FriendService extends BaseService implements FriendDataSource {
     String? mediaId,
     String? fileName,
     int durationSeconds = 0,
+    int? width,
+    int? height,
   }) async {
     final encoded = ChatMediaCodec.encode(
       type: mediaType,
       url: mediaUrl,
       fileName: fileName,
       durationSeconds: durationSeconds,
+      width: width,
+      height: height,
     );
     return sendMessage(friendId, encoded, mediaId: mediaId);
   }

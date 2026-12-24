@@ -11,7 +11,7 @@
  * 3. EmotionTrackingService 记录干预事件，供 UserFollowUpService 后续回访
  *
  * 也支持实时模式：每次用户发布石头时调用 recordEmotion()，
- * 立即检查该用户是否触发阈值，无需等待定时扫描。
+ * 仅记录分数。账号满 72 小时后才可在定时扫描中获赠灯火。
  *
  * 线程安全：scanThread_ 独立运行，通过 condition_variable 实现
  * 可中断的定时等待，stop() 时能快速唤醒并退出。
@@ -86,7 +86,8 @@ private:
 
     std::atomic<bool> running_{false};
     std::unique_ptr<std::thread> scanThread_;
-    std::recursive_mutex mutex_;
+    std::mutex scanMutex_;
+    std::mutex mutex_;
     std::mutex cvMutex_;            ///< 配合 condition_variable 使用
     std::condition_variable cv_;    ///< 用于可中断的定时等待
     std::function<void(const EmotionTrackingResult&)> triggerCallback_;

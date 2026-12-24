@@ -35,20 +35,8 @@ class GuardianIncentiveService {
 public:
     static GuardianIncentiveService& getInstance();
 
-    /**
-     * @brief 记录一次高质量涟漪，累加积分
-     * @param userId 涟漪发送者
-     * @param stoneId 涟漪所属的石头
-     */
-    void recordQualityRipple(const std::string& userId, const std::string& stoneId);
-
-    /**
-     * @brief 记录一次温暖纸船，累加积分
-     * @param userId 纸船发送者
-     * @param boatId 纸船 ID
-     * @param warmthScore 温暖度评分 [0, 1]，超过 0.7 才计入
-     */
-    void recordWarmBoat(const std::string& userId, const std::string& boatId, float warmthScore);
+    static constexpr int RIPPLE_POINTS = 2;
+    static int warmBoatPoints(float warmthScore);
 
     /// 获取用户当前的守望者状态
     GuardianStats getGuardianStats(const std::string& userId);
@@ -70,11 +58,7 @@ private:
     GuardianIncentiveService(const GuardianIncentiveService&) = delete;
     GuardianIncentiveService& operator=(const GuardianIncentiveService&) = delete;
 
-    /// 内部积分累加，记录原因用于审计
-    void addResonancePoints(const std::string& userId, int points, const std::string& reason);
-
     static constexpr int GUARDIAN_THRESHOLD = 100;  ///< 守望者成就所需积分
-    static constexpr int RIPPLE_POINTS = 2;         ///< 每次高质量涟漪的积分
     static constexpr int WARM_BOAT_POINTS = 5;      ///< 每次温暖纸船的积分
 };
 

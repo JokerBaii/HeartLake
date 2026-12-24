@@ -9,6 +9,7 @@ import '../../utils/app_error.dart';
 import '../../data/datasources/vip_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import '../providers/theme_provider.dart';
@@ -193,8 +194,7 @@ class _VIPScreenState extends State<VIPScreen>
     await Future.wait([_loadLightData(), _loadPrivileges()]);
   }
 
-  Color _accentColor(bool isDark) =>
-      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+  Color _accentColor(bool isDark) => Theme.of(context).colorScheme.primary;
 
   Color _glassFill(bool isDark) => isDark
       ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
@@ -293,11 +293,11 @@ class _VIPScreenState extends State<VIPScreen>
                     const SizedBox(height: 14),
                   ],
                   _buildOpenWaterHero(isDark),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   _buildStatusGlassStrip(isDark),
-                  _buildWaterDivider(isDark, verticalMargin: 22),
+                  const SizedBox(height: 20),
                   _buildPrivilegesSection(isDark),
-                  _buildWaterDivider(isDark, verticalMargin: 22),
+                  const SizedBox(height: 20),
                   _buildGuideSection(isDark),
                 ],
               ),
@@ -351,90 +351,99 @@ class _VIPScreenState extends State<VIPScreen>
             ? (isDark ? 0.24 : 0.20) + (_animController.value * 0.10)
             : (isDark ? 0.18 : 0.14) + (_animController.value * 0.06);
 
-        return Column(
-          children: [
-            const SizedBox(height: 6),
-            Container(
-              width: 86,
-              height: 86,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    statusAccent.withValues(alpha: glowAlpha),
-                    statusAccent.withValues(alpha: 0.02),
+        return Container(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: _isLightActive
+                  ? AppTheme.vipGold.withValues(alpha: isDark ? 0.34 : 0.42)
+                  : AppTheme.adaptiveBorderColor(context),
+              width: 0.9,
+            ),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 78,
+                height: 78,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      statusAccent.withValues(alpha: glowAlpha),
+                      statusAccent.withValues(alpha: 0.02),
+                    ],
+                  ),
+                ),
+                child: Icon(
+                  _isLightActive
+                      ? Icons.workspace_premium_rounded
+                      : Icons.lightbulb_outline_rounded,
+                  size: 38,
+                  color: statusAccent,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: statusAccent.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: statusAccent.withValues(alpha: isDark ? 0.36 : 0.28),
+                    width: 0.85,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _isLightActive
+                          ? Icons.wb_incandescent_rounded
+                          : Icons.nights_stay_outlined,
+                      size: 14,
+                      color: statusAccent,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      _isLightActive ? '灯火点亮中' : '灯火待点亮',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: statusAccent,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              child: Icon(
-                _isLightActive
-                    ? Icons.workspace_premium_rounded
-                    : Icons.lightbulb_outline_rounded,
-                size: 42,
-                color: statusAccent,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // 状态胶囊
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: statusAccent.withValues(alpha: isDark ? 0.18 : 0.12),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: statusAccent.withValues(alpha: isDark ? 0.36 : 0.28),
-                  width: 0.85,
+              const SizedBox(height: 10),
+              Text(
+                _isLightActive ? '灯已点亮' : '灯未点亮',
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _isLightActive
-                        ? Icons.wb_incandescent_rounded
-                        : Icons.nights_stay_outlined,
-                    size: 14,
-                    color: statusAccent,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    _isLightActive ? '灯火点亮中 · 持续照明' : '灯火待点亮',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: statusAccent,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _isLightActive ? '灯已点亮' : '灯未点亮',
-              style: TextStyle(
-                color: titleColor,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                height: 1.15,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
+              const SizedBox(height: 6),
+              Text(
                 _isLightActive
-                    ? '你当前处于灯火守护中，可直接使用完整守护权益。'
-                    : '当系统检测到你需要关怀时，会自动点亮灯火并开放权益。',
+                    ? '你正处于灯火守护中，全部关怀权益已为你敞开。'
+                    : '当系统感知到你需要陪伴时，会自动为你免费点亮灯火。',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: subtitleColor,
-                  fontSize: 13.5,
+                  fontSize: 13,
                   height: 1.5,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -520,7 +529,7 @@ class _VIPScreenState extends State<VIPScreen>
     );
   }
 
-  /// 灯火权益开放水域列表（无重卡片嵌套）
+  /// 灯火权益宣纸分组
   Widget _buildPrivilegesSection(bool isDark) {
     final accent = _accentColor(isDark);
     final titleColor = AppTheme.adaptiveTitleColor(context);
@@ -530,34 +539,12 @@ class _VIPScreenState extends State<VIPScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              Icons.auto_awesome_rounded,
-              size: 18,
-              color: sectionIconColor,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '灯火权益',
-              style: TextStyle(
-                color: titleColor,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              _isLightActive ? '全部可用' : '点亮后自动解锁',
-              style: TextStyle(
-                color: _isLightActive ? AppTheme.vipGold : subtitleColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+        AppTheme.sectionLabelPill(
+          context,
+          _isLightActive ? '灯火权益 · 全部可用' : '灯火权益 · 点亮解锁',
+          icon: Icons.auto_awesome_rounded,
+          accentColor: sectionIconColor,
         ),
-        const SizedBox(height: 12),
         if (_privilegesErrorMessage != null) ...[
           _buildMessageBanner(
             isDark: isDark,
@@ -566,43 +553,56 @@ class _VIPScreenState extends State<VIPScreen>
             message: _privilegesErrorMessage!,
             onRetry: _loadPrivileges,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         ],
-        if (_privilegesLoading)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-              child: CircularProgressIndicator(
-                color: sectionIconColor,
-                strokeWidth: 2,
-              ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppTheme.adaptiveBorderColor(context),
+              width: 0.85,
             ),
-          )
-        else if (_privileges.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(
-              child: Text(
-                '当前没有可展示的灯火权益配置',
-                style: TextStyle(
-                  color: subtitleColor,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          )
-        else
-          ..._privileges.asMap().entries.map((entry) {
-            final index = entry.key;
-            final item = entry.value;
-            return Column(
-              children: [
-                _buildPrivilegeRow(item, isDark, titleColor, subtitleColor),
-                if (index < _privileges.length - 1)
-                  _buildWaterDivider(isDark, verticalMargin: 4),
-              ],
-            );
-          }),
+          ),
+          child: _privilegesLoading
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: sectionIconColor,
+                      strokeWidth: 2,
+                    ),
+                  ),
+                )
+              : _privileges.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: Text(
+                          '暂无灯火权益信息',
+                          style: TextStyle(
+                            color: subtitleColor,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Column(
+                      children: _privileges.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final item = entry.value;
+                        return Column(
+                          children: [
+                            _buildPrivilegeRow(
+                                item, isDark, titleColor, subtitleColor),
+                            if (index < _privileges.length - 1)
+                              _buildWaterDivider(isDark, verticalMargin: 2),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+        ),
       ],
     );
   }
@@ -613,22 +613,16 @@ class _VIPScreenState extends State<VIPScreen>
     Color titleColor,
     Color subtitleColor,
   ) {
-    final accent = _accentColor(isDark);
-    final iconColor = _isLightActive ? AppTheme.vipGold : accent;
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: isDark ? 0.16 : 0.11),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(item.icon, size: 19, color: iconColor),
+          LakeIconBadge(
+            icon: item.icon,
+            color: _isLightActive ? LakeGlyphColors.amber : LakeGlyphColors.indigo,
+            size: 38,
+            iconSize: 19,
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -673,7 +667,7 @@ class _VIPScreenState extends State<VIPScreen>
     );
   }
 
-  /// 点亮机制说明（开放水域步骤排版）
+  /// 点亮机制说明（半透宣纸步骤卡）
   Widget _buildGuideSection(bool isDark) {
     final accent = _accentColor(isDark);
     final titleColor = AppTheme.adaptiveTitleColor(context);
@@ -683,56 +677,58 @@ class _VIPScreenState extends State<VIPScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              Icons.tips_and_updates_outlined,
-              color: stepAccent,
-              size: 18,
+        AppTheme.sectionLabelPill(
+          context,
+          '点亮机制',
+          icon: Icons.tips_and_updates_outlined,
+          accentColor: stepAccent,
+        ),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppTheme.adaptiveBorderColor(context),
+              width: 0.85,
             ),
-            const SizedBox(width: 8),
-            Text(
-              '点亮机制说明',
-              style: TextStyle(
-                color: titleColor,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
+          ),
+          child: Column(
+            children: [
+              _stepItem(
+                isDark: isDark,
+                stepNumber: '1',
+                icon: Icons.insights_rounded,
+                title: '情绪感知',
+                content: '温柔留意你的日常心绪波动。',
+                accent: stepAccent,
+                titleColor: titleColor,
+                subtitleColor: subtitleColor,
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _stepItem(
-          isDark: isDark,
-          stepNumber: '1',
-          icon: Icons.insights_rounded,
-          title: '情绪识别',
-          content: '系统根据你的公开互动与情绪信号进行综合判断。',
-          accent: stepAccent,
-          titleColor: titleColor,
-          subtitleColor: subtitleColor,
-        ),
-        const SizedBox(height: 14),
-        _stepItem(
-          isDark: isDark,
-          stepNumber: '2',
-          icon: Icons.wb_incandescent_outlined,
-          title: '自动点亮',
-          content: '当检测到你需要关怀时，灯火会自动开启，不需要手动申请。',
-          accent: stepAccent,
-          titleColor: titleColor,
-          subtitleColor: subtitleColor,
-        ),
-        const SizedBox(height: 14),
-        _stepItem(
-          isDark: isDark,
-          stepNumber: '3',
-          icon: Icons.volunteer_activism_outlined,
-          title: '守护生效',
-          content: '点亮后可即时使用咨询、AI关怀与优先互动等权益。',
-          accent: stepAccent,
-          titleColor: titleColor,
-          subtitleColor: subtitleColor,
+              const SizedBox(height: 14),
+              _stepItem(
+                isDark: isDark,
+                stepNumber: '2',
+                icon: Icons.wb_incandescent_outlined,
+                title: '自动点亮',
+                content: '需要陪伴时自动点亮，无需申请。',
+                accent: stepAccent,
+                titleColor: titleColor,
+                subtitleColor: subtitleColor,
+              ),
+              const SizedBox(height: 14),
+              _stepItem(
+                isDark: isDark,
+                stepNumber: '3',
+                icon: Icons.volunteer_activism_outlined,
+                title: '守护生效',
+                content: '即刻开启全部灯火关怀权益。',
+                accent: stepAccent,
+                titleColor: titleColor,
+                subtitleColor: subtitleColor,
+              ),
+            ],
+          ),
         ),
       ],
     );

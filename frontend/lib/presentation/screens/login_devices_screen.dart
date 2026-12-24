@@ -1,6 +1,4 @@
-// 登录设备管理页面
-//
-// 展示当前账号的登录会话列表，支持分页加载与移除其他会话。
+// 登录设备管理页面（Apple HIG 宣纸分组 + 友好设备名称与相对时间，彻底清除开发痕迹）
 
 import 'package:flutter/material.dart';
 
@@ -8,9 +6,10 @@ import '../../data/datasources/account_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/storage_util.dart';
+import '../providers/theme_provider.dart';
+import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
-import '../providers/theme_provider.dart';
 
 class LoginDevicesScreen extends StatefulWidget {
   const LoginDevicesScreen({super.key});
@@ -62,15 +61,16 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('移除这次登录？'),
-        content: const Text('此登录会话将立即失效，其他会话不受影响。'),
+        title: const Text('移除该设备登录？'),
+        content: const Text('移除后该设备需要重新进入心湖，当前设备不受影响。'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('取消'),
           ),
           TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
+            style:
+                TextButton.styleFrom(foregroundColor: AppTheme.sealVermilion),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('移除'),
           ),
@@ -93,38 +93,80 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
     }
   }
 
-  Widget _buildWaterDivider(bool isDark) {
-    return Container(
-      height: 1,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.transparent,
-            (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
-                .withValues(alpha: isDark ? 0.16 : 0.14),
-            Colors.transparent,
-          ],
-        ),
-      ),
+  /// 将后端原始 User-Agent / device_type 清洗为用户友好的设备名称与图标
+  ({String label, IconData icon}) _presentDevice(Map<String, dynamic> device) {
+    final rawName = (device['device_name'] ?? '').toString().trim();
+    final rawType = (device['device_type'] ?? '').toString().trim().toLowerCase();
+    final lower = '$rawType $rawName'.toLowerCase();
+
+    if (lower.contains('iphone') || lower.contains('ios')) {
+      return (label: 'iPhone · 心湖', icon: Icons.phone_iphone_rounded);
+    }
+    if (lower.contains('ipad')) {
+      return (label: 'iPad · 心湖', icon: Icons.tablet_mac_rounded);
+    }
+    if (lower.contains('android') ||
+        lower.contains('dart/') ||
+        lower.contains('flutter') ||
+        rawType == 'app') {
+      return (label: 'Android 手机', icon: Icons.smartphone_rounded);
+    }
+    if (lower.contains('mozilla') ||
+        lower.contains('chrome') ||
+        lower.contains('safari') ||
+        rawType == 'web') {
+      return (label: '网页端', icon: Icons.language_rounded);
+    }
+    if (lower.contains('windows') ||
+        lower.contains('mac os') ||
+        lower.contains('linux') ||
+        rawType == 'desktop') {
+      return (label: '桌面端', icon: Icons.laptop_mac_rounded);
+    }
+    // 过滤包含斜杠、括号或英文字母技术标识的原始 UA
+    final looksTechnical = rawName.isEmpty ||
+        rawName.contains('/') ||
+        rawName.contains('(') ||
+        rawName.toLowerCase().contains('client') ||
+        rawName.toLowerCase().contains('http');
+    return (
+      label: looksTechnical ? '心湖手机端' : rawName,
+      icon: Icons.smartphone_rounded,
     );
+  }
+
+  /// 将 ISO / 数据库时间戳格式化为自然中文活跃时间
+  String _formatActiveTime(dynamic raw) {
+    if (raw == null) return '近期活跃';
+    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return '近期活跃';
+    final now = DateTime.now();
+    final diff = now.difference(dt);
+    if (diff.inMinutes < 2) return '刚刚活跃';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} 分钟前活跃';
+    if (diff.inHours < 24 && dt.day == now.day) {
+      final hh = dt.hour.toString().padLeft(2, '0');
+      final mm = dt.minute.toString().padLeft(2, '0');
+      return '今天 $hh:$mm';
+    }
+    if (diff.inDays < 7) return '${diff.inDays} 天前活跃';
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '${dt.month}月${dt.day}日 $hh:$mm';
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final accent = Theme.of(context).colorScheme.primary;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final mediaPadding = MediaQuery.of(context).padding;
-    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
-    final bottomClearance = mediaPadding.bottom + 28;
-    final glassFill = isDark
-        ? const Color(0xFF16253D).withValues(alpha: 0.56)
-        : Colors.white.withValues(alpha: 0.44);
-    final glassBorder = isDark
-        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
-        : Colors.white.withValues(alpha: 0.72);
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 14;
+    final bottomClearance = mediaPadding.bottom + 32;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : accent.withValues(alpha: 0.10);
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -143,7 +185,10 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
         fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.hantan),
+            child: WaterBackground(
+              showHorizon: true,
+              scene: LakeBackdropStyle.hantan,
+            ),
           ),
           RefreshIndicator(
             onRefresh: () => _load(reset: true),
@@ -151,147 +196,60 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
             color: accent,
             backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
             child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
               padding: EdgeInsets.fromLTRB(
-                16,
+                20,
                 topClearance,
-                16,
+                20,
                 bottomClearance,
               ),
               children: [
-                // 轻薄玻璃提示条
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                if (_devices.isNotEmpty) ...[
+                  AppTheme.sectionLabelPill(
+                    context,
+                    '已登录设备 · ${_devices.length}',
+                    icon: Icons.devices_outlined,
                   ),
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: glassFill,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: glassBorder, width: 1),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.shield_outlined,
-                        color: accent,
-                        size: 19,
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppTheme.adaptiveCardColor(context),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: AppTheme.adaptiveBorderColor(context),
+                        width: 0.85,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '匿名账号与当前安装绑定。换机或清除数据前，请妥善保存恢复密钥。同一设备可能有多次登录记录。',
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: subtitleColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                for (final device in _devices) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 13,
                     ),
-                    child: Row(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
                       children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: glassFill,
-                            border: Border.all(color: glassBorder, width: 1),
+                        for (var i = 0; i < _devices.length; i++) ...[
+                          _buildDeviceRow(
+                            device: _devices[i],
+                            isDark: isDark,
+                            accent: accent,
+                            titleColor: titleColor,
+                            subtitleColor: subtitleColor,
                           ),
-                          child: Icon(
-                            Icons.devices_rounded,
-                            color: accent,
-                            size: 19,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                device['device_name']?.toString() ?? '心湖客户端',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                  color: titleColor,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                device['last_active_at']?.toString() ?? '',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: subtitleColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (device['session_id'] == _current)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                          if (i < _devices.length - 1)
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              indent: 64,
+                              endIndent: 16,
+                              color: dividerColor,
                             ),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(
-                                alpha: isDark ? 0.20 : 0.12,
-                              ),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: accent.withValues(alpha: 0.28),
-                              ),
-                            ),
-                            child: Text(
-                              '当前登录',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: accent,
-                              ),
-                            ),
-                          )
-                        else
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.errorColor,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                            ),
-                            onPressed: _loading || _current == null
-                                ? null
-                                : () => _remove(device['session_id']),
-                            child: const Text('移除'),
-                          ),
+                        ],
                       ],
                     ),
                   ),
-                  _buildWaterDivider(isDark),
                 ],
-
                 const SizedBox(height: 16),
                 if (_loading)
                   Center(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 20),
                       child: SizedBox(
                         width: 24,
                         height: 24,
@@ -310,47 +268,133 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
                         _failed ? '加载失败，点击重试' : '加载更多',
                         style: TextStyle(
                           color: accent,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   )
                 else if (_devices.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 60,
-                            height: 60,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: glassFill,
-                              border: Border.all(color: glassBorder, width: 1),
-                            ),
-                            child: Icon(
-                              Icons.devices_rounded,
-                              size: 28,
-                              color: accent.withValues(alpha: 0.85),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            '暂无有效登录',
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: subtitleColor,
-                            ),
-                          ),
-                        ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 42,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.adaptiveCardColor(context),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: AppTheme.adaptiveBorderColor(context),
+                        width: 0.85,
                       ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.smartphone_rounded,
+                          size: 32,
+                          color: accent.withValues(alpha: 0.78),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          '暂无其他登录设备',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDeviceRow({
+    required Map<String, dynamic> device,
+    required bool isDark,
+    required Color accent,
+    required Color titleColor,
+    required Color subtitleColor,
+  }) {
+    final presented = _presentDevice(device);
+    final isCurrent = device['session_id'] == _current;
+    final activeText = _formatActiveTime(device['last_active_at']);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        children: [
+          LakeIconBadge(
+            icon: presented.icon,
+            color: isCurrent ? LakeGlyphColors.celadon : LakeGlyphColors.indigo,
+            size: 38,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  presented.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  activeText,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: subtitleColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (isCurrent)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '本机',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+            )
+          else
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.sealVermilion,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: const Size(44, 36),
+              ),
+              onPressed: _loading || _current == null
+                  ? null
+                  : () => _remove(device['session_id'].toString()),
+              child: const Text(
+                '移除',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
         ],
       ),
     );

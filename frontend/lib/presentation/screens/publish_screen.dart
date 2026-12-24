@@ -322,8 +322,8 @@ class _PublishScreenState extends State<PublishScreen> {
                                     children: [
                                       Icon(
                                         _isAnonymous
-                                            ? Icons.shield_outlined
-                                            : Icons.person_outline_rounded,
+                                            ? Icons.shield_rounded
+                                            : Icons.person_rounded,
                                         size: 13.5,
                                         color: _isAnonymous
                                             ? subtitleColor

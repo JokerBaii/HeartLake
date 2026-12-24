@@ -11,6 +11,7 @@ import '../../domain/entities/stone.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/mood_colors.dart';
 import '../widgets/stone_card/stone_card.dart';
+import '../widgets/lake_symbol.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import '../widgets/animations/staggered_list.dart';
@@ -18,7 +19,6 @@ import '../widgets/shimmer_loading.dart';
 import '../widgets/status_view.dart';
 import 'notification_screen.dart';
 import 'lake_god_chat_screen.dart';
-import '../providers/notification_provider.dart';
 import '../providers/stone_provider.dart';
 import '../providers/theme_provider.dart';
 
@@ -58,21 +58,10 @@ class LakeScreenState extends State<LakeScreen> {
     super.initState();
     _stoneProvider = context.read<StoneProvider>();
     _scrollController.addListener(_onScroll);
-    _loadNotificationCount();
     Future.microtask(() async {
       if (!mounted) return;
       await _stoneProvider.activateLakeRealtime();
       await _stoneProvider.ensureLakeFeedLoaded(includeWeather: false);
-    });
-  }
-
-  /// 延迟到下一帧加载通知未读数
-  void _loadNotificationCount() {
-    Future.delayed(Duration.zero, () {
-      if (!mounted) return;
-      final notificationProvider =
-          Provider.of<NotificationProvider>(context, listen: false);
-      notificationProvider.loadUnreadCount();
     });
   }
 
@@ -140,8 +129,9 @@ class LakeScreenState extends State<LakeScreen> {
         collapseProgress: _scrollProgress,
         leading: LakeDockActionButton(
           tooltip: '湖神',
-          icon: Icons.auto_awesome_outlined,
-          iconColor: isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor,
+          icon: Icons.auto_awesome_rounded,
+          symbol: LakeSymbolKind.lakeGod,
+          iconColor: Theme.of(context).colorScheme.primary,
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const LakeGodChatScreen()),
@@ -151,9 +141,10 @@ class LakeScreenState extends State<LakeScreen> {
           LakeDockActionButton(
             tooltip: _showMoodFilter ? '收起心情筛选' : '按心情筛选',
             icon: Icons.tune_rounded,
+            symbol: LakeSymbolKind.filter,
             iconColor: _showMoodFilter || activeFilterConfig != null
-                ? (activeFilterConfig?.adaptiveAccentColor(
-                        Theme.of(context).brightness) ??
+                ? (activeFilterConfig
+                        ?.adaptiveAccentColor(Theme.of(context).brightness) ??
                     (isDark
                         ? AppTheme.primaryLightColor
                         : AppTheme.primaryColor))
@@ -164,23 +155,16 @@ class LakeScreenState extends State<LakeScreen> {
               setState(() => _showMoodFilter = !_showMoodFilter);
             },
           ),
-          Consumer<NotificationProvider>(
-            builder: (context, notificationProvider, child) {
-              return LakeDockActionButton(
-                tooltip: '消息通知',
-                icon: Icons.notifications_none_rounded,
-                badgeCount: notificationProvider.hasUnread
-                    ? notificationProvider.unreadCount
-                    : 0,
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const NotificationScreen(),
-                    ),
-                  );
-                  notificationProvider.loadUnreadCount();
-                },
+          LakeDockActionButton(
+            tooltip: '消息通知',
+            icon: Icons.notifications_rounded,
+            symbol: LakeSymbolKind.bell,
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const NotificationScreen(),
+                ),
               );
             },
           ),
@@ -191,9 +175,10 @@ class LakeScreenState extends State<LakeScreen> {
         children: [
           Positioned.fill(
             child: WaterBackground(
-              showHorizon: true,
-              horizonRatio: 0.26,
-              moodTint: activeFilterConfig?.primary, scene: LakeBackdropStyle.qinglan),
+                showHorizon: true,
+                horizonRatio: 0.26,
+                moodTint: activeFilterConfig?.primary,
+                scene: LakeBackdropStyle.qinglan),
           ),
           _buildContent(),
           if (_showMoodFilter)
@@ -383,7 +368,8 @@ class LakeScreenState extends State<LakeScreen> {
     final stoneProvider = context.watch<StoneProvider>();
     final allStones = stoneProvider.stones;
     final stones = _applyFilter(allStones);
-    final topInset = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 8;
+    final topInset =
+        MediaQuery.of(context).padding.top + kLakeTopDockHeight + 8;
 
     if (allStones.isEmpty && stoneProvider.isLoading) {
       return Padding(
@@ -492,4 +478,3 @@ class LakeScreenState extends State<LakeScreen> {
     );
   }
 }
-

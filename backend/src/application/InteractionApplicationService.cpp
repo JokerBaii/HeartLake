@@ -231,30 +231,6 @@ std::string serializeRiskFactors(
   return Json::writeString(writer, payload);
 }
 
-std::string createInteractionNotificationAsync(
-    const std::string &recipientId, const std::string &actorUserId,
-    const std::string &type, const std::string &content,
-    const std::string &relatedId, const std::string &relatedType) {
-  if (recipientId.empty() || recipientId == actorUserId) {
-    return "";
-  }
-
-  auto dbClient = drogon::app().getDbClient("default");
-  const auto notificationId =
-      heartlake::utils::IdGenerator::generateNotificationId();
-  dbClient->execSqlAsync(
-      "INSERT INTO notifications (notification_id, user_id, type, content, "
-      "related_id, related_type, is_read, created_at) "
-      "VALUES ($1, $2, $3, $4, $5, $6, false, NOW())",
-      [](const drogon::orm::Result &) {},
-      [recipientId, type](const drogon::orm::DrogonDbException &e) {
-        LOG_ERROR << "Failed to create " << type << " notification for user "
-                  << recipientId << ": " << e.base().what();
-      },
-      notificationId, recipientId, type, content, relatedId, relatedType);
-  return notificationId;
-}
-
 void emitTempFriendLifecycleEvent(
     const std::string &eventType, const std::string &tempFriendId,
     const std::string &user1Id, const std::string &user2Id,
@@ -418,70 +394,48 @@ InteractionApplicationService::createRipple(const std::string &stoneId,
   auto dbClient = drogon::app().getDbClient("default");
 
   try {
-    auto trans = dbClient->newTransaction();
-
     std::string rippleId = utils::IdGenerator::generateRippleId();
 
     // 单条 CTE 合并石头校验、涟漪写入和计数更新，减少事务内往返
-    auto writeResult = trans->execSqlSync(
+    auto writeResult = dbClient->execSqlSync(
         "WITH target AS ("
         "  SELECT stone_id, user_id AS stone_owner_id, mood_type FROM stones "
         "  WHERE stone_id = $2 AND status = 'published' AND deleted_at IS NULL"
         "), inserted AS ("
         "  INSERT INTO ripples (ripple_id, stone_id, user_id, created_at) "
         "  SELECT $1, stone_id, $3, NOW() FROM target "
+        "  ON CONFLICT (stone_id, user_id) DO NOTHING "
         "  RETURNING ripple_id, stone_id, user_id"
+        "), award AS ("
+        "  INSERT INTO resonance_points(user_id,points,reason,created_at) "
+        "  SELECT i.user_id,$5::int,'quality_ripple:' || i.stone_id,NOW() "
+        "  FROM inserted i JOIN target t USING(stone_id) WHERE i.user_id<>t.stone_owner_id "
+        "  AND NOT EXISTS (SELECT 1 FROM resonance_points p WHERE p.user_id=i.user_id "
+        "                  AND p.reason='quality_ripple:' || i.stone_id) "
+        "  RETURNING user_id, points"
+        "), credit AS ("
+        "  UPDATE users u SET resonance_total=COALESCE(u.resonance_total,0)+a.points "
+        "  FROM award a WHERE u.user_id=a.user_id"
+        "), notice AS ("
+        "  INSERT INTO notifications(notification_id,user_id,type,content,related_id,related_type) "
+        "  SELECT $4,t.stone_owner_id,'ripple','有人给你的石头点了涟漪',i.stone_id,'stone' "
+        "  FROM inserted i JOIN target t USING(stone_id) WHERE i.user_id<>t.stone_owner_id "
+        "  RETURNING notification_id"
         "), updated AS ("
         "  UPDATE stones SET ripple_count = ripple_count + 1 "
-        "  WHERE stone_id IN (SELECT stone_id FROM target) "
+        "  WHERE stone_id IN (SELECT stone_id FROM inserted) "
         "  RETURNING ripple_count"
         ") "
-        "SELECT i.ripple_id, i.stone_id, i.user_id, "
+        "SELECT (SELECT notification_id FROM notice) AS notification_id, i.ripple_id, i.stone_id, i.user_id, "
         "       t.stone_owner_id, t.mood_type, "
         "       COALESCE(u.ripple_count, 0) AS ripple_count "
         "FROM inserted i "
         "JOIN target t ON t.stone_id = i.stone_id "
         "LEFT JOIN updated u ON TRUE",
-        rippleId, stoneId, userId);
+        rippleId, stoneId, userId, utils::IdGenerator::generateNotificationId(),
+        heartlake::infrastructure::GuardianIncentiveService::RIPPLE_POINTS);
 
     if (writeResult.empty()) {
-      throw std::runtime_error("石头不存在");
-    }
-
-    const auto &row = writeResult[0];
-    const auto stoneOwnerId = safeStringColumn(row, "stone_owner_id");
-    const auto moodType = safeStringColumn(row, "mood_type");
-
-    // 清除石头缓存，确保计数器实时更新
-    invalidateStoneReadCaches(cacheManager_, stoneId, stoneOwnerId, moodType);
-    if (cacheManager_) {
-      cacheManager_->set(buildStoneRippleStateCacheKey(userId, stoneId), "1",
-                         kStoneRippleStateCacheTtlSeconds);
-    }
-
-    // 共鸣激励：记录优质涟漪积分
-    heartlake::infrastructure::GuardianIncentiveService::getInstance()
-        .recordQualityRipple(userId, stoneId);
-
-    Json::Value result;
-    result["ripple_id"] = safeStringColumn(row, "ripple_id", rippleId);
-    result["stone_id"] = safeStringColumn(row, "stone_id", stoneId);
-    result["user_id"] = safeStringColumn(row, "user_id", userId);
-    result["stone_owner_id"] = stoneOwnerId;
-    result["ripple_count"] = row["ripple_count"].isNull()
-                                 ? 1
-                                 : row["ripple_count"].as<int>();
-    result["notification_id"] = createInteractionNotificationAsync(
-        stoneOwnerId, userId, "ripple", "有人给你的石头点了涟漪", stoneId,
-        "stone");
-
-    LOG_INFO << "Ripple created: " << rippleId;
-    return result;
-
-  } catch (const drogon::orm::DrogonDbException &e) {
-    std::string err = e.base().what();
-    if (err.find("unique") != std::string::npos ||
-        err.find("duplicate") != std::string::npos) {
       // 幂等处理：重复点涟漪时用一条查询返回已有记录与当前计数
       auto currentState = dbClient->execSqlSync(
           "SELECT "
@@ -493,6 +447,9 @@ InteractionApplicationService::createRipple(const std::string &stoneId,
           "FROM stones s WHERE s.stone_id = $1 AND s.deleted_at IS NULL",
           stoneId, userId);
 
+      if (currentState.empty() || currentState[0]["ripple_id"].isNull()) {
+        throw std::runtime_error("石头不存在或涟漪已撤回");
+      }
       Json::Value result;
       result["ripple_id"] =
           currentState.empty() || currentState[0]["ripple_id"].isNull()
@@ -518,6 +475,40 @@ InteractionApplicationService::createRipple(const std::string &stoneId,
                << userId;
       return result;
     }
+
+
+    const auto &row = writeResult[0];
+    const auto stoneOwnerId = safeStringColumn(row, "stone_owner_id");
+    const auto moodType = safeStringColumn(row, "mood_type");
+
+    // 清除石头缓存，确保计数器实时更新
+    invalidateStoneReadCaches(cacheManager_, stoneId, stoneOwnerId, moodType);
+    if (cacheManager_) {
+      cacheManager_->set(buildStoneRippleStateCacheKey(userId, stoneId), "1",
+                         kStoneRippleStateCacheTtlSeconds);
+    }
+
+    // 共鸣激励：记录优质涟漪积分
+    if (stoneOwnerId != userId) {
+      heartlake::infrastructure::GuardianIncentiveService::getInstance()
+          .checkAndGrantGuardian(userId);
+    }
+
+    Json::Value result;
+    result["ripple_id"] = safeStringColumn(row, "ripple_id", rippleId);
+    result["stone_id"] = safeStringColumn(row, "stone_id", stoneId);
+    result["user_id"] = safeStringColumn(row, "user_id", userId);
+    result["stone_owner_id"] = stoneOwnerId;
+    result["ripple_count"] = row["ripple_count"].isNull()
+                                 ? 1
+                                 : row["ripple_count"].as<int>();
+    result["notification_id"] = safeStringColumn(row, "notification_id");
+
+    LOG_INFO << "Ripple created: " << rippleId;
+    return result;
+
+  } catch (const drogon::orm::DrogonDbException &e) {
+    std::string err = e.base().what();
     LOG_ERROR << "Failed to create ripple: " << err;
     throw std::runtime_error("创建涟漪失败");
   }
@@ -941,7 +932,10 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
   try {
     std::string boatId = utils::IdGenerator::generateBoatId();
 
-    // 单条 CTE 合并石头计数更新与纸船写入，避免额外 count 查询
+    const auto sentiment = heartlake::ai::EdgeAIEngine::getInstance().analyzeSentimentLocal(content);
+    const int points = heartlake::infrastructure::GuardianIncentiveService::warmBoatPoints(
+        (sentiment.score + 1.0f) / 2.0f);
+    // 纸船、通知、积分明细和余额共用同一条原子语句。
     auto writeResult = dbClient->execSqlSync(
         "WITH target AS ("
         "  SELECT stone_id, user_id AS stone_owner_id, mood_type "
@@ -957,6 +951,19 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
         "  SELECT $1, $2, $3, $4, true, 'active', NOW() "
         "  FROM target "
         "  RETURNING boat_id, stone_id, sender_id, content"
+        "), notice AS ("
+        "  INSERT INTO notifications(notification_id,user_id,type,content,related_id,related_type) "
+        "  SELECT $6,t.stone_owner_id,'boat','有人给你的石头回了一封纸船',i.boat_id,'boat' "
+        "  FROM inserted i JOIN target t USING(stone_id) WHERE i.sender_id<>t.stone_owner_id "
+        "  RETURNING notification_id"
+        "), award AS ("
+        "  INSERT INTO resonance_points(user_id,points,reason,created_at) "
+        "  SELECT i.sender_id,$7::int,'warm_boat:' || i.boat_id,NOW() "
+        "  FROM inserted i JOIN target t USING(stone_id) "
+        "  WHERE i.sender_id<>t.stone_owner_id AND $7::int>0 RETURNING user_id, points"
+        "), credit AS ("
+        "  UPDATE users u SET resonance_total=COALESCE(u.resonance_total,0)+a.points "
+        "  FROM award a WHERE u.user_id=a.user_id"
         "), contact AS ("
         " INSERT INTO temp_friends(temp_friend_id,user1_id,user2_id,requester_id,source,source_id,status,expires_at) "
         " SELECT $5,LEAST(i.sender_id,t.stone_owner_id),GREATEST(i.sender_id,t.stone_owner_id),"
@@ -964,13 +971,14 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
         " WHERE i.sender_id<>t.stone_owner_id ON CONFLICT ON CONSTRAINT unique_temp_friendship "
         " DO NOTHING RETURNING temp_friend_id"
         ") "
-        "SELECT (SELECT temp_friend_id FROM contact) AS contact_id, "
+        "SELECT (SELECT notification_id FROM notice) AS notification_id, (SELECT temp_friend_id FROM contact) AS contact_id, "
         "       i.boat_id, i.stone_id, i.sender_id, i.content, "
         "       t.stone_owner_id, t.mood_type, u.boat_count "
         "FROM inserted i "
         "JOIN target t ON t.stone_id = i.stone_id "
         "JOIN updated u ON u.stone_id = i.stone_id",
-        boatId, stoneId, userId, content, drogon::utils::getUuid());
+        boatId, stoneId, userId, content, drogon::utils::getUuid(),
+        utils::IdGenerator::generateNotificationId(), points);
 
     if (writeResult.empty()) {
       throw std::runtime_error("石头不存在");
@@ -983,13 +991,10 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
     // 2.6 清除石头缓存，确保计数器实时更新
     invalidateStoneReadCaches(cacheManager_, stoneId, stoneOwnerId, moodType);
 
-    // 温暖纸船激励：用本地情绪模型估算暖意分，按比例发放积分
-    auto &edgeEngine = heartlake::ai::EdgeAIEngine::getInstance();
-    auto sentiment = edgeEngine.analyzeSentimentLocal(content);
-    const float warmthScore =
-        std::clamp((sentiment.score + 1.0f) / 2.0f, 0.2f, 1.0f);
-    heartlake::infrastructure::GuardianIncentiveService::getInstance()
-        .recordWarmBoat(userId, boatId, warmthScore);
+    if (stoneOwnerId != userId && points > 0) {
+      heartlake::infrastructure::GuardianIncentiveService::getInstance()
+          .checkAndGrantGuardian(userId);
+    }
 
     core::events::BoatSentEvent event;
     event.boatId = boatId;
@@ -998,9 +1003,7 @@ InteractionApplicationService::createBoat(const std::string &stoneId,
     event.content = content;
     eventBus_->publish(event);
 
-    const auto notificationId = createInteractionNotificationAsync(
-        stoneOwnerId, userId, "boat", "有人给你的石头回了一封纸船", boatId,
-        "boat");
+    const auto notificationId = safeStringColumn(row, "notification_id");
     if (!row["contact_id"].isNull()) {
       Json::Value extra;
       extra["source"] = "boat";
@@ -1092,42 +1095,6 @@ InteractionApplicationService::deleteBoat(const std::string &boatId,
 
 // ==================== 通知 ====================
 
-/// 标记单条通知为已读
-void InteractionApplicationService::markNotificationRead(
-    const std::string &notificationId, const std::string &userId) {
-  auto dbClient = drogon::app().getDbClient("default");
-
-  try {
-    dbClient->execSqlSync("UPDATE notifications SET is_read = true "
-                          "WHERE notification_id = $1 AND user_id = $2",
-                          notificationId, userId);
-
-    LOG_INFO << "Notification marked as read: " << notificationId;
-
-  } catch (const drogon::orm::DrogonDbException &e) {
-    LOG_ERROR << "Failed to mark notification as read: " << e.base().what();
-    throw std::runtime_error("标记通知已读失败");
-  }
-}
-
-/// 一键标记用户所有通知为已读
-void InteractionApplicationService::markAllNotificationsRead(
-    const std::string &userId) {
-  auto dbClient = drogon::app().getDbClient("default");
-
-  try {
-    dbClient->execSqlSync(
-        "UPDATE notifications SET is_read = true WHERE user_id = $1", userId);
-
-    LOG_INFO << "All notifications marked as read for user: " << userId;
-
-  } catch (const drogon::orm::DrogonDbException &e) {
-    LOG_ERROR << "Failed to mark all notifications as read: "
-              << e.base().what();
-    throw std::runtime_error("标记所有通知已读失败");
-  }
-}
-
 Json::Value
 InteractionApplicationService::getNotifications(const std::string &userId,
                                                 int page, int pageSize) {
@@ -1138,18 +1105,17 @@ InteractionApplicationService::getNotifications(const std::string &userId,
 
     auto result = dbClient->execSqlSync(
         "WITH notification_totals AS ("
-        "  SELECT COUNT(*)::INTEGER AS total_count, "
-        "         COUNT(*) FILTER (WHERE is_read = false)::INTEGER AS unread_count "
+        "  SELECT COUNT(*)::INTEGER AS total_count "
         "  FROM notifications "
         "  WHERE user_id = $1"
         ") "
         "SELECT paged.notification_id, paged.type, paged.title, paged.content, "
-        "       paged.related_id, paged.related_type, paged.is_read, "
-        "       paged.created_at, paged.stone_id, totals.total_count, totals.unread_count "
+        "       paged.related_id, paged.related_type, "
+        "       paged.created_at, paged.stone_id, totals.total_count "
         "FROM notification_totals totals "
         "LEFT JOIN LATERAL ("
         "  SELECT n.notification_id, n.type, n.title, n.content, n.related_id, n.related_type, "
-        "         n.is_read, n.created_at, "
+        "         CASE WHEN n.created_at >= TIMESTAMPTZ '2000-01-01 00:00:00+00' THEN n.created_at END AS created_at, "
         "         COALESCE(CASE "
         "                    WHEN n.related_type = 'stone' THEN n.related_id "
         "                    ELSE NULL "
@@ -1158,7 +1124,7 @@ InteractionApplicationService::getNotifications(const std::string &userId,
         "  LEFT JOIN paper_boats pb "
         "    ON n.related_type = 'boat' AND pb.boat_id = n.related_id "
         "  WHERE n.user_id = $1 "
-        "  ORDER BY created_at DESC "
+        "  ORDER BY n.created_at DESC NULLS LAST, n.id DESC "
         "  LIMIT $2 OFFSET $3"
         ") paged ON TRUE",
         userId, static_cast<int64_t>(pageSize), static_cast<int64_t>(offset));
@@ -1183,24 +1149,19 @@ InteractionApplicationService::getNotifications(const std::string &userId,
       notification["relatedType"] = notification["related_type"];
       notification["stone_id"] = safeStringColumn(row, "stone_id");
       notification["stoneId"] = notification["stone_id"];
-      notification["is_read"] = safeBoolColumn(row, "is_read");
-      notification["isRead"] = notification["is_read"];
-      notification["created_at"] = safeStringColumn(row, "created_at");
+      if (!row["created_at"].isNull()) {
+        notification["created_at"] = safeStringColumn(row, "created_at");
+      } else {
+        notification["created_at"] = Json::nullValue;
+      }
       notification["createdAt"] = notification["created_at"];
 
       notifications.append(notification);
     }
 
     const int total = extractTotalCount(result);
-    const int unreadCount =
-        result.empty() || result[0]["unread_count"].isNull()
-            ? 0
-            : result[0]["unread_count"].as<int>();
-
     auto response = ResponseUtil::buildCollectionPayload(
         "notifications", notifications, total, page, pageSize);
-    response["unread_count"] = unreadCount;
-    response["unreadCount"] = response["unread_count"];
     return response;
 
   } catch (const drogon::orm::DrogonDbException &e) {

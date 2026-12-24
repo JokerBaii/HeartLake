@@ -165,10 +165,10 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
   /// 在下一帧将消息列表滚动到底部
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 280),
+          0.0,
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
         );
       }
@@ -324,6 +324,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: true,
       backgroundColor: Colors.transparent,
       appBar: LakeTopDock(
         title: '湖神',
@@ -363,33 +364,40 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
                         )
                       : _historyError != null && _messages.isEmpty
                           ? _buildHistoryErrorView(context, isDark)
-                          : ListView.separated(
-                              controller: _scrollController,
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(
-                                18,
-                                8,
-                                18,
-                                bottomInset + 96,
+                          : Align(
+                              alignment: Alignment.topCenter,
+                              child: ListView.separated(
+                                controller: _scrollController,
+                                reverse: true,
+                                shrinkWrap: true,
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                padding: const EdgeInsets.fromLTRB(
+                                  18,
+                                  8,
+                                  18,
+                                  14,
+                                ),
+                                itemCount: _messages.length,
+                                separatorBuilder: (_, __) => Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
+                                  child: _buildWaterHairline(isDark),
+                                ),
+                                itemBuilder: (context, index) =>
+                                    _buildMessageBubble(
+                                  _messages[_messages.length - 1 - index],
+                                ),
                               ),
-                              itemCount: _messages.length,
-                              separatorBuilder: (_, __) => Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 6),
-                                child: _buildWaterHairline(isDark),
-                              ),
-                              itemBuilder: (context, index) =>
-                                  _buildMessageBubble(_messages[index]),
                             ),
                 ),
               ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(14, 6, 14, bottomInset + 10),
+                child: _buildFloatingGlassComposer(context, isDark),
+              ),
             ],
-          ),
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: bottomInset + 10,
-            child: _buildFloatingGlassComposer(context, isDark),
           ),
         ],
       ),
@@ -708,6 +716,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
               Expanded(
                 child: TextField(
                   controller: _controller,
+                  keyboardType: TextInputType.text,
                   minLines: 1,
                   maxLines: 4,
                   textInputAction: TextInputAction.send,

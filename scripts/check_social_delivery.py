@@ -31,6 +31,20 @@ def check(port):
         return [f["friend_id"] for f in call("friends", a)["items"]]
 
     stone = call("stones", a, {"content": "今天湖面很安静", "stone_type": "medium"})
+    assert call("vip/status", a)["is_vip"] is False
+    ripple_path = "stones/" + stone["stone_id"] + "/ripples"
+    with ThreadPoolExecutor(8) as pool:
+        ripples = list(pool.map(lambda _: call(ripple_path, b, {"source": "test"}), range(8)))
+    assert len({r["ripple_id"] for r in ripples}) == 1
+    assert sum(not r.get("already_rippled", False) for r in ripples) == 1
+    assert all(r["ripple_count"] == 1 for r in ripples)
+    inbox = call("notifications", a)
+    assert "unread_count" not in inbox
+    notices = inbox["items"]
+    assert all("is_read" not in n for n in notices)
+    assert call("guardian/stats", b)["resonance_points"] == 2
+    assert len([n for n in notices if n["type"] == "ripple"]) == 1
+    print("First post and concurrent ripple delivery OK")
     path = "stones/" + stone["stone_id"] + "/boats"
     call(path, b, {"content": "一起看看晚霞吧"})
     assert call(path, a)["items"]
@@ -40,6 +54,11 @@ def check(port):
     with ThreadPoolExecutor(4) as pool:
         replies = list(pool.map(lambda _: call(chat, a, msg), range(4)))
     assert len({m["message_id"] for m in replies}) == 1
+    notices = call("notifications", b)["items"]
+    private = [n for n in notices if n["type"] == "message"]
+    assert len(private) == 1 and private[0]["related_id"] == a["user_id"]
+    assert private[0]["created_at"] and not private[0]["created_at"].startswith("1970")
+    assert msg["content"] not in private[0]["content"]
     history = call(chat, a)["items"]
     assert len(history) == 1 and history[0]["message_id"] == replies[0]["message_id"]
     call(chat, a, dict(msg, content="不同内容"), expected=409)
@@ -71,6 +90,15 @@ def check(port):
     assert any(s["stone_id"] == published["stone_id"] and s["media_ids"] == media
                for s in call("lake/stones", a)["items"])
     print("Media ownership and message round trip OK")
+    history = call(chat, a)["items"]
+    for page, expected in [(1, history[2:]), (2, history[:2]), (3, [])]:
+        batch = call(f"{chat}?page={page}&page_size=2", a)
+        assert batch["total"] == 4
+        assert [m["message_id"] for m in batch["items"]] == [m["message_id"] for m in expected]
+    call("account/delete-permanent", b, {"confirmation": "DELETE"})
+    remaining = call("stones/" + stone["stone_id"], a)
+    assert remaining["ripple_count"] == remaining["boat_count"] == 0
+    print("History pagination and counters after account deletion OK")
 
 
 if __name__ == "__main__":

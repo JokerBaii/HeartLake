@@ -1149,6 +1149,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
                   controller: _commentController,
                   focusNode: _commentFocusNode,
                   enabled: !_isSendingComment,
+                  keyboardType: TextInputType.text,
                   minLines: 1,
                   maxLines: 4,
                   maxLength: 200,

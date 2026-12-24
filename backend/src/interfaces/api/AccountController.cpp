@@ -3,6 +3,8 @@
 #include "infrastructure/realtime/WebSocketHub.h"
 #include "utils/Pagination.h"
 #include "interfaces/api/AccountController.h"
+#include "infrastructure/cache/CacheManager.h"
+#include "infrastructure/di/ServiceLocator.h"
 #include "infrastructure/services/DataExportService.h"
 #include "utils/IdGenerator.h"
 #include "utils/RequestHelper.h"
@@ -123,6 +125,18 @@ ValidationResult validateAvatarUrlOrMediaPath(const std::string &avatarUrl) {
   }
   return Validator::url(avatarUrl, "头像地址");
 }
+
+void invalidateUserProfileCache(const std::string &userId) {
+  try {
+    auto cache = heartlake::core::di::ServiceLocator::instance()
+                     .resolve<heartlake::core::cache::CacheManager>();
+    if (cache) {
+      cache->invalidate("user:" + userId);
+      cache->invalidate("user:summary:" + userId);
+    }
+  } catch (const std::exception &) {
+  }
+}
 } // namespace
 
 // ==================== 个人信息管理 ====================
@@ -224,6 +238,7 @@ void AccountController::updateAvatar(
         "UPDATE users SET avatar_url = NULLIF($1, ''), updated_at = NOW() "
         "WHERE user_id = $2",
         avatarUrl, userId);
+    invalidateUserProfileCache(userId);
 
     Json::Value data;
     data["avatar_url"] = avatarUrl;
@@ -369,6 +384,18 @@ void AccountController::updateProfile(
       params.push_back(email);
       updatedData["email"] = email;
     }
+    if (json->isMember("is_anonymous")) {
+      const auto &anonNode = (*json)["is_anonymous"];
+      if (!anonNode.isBool()) {
+        callback(ResponseUtil::badRequest("匿名身份开关格式不正确"));
+        return;
+      }
+      const bool isAnon = anonNode.asBool();
+      updates.push_back("is_anonymous = ($" + std::to_string(paramIndex++) +
+                        " = 'true')");
+      params.push_back(isAnon ? "true" : "false");
+      updatedData["is_anonymous"] = isAnon;
+    }
 
     if (updates.empty()) {
       callback(ResponseUtil::badRequest("没有要更新的字段"));
@@ -400,7 +427,11 @@ void AccountController::updateProfile(
     } else if (params.size() == 7) {
       dbClient->execSqlSync(sql, params[0], params[1], params[2], params[3],
                             params[4], params[5], params[6], userId);
+    } else if (params.size() == 8) {
+      dbClient->execSqlSync(sql, params[0], params[1], params[2], params[3],
+                            params[4], params[5], params[6], params[7], userId);
     }
+    invalidateUserProfileCache(userId);
 
     callback(ResponseUtil::success(updatedData, "资料更新成功"));
   } catch (const std::exception &e) {
@@ -1161,35 +1192,21 @@ void AccountController::deleteAccountPermanently(
         "WITH deleted_boats AS ("
         "  DELETE FROM paper_boats "
         "  WHERE sender_id = $1 OR receiver_id = $1 "
-        "  RETURNING stone_id"
+        "  RETURNING stone_id, status"
         "), deleted_ripples AS ("
-        "  DELETE FROM ripples "
-        "  WHERE user_id = $1 "
-        "  RETURNING stone_id"
-        "), affected_stones AS ("
-        "  SELECT DISTINCT stone_id FROM deleted_boats WHERE stone_id IS NOT NULL "
-        "  UNION "
-        "  SELECT DISTINCT stone_id FROM deleted_ripples WHERE stone_id IS NOT NULL"
-        "), remaining_boats AS ("
-        "  SELECT stone_id, COUNT(*)::INTEGER AS boat_count "
-        "  FROM paper_boats "
-        "  WHERE stone_id IN (SELECT stone_id FROM affected_stones) "
-        "    AND COALESCE(status, 'active') <> 'deleted' "
-        "  GROUP BY stone_id"
-        "), remaining_ripples AS ("
-        "  SELECT stone_id, COUNT(*)::INTEGER AS ripple_count "
-        "  FROM ripples "
-        "  WHERE stone_id IN (SELECT stone_id FROM affected_stones) "
+        "  DELETE FROM ripples WHERE user_id = $1 RETURNING stone_id"
+        "), changes AS ("
+        "  SELECT stone_id, COUNT(*) FILTER (WHERE boat)::int AS boats, "
+        "         COUNT(*) FILTER (WHERE NOT boat)::int AS ripples "
+        "  FROM (SELECT stone_id, true AS boat FROM deleted_boats "
+        "        WHERE COALESCE(status,'active') <> 'deleted' "
+        "        UNION ALL SELECT stone_id, false FROM deleted_ripples) d "
         "  GROUP BY stone_id"
         ") "
-        "UPDATE stones s "
-        "SET boat_count = COALESCE(rb.boat_count, 0), "
-        "    ripple_count = COALESCE(rr.ripple_count, 0) "
-        "FROM affected_stones a "
-        "LEFT JOIN remaining_boats rb ON rb.stone_id = a.stone_id "
-        "LEFT JOIN remaining_ripples rr ON rr.stone_id = a.stone_id "
-        "WHERE s.stone_id = a.stone_id "
-        "  AND s.user_id <> $1",
+        // 同条 SQL 的表扫描仍可见被删行，按 RETURNING 的实际数量原子扣减。
+        "UPDATE stones s SET boat_count=GREATEST(0,s.boat_count-c.boats), "
+        "ripple_count=GREATEST(0,s.ripple_count-c.ripples) "
+        "FROM changes c WHERE s.stone_id=c.stone_id AND s.user_id<>$1",
         userId);
     trans->execSqlSync("DELETE FROM stone_embeddings WHERE stone_id IN (SELECT "
                        "stone_id FROM stones WHERE user_id = $1)",

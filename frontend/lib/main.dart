@@ -18,6 +18,7 @@ import 'presentation/providers/stone_provider.dart';
 import 'presentation/providers/friend_provider.dart';
 import 'presentation/providers/edge_ai_provider.dart';
 import 'data/datasources/cache_service.dart';
+import 'data/datasources/background_alerts.dart';
 import 'data/datasources/websocket_manager.dart';
 import 'data/datasources/api_client.dart';
 import 'data/datasources/auth_service.dart';
@@ -26,6 +27,7 @@ import 'utils/app_config.dart';
 import 'package:go_router/go_router.dart';
 import 'di/service_locator.dart';
 import 'router/app_router.dart';
+import 'presentation/widgets/force_update_dialog.dart';
 
 /// 应用主入口
 ///
@@ -124,11 +126,40 @@ class HeartLakeApp extends StatefulWidget {
 /// 管理路由器生命周期和资源清理。
 class _HeartLakeAppState extends State<HeartLakeApp> {
   late final GoRouter _router;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  String? _notificationUser;
+
+  void _showArrival(String id) {
+    if (!mounted ||
+        _notificationUser == null ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    if (_router.routeInformationProvider.value.uri.path ==
+        AppRoutes.notifications) {
+      return;
+    }
+    _messenger.currentState
+      ?..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: const Text('心湖有新消息'),
+        action: SnackBarAction(
+            label: '查看',
+            onPressed: () {
+              if (mounted && _notificationUser != null) {
+                _router.push(AppRoutes.notifications);
+              }
+            }),
+      ));
+  }
 
   @override
   void initState() {
     super.initState();
     _router = createRouter();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(LakeUpdateGate.checkAndPromptIfMandatory());
+    });
   }
 
   @override
@@ -152,7 +183,19 @@ class _HeartLakeAppState extends State<HeartLakeApp> {
             return provider;
           },
         ),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProxyProvider<UserProvider, NotificationProvider>(
+          lazy: false,
+          create: (_) => NotificationProvider(onArrival: _showArrival),
+          update: (_, user, current) {
+            final notifications = current!;
+            if (_notificationUser != user.userId) {
+              if (_notificationUser != null) unawaited(BackgroundAlerts.stop());
+              _notificationUser = user.userId;
+              notifications.clear();
+            }
+            return notifications;
+          },
+        ),
         ChangeNotifierProvider(create: (_) => StoneProvider()),
         ChangeNotifierProvider(create: (_) => FriendProvider()),
         ChangeNotifierProvider(create: (_) => EdgeAIProvider()),
@@ -160,10 +203,11 @@ class _HeartLakeAppState extends State<HeartLakeApp> {
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
           return MaterialApp.router(
+            scaffoldMessengerKey: _messenger,
             title: '心湖',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
+            theme: AppTheme.buildLightTheme(themeProvider.dayTheme),
+            darkTheme: AppTheme.buildDarkTheme(themeProvider.nightTheme),
             themeMode: themeProvider.themeMode,
             routerConfig: _router,
           );

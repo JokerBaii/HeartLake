@@ -17,6 +17,7 @@
  */
 
 #pragma once
+#include <mutex>
 
 #include <string>
 #include <vector>
@@ -87,6 +88,7 @@ public:
 
 private:
     WarmQuoteService();
+    std::mutex rngMutex_;
     std::mt19937 rng_;                                        ///< 随机数生成器
     std::map<WarmScene, std::vector<std::string>> sceneQuotes_;  ///< 场景 -> 语录列表
     void initSceneQuotes();  ///< 初始化各场景的语录库

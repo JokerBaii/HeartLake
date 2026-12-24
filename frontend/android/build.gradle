@@ -19,3 +19,24 @@ subprojects {
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
+
+// 与宿主应用共用 Android 和 Kotlin 构建工具，避免插件重复拉取旧版本。
+subprojects { project ->
+    if (project.name == 'flutter_foreground_task') {
+        project.configurations.configureEach {
+            resolutionStrategy.force 'androidx.core:core-ktx:1.16.0'
+            resolutionStrategy.force 'androidx.annotation:annotation:1.9.1', 'androidx.annotation:annotation-jvm:1.9.1'
+        }
+        project.pluginManager.withPlugin('com.android.library') {
+            project.androidComponents.finalizeDsl { dsl -> dsl.compileSdk = 36 }
+        }
+        project.buildscript.repositories {
+            maven { url "https://maven.aliyun.com/repository/google" }
+            maven { url "https://maven.aliyun.com/repository/public" }
+        }
+        project.buildscript.configurations.classpath.resolutionStrategy {
+            force 'com.android.tools.build:gradle:8.9.1'
+            force 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.0'
+        }
+    }
+}

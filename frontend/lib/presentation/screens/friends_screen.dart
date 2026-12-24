@@ -265,11 +265,50 @@ class _FriendsScreenState extends State<FriendsScreen> {
     required String nickname,
     required bool isDark,
     required Color accent,
+    bool maskedAnonymous = false,
   }) {
-    final resolved = avatarUrl != null && avatarUrl.trim().isNotEmpty
+    final resolved = !maskedAnonymous &&
+            avatarUrl != null &&
+            avatarUrl.trim().isNotEmpty
         ? MediaService.resolveMediaUrl(avatarUrl)
         : '';
-    final initial = nickname.isNotEmpty ? nickname.substring(0, 1) : '湖';
+
+    Widget fallbackPortrait() {
+      return Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: maskedAnonymous
+                ? (isDark
+                    ? [
+                        const Color(0xFF1A304C),
+                        const Color(0xFF112036),
+                      ]
+                    : [
+                        const Color(0xFFE4EEF8),
+                        const Color(0xFFCDE0F2),
+                      ])
+                : [
+                    accent.withValues(alpha: isDark ? 0.34 : 0.22),
+                    accent.withValues(alpha: isDark ? 0.16 : 0.08),
+                  ],
+          ),
+        ),
+        child: Center(
+          child: Icon(
+            maskedAnonymous
+                ? Icons.water_drop_outlined
+                : Icons.person_rounded,
+            size: maskedAnonymous ? 21 : 23,
+            color: maskedAnonymous
+                ? accent.withValues(alpha: 0.80)
+                : accent,
+          ),
+        ),
+      );
+    }
+
     return Container(
       width: 46,
       height: 46,
@@ -278,8 +317,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
         color: accent.withValues(alpha: isDark ? 0.18 : 0.11),
         border: Border.all(
           color: isDark
-              ? const Color(0xFFC8DCF4).withValues(alpha: 0.18)
-              : Colors.white.withValues(alpha: 0.92),
+              ? const Color(0xFFC8DCF4).withValues(alpha: 0.20)
+              : Colors.white.withValues(alpha: 0.94),
           width: 1.2,
         ),
       ),
@@ -288,27 +327,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
             ? Image.network(
                 resolved,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
+                errorBuilder: (_, __, ___) => fallbackPortrait(),
               )
-            : Center(
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    color: accent,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
+            : fallbackPortrait(),
       ),
     );
   }
@@ -514,8 +535,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
         children: tempFriends.asMap().entries.map((entry) {
           final isLast = entry.key == tempFriends.length - 1;
           final friend = entry.value;
-          final name = friend['friend_nickname']?.toString() ?? '匿名旅人';
-          final avatarUrl = friend['avatar_url']?.toString();
+          final isIdentityVisible = friend['is_identity_visible'] == true ||
+              friend['is_anonymous'] == false;
+          final rawName = friend['friend_nickname']?.toString().trim() ?? '';
+          final name = isIdentityVisible && rawName.isNotEmpty
+              ? rawName
+              : '匿名旅人';
+          final avatarUrl = isIdentityVisible
+              ? (friend['avatar_url'] ?? friend['friend_avatar'])?.toString()
+              : null;
           final friendId = friend['friend_id']?.toString() ?? '';
           final tempId = friend['temp_friend_id']?.toString() ?? '';
           return Column(
@@ -528,16 +556,42 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   nickname: name,
                   isDark: isDark,
                   accent: accent,
+                  maskedAnonymous: !isIdentityVisible,
                 ),
-                title: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                    color: titleColor,
-                  ),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                    if (!isIdentityVisible) ...[
+                      const SizedBox(width: 7),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: subtitleColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '匿名相遇',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: subtitleColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 3),
@@ -555,6 +609,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                               friendId: friendId,
                               friendName: name,
                               friendAvatar: avatarUrl,
+                              isIdentityVisible: isIdentityVisible,
                             ),
                           ),
                         ),

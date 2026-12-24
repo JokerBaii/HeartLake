@@ -12,6 +12,7 @@ import '../../data/datasources/social_payload_normalizer.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import '../providers/theme_provider.dart';
@@ -321,23 +322,15 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
                   ),
                   children: [
                     _buildPromptHeader(context, isDark),
-                    const SizedBox(height: 22),
-                    _buildWaterHairline(isDark),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 20),
                     _buildHotlinesSection(context, isDark),
-                    const SizedBox(height: 24),
-                    _buildWaterHairline(isDark),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 20),
                     _buildToolsSection(context, isDark),
                     if (_resources.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      _buildWaterHairline(isDark),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 20),
                       _buildResourcesSection(context, isDark),
                     ],
-                    const SizedBox(height: 26),
-                    _buildWaterHairline(isDark),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     _buildPrivacyNote(context),
                   ],
                 ),
@@ -391,66 +384,65 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
     );
   }
 
-  /// 开放水面关怀导语（无重卡片）
+  /// 半透宣纸关怀导语卡
   Widget _buildPromptHeader(BuildContext context, bool isDark) {
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final accent = Theme.of(context).colorScheme.primary;
     final titleColor = AppTheme.adaptiveTitleColor(context);
-    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
-                    : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
-                      : Colors.white.withValues(alpha: 0.72),
-                  width: 0.9,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.shield_outlined, size: 14, color: accent),
-                  const SizedBox(width: 6),
-                  Text(
-                    '即时支持 · 匿名守护',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: subtitleColor,
-                    ),
-                  ),
-                ],
-              ),
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.adaptiveCardColor(context),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: AppTheme.adaptiveBorderColor(context),
+          width: 0.85,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.20 : 0.11),
+              borderRadius: BorderRadius.circular(999),
             ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          _promptText,
-          style: TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-            height: 1.48,
-            letterSpacing: 0.2,
-            color: titleColor,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.shield_outlined, size: 13.5, color: accent),
+                const SizedBox(width: 5),
+                Text(
+                  '即时支持 · 匿名守护',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: accent,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          Text(
+            _promptText,
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              height: 1.48,
+              letterSpacing: 0.2,
+              color: titleColor,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  /// 心理热线区（开放水面列表行）
+  /// 心理热线区（宣纸分组）
   Widget _buildHotlinesSection(BuildContext context, bool isDark) {
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final accent = Theme.of(context).colorScheme.primary;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
 
@@ -463,128 +455,119 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
           Icons.phone_in_talk_rounded,
           isDark,
         ),
-        const SizedBox(height: 10),
-        if (_hotlines.isEmpty)
-          _buildEmptyHint(context, '暂无热线信息')
-        else
-          ...List<Widget>.generate(_hotlines.length, (int index) {
-            final h = _hotlines[index];
-            final name = h['name']?.toString() ?? '热线';
-            final phone = h['phone']?.toString() ?? '';
-            final desc = h['description']?.toString() ?? '';
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppTheme.adaptiveBorderColor(context),
+              width: 0.85,
+            ),
+          ),
+          child: _hotlines.isEmpty
+              ? _buildEmptyHint(context, '暂无热线信息')
+              : Column(
+                  children: List<Widget>.generate(_hotlines.length, (int index) {
+                    final h = _hotlines[index];
+                    final name = h['name']?.toString() ?? '热线';
+                    final phone = h['phone']?.toString() ?? '';
+                    final desc = h['description']?.toString() ?? '';
 
-            return Column(
-              children: [
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: phone.isNotEmpty
-                        ? () => _callHotline(phone, name)
-                        : null,
-                    borderRadius: BorderRadius.circular(18),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: accent.withValues(
-                                alpha: isDark ? 0.16 : 0.11,
+                    return Column(
+                      children: [
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: phone.isNotEmpty
+                                ? () => _callHotline(phone, name)
+                                : null,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                                vertical: 13,
                               ),
-                              border: Border.all(
-                                color: accent.withValues(
-                                  alpha: isDark ? 0.28 : 0.20,
-                                ),
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.phone_in_talk_rounded,
-                              color: accent,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  name,
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: titleColor,
+                              child: Row(
+                                children: [
+                                  const LakeIconBadge(
+                                    icon: Icons.phone_in_talk_rounded,
+                                    color: LakeGlyphColors.jade,
+                                    size: 40,
+                                    iconSize: 20,
                                   ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  desc.isNotEmpty ? '$phone · $desc' : phone,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.4,
-                                    color: subtitleColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (phone.isNotEmpty) ...[
-                            const SizedBox(width: 10),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: Container(
-                                  height: 36,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? const Color(0xFF16253D)
-                                            .withValues(alpha: 0.56)
-                                        : Colors.white.withValues(alpha: 0.52),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? const Color(0xFFBFDBFE)
-                                              .withValues(alpha: 0.18)
-                                          : Colors.white
-                                              .withValues(alpha: 0.78),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name,
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: titleColor,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          desc.isNotEmpty
+                                              ? '$phone · $desc'
+                                              : phone,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            height: 1.4,
+                                            color: subtitleColor,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    '拨打',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: accent,
+                                  if (phone.isNotEmpty) ...[
+                                    const SizedBox(width: 10),
+                                    Container(
+                                      height: 34,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(
+                                          alpha: isDark ? 0.22 : 0.12,
+                                        ),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        '拨打',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: accent,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
+                                  ],
+                                ],
+                              ),
                             ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
+                          ),
+                        ),
+                        if (index < _hotlines.length - 1)
+                          _buildWaterHairline(isDark),
+                      ],
+                    );
+                  }),
                 ),
-                if (index < _hotlines.length - 1) _buildWaterHairline(isDark),
-              ],
-            );
-          }),
+        ),
       ],
     );
   }
 
-  /// 自助练习区（展开后显示轻盈毛玻璃引导）
+  /// 自助练习区（宣纸分组）
   Widget _buildToolsSection(BuildContext context, bool isDark) {
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final accent = Theme.of(context).colorScheme.primary;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
 
@@ -601,165 +584,152 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, '自助放松练习', Icons.spa_outlined, isDark),
-        const SizedBox(height: 10),
-        if (_tools.isEmpty)
-          _buildEmptyHint(context, '暂无自助练习')
-        else
-          ...List<Widget>.generate(_tools.length, (int i) {
-            final tool = _tools[i];
-            final name = tool['name']?.toString() ?? '练习';
-            final styleKey = _toolStyleKey(name);
-            final desc = tool['description']?.toString() ?? '';
-            final guide = (tool['guide'] ?? tool['content'] ?? '').toString();
-            final toolId = tool['id']?.toString().trim().isNotEmpty == true
-                ? tool['id'].toString().trim()
-                : 'tool_${i + 1}';
-            final isExpanded = _expandedTools.contains(i);
-            final icon = toolIcons[styleKey] ?? Icons.water_drop_outlined;
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppTheme.adaptiveBorderColor(context),
+              width: 0.85,
+            ),
+          ),
+          child: _tools.isEmpty
+              ? _buildEmptyHint(context, '暂无自助练习')
+              : Column(
+                  children: List<Widget>.generate(_tools.length, (int i) {
+                    final tool = _tools[i];
+                    final name = tool['name']?.toString() ?? '练习';
+                    final styleKey = _toolStyleKey(name);
+                    final desc = tool['description']?.toString() ?? '';
+                    final guide =
+                        (tool['guide'] ?? tool['content'] ?? '').toString();
+                    final toolId = tool['id']?.toString().trim().isNotEmpty ==
+                            true
+                        ? tool['id'].toString().trim()
+                        : 'tool_${i + 1}';
+                    final isExpanded = _expandedTools.contains(i);
+                    final icon =
+                        toolIcons[styleKey] ?? Icons.water_drop_outlined;
 
-            return Column(
-              children: [
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: guide.isNotEmpty
-                        ? () {
-                            setState(() {
-                              if (isExpanded) {
-                                _expandedTools.remove(i);
-                              } else {
-                                _expandedTools.add(i);
-                              }
-                            });
-                            _recordAccessLater(toolId);
-                          }
-                        : null,
-                    borderRadius: BorderRadius.circular(18),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 14,
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: accent.withValues(
-                                    alpha: isDark ? 0.16 : 0.11,
-                                  ),
-                                  border: Border.all(
-                                    color: accent.withValues(
-                                      alpha: isDark ? 0.28 : 0.20,
-                                    ),
-                                  ),
-                                ),
-                                child: Icon(icon, color: accent, size: 20),
+                    return Column(
+                      children: [
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: guide.isNotEmpty
+                                ? () {
+                                    setState(() {
+                                      if (isExpanded) {
+                                        _expandedTools.remove(i);
+                                      } else {
+                                        _expandedTools.add(i);
+                                      }
+                                    });
+                                    _recordAccessLater(toolId);
+                                  }
+                                : null,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                                vertical: 13,
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      style: TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: titleColor,
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      LakeIconBadge(
+                                        icon: icon,
+                                        color: LakeGlyphColors.celadon,
+                                        size: 40,
+                                        iconSize: 20,
                                       ),
-                                    ),
-                                    if (desc.isNotEmpty) ...[
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        desc,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          height: 1.45,
-                                          color: subtitleColor,
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              name,
+                                              style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                                color: titleColor,
+                                              ),
+                                            ),
+                                            if (desc.isNotEmpty) ...[
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                desc,
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  height: 1.4,
+                                                  color: subtitleColor,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
+                                      if (guide.isNotEmpty)
+                                        Icon(
+                                          isExpanded
+                                              ? Icons
+                                                  .keyboard_arrow_up_rounded
+                                              : Icons
+                                                  .keyboard_arrow_down_rounded,
+                                          color: subtitleColor,
+                                          size: 21,
+                                        ),
                                     ],
-                                  ],
-                                ),
-                              ),
-                              if (guide.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                SizedBox(
-                                  width: 36,
-                                  height: 36,
-                                  child: Icon(
-                                    isExpanded
-                                        ? Icons.keyboard_arrow_up_rounded
-                                        : Icons.keyboard_arrow_down_rounded,
-                                    color: subtitleColor,
-                                    size: 22,
                                   ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          AnimatedCrossFade(
-                            firstChild: const SizedBox.shrink(),
-                            secondChild: Padding(
-                              padding: const EdgeInsets.only(top: 14),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF16253D)
-                                              .withValues(alpha: 0.56)
-                                          : Colors.white
-                                              .withValues(alpha: 0.45),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? const Color(0xFFBFDBFE)
-                                                .withValues(alpha: 0.14)
-                                            : Colors.white
-                                                .withValues(alpha: 0.72),
-                                        width: 0.9,
+                                  AnimatedCrossFade(
+                                    firstChild: const SizedBox.shrink(),
+                                    secondChild: Padding(
+                                      padding: const EdgeInsets.only(top: 12),
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: accent.withValues(
+                                              alpha: isDark ? 0.12 : 0.06),
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                        child: Text(
+                                          guide,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            height: 1.6,
+                                            color: titleColor,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    child: Text(
-                                      guide,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        height: 1.65,
-                                        color: titleColor,
-                                      ),
-                                    ),
+                                    crossFadeState: isExpanded
+                                        ? CrossFadeState.showSecond
+                                        : CrossFadeState.showFirst,
+                                    duration: const Duration(milliseconds: 220),
                                   ),
+                                ],
                               ),
                             ),
-                            crossFadeState: isExpanded
-                                ? CrossFadeState.showSecond
-                                : CrossFadeState.showFirst,
-                            duration: const Duration(milliseconds: 240),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
+                        ),
+                        if (i < _tools.length - 1) _buildWaterHairline(isDark),
+                      ],
+                    );
+                  }),
                 ),
-                if (i < _tools.length - 1) _buildWaterHairline(isDark),
-              ],
-            );
-          }),
+        ),
       ],
     );
   }
 
-  /// 暖心资源区（开放水面行）
+  /// 暖心资源区（宣纸分组）
   Widget _buildResourcesSection(BuildContext context, bool isDark) {
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
 
@@ -772,131 +742,116 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
           Icons.auto_stories_outlined,
           isDark,
         ),
-        const SizedBox(height: 10),
-        ...List<Widget>.generate(_resources.length, (int index) {
-          final r = _resources[index];
-          final title = (r['title'] ?? r['name'] ?? '资源').toString();
-          final desc = (r['description'] ?? '').toString();
-          final url = (r['url'] ?? '').toString();
-          final resourceId = r['id']?.toString().trim().isNotEmpty == true
-              ? r['id'].toString().trim()
-              : 'resource_${title.hashCode.abs()}';
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppTheme.adaptiveBorderColor(context),
+              width: 0.85,
+            ),
+          ),
+          child: Column(
+            children: List<Widget>.generate(_resources.length, (int index) {
+              final r = _resources[index];
+              final title = (r['title'] ?? r['name'] ?? '资源').toString();
+              final desc = (r['description'] ?? '').toString();
+              final url = (r['url'] ?? '').toString();
+              final resourceId = r['id']?.toString().trim().isNotEmpty == true
+                  ? r['id'].toString().trim()
+                  : 'resource_${title.hashCode.abs()}';
 
-          return Column(
-            children: [
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: url.isNotEmpty
-                      ? () async {
-                          _recordAccessLater(resourceId);
-                          final uri = Uri.tryParse(url);
-                          if (uri != null && await canLaunchUrl(uri)) {
-                            await launchUrl(
-                              uri,
-                              mode: LaunchMode.externalApplication,
-                            );
-                          }
-                        }
-                      : null,
-                  borderRadius: BorderRadius.circular(18),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accent.withValues(
-                              alpha: isDark ? 0.16 : 0.11,
-                            ),
-                            border: Border.all(
-                              color: accent.withValues(
-                                alpha: isDark ? 0.28 : 0.20,
-                              ),
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.article_outlined,
-                            color: accent,
-                            size: 20,
-                          ),
+              return Column(
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: url.isNotEmpty
+                          ? () async {
+                              _recordAccessLater(resourceId);
+                              final uri = Uri.tryParse(url);
+                              if (uri != null && await canLaunchUrl(uri)) {
+                                await launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              }
+                            }
+                          : null,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 13,
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: titleColor,
-                                ),
-                              ),
-                              if (desc.isNotEmpty) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  desc,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.45,
-                                    color: subtitleColor,
+                        child: Row(
+                          children: [
+                            const LakeIconBadge(
+                              icon: Icons.article_rounded,
+                              color: LakeGlyphColors.indigo,
+                              size: 40,
+                              iconSize: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: titleColor,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  if (desc.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      desc,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        height: 1.4,
+                                        color: subtitleColor,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            if (url.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.open_in_new_rounded,
+                                size: 17,
+                                color: subtitleColor,
+                              ),
                             ],
-                          ),
+                          ],
                         ),
-                        if (url.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.open_in_new_rounded,
-                            size: 18,
-                            color: subtitleColor,
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-              if (index < _resources.length - 1) _buildWaterHairline(isDark),
-            ],
-          );
-        }),
+                  if (index < _resources.length - 1)
+                    _buildWaterHairline(isDark),
+                ],
+              );
+            }),
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildPrivacyNote(BuildContext context) {
-    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
-    return Row(
-      children: [
-        Icon(
-          Icons.lock_outline_rounded,
-          size: 15,
-          color: subtitleColor.withValues(alpha: 0.8),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            '访问记录完全匿名，不关联个人身份',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: subtitleColor.withValues(alpha: 0.85),
-            ),
-          ),
-        ),
-      ],
+    return AppTheme.sectionLabelPill(
+      context,
+      '访问记录完全匿名，不关联个人身份',
+      icon: Icons.lock_outline_rounded,
+      margin: EdgeInsets.zero,
     );
   }
 
@@ -906,23 +861,11 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
     IconData icon,
     bool isDark,
   ) {
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
-    final titleColor = AppTheme.adaptiveTitleColor(context);
-
-    return Row(
-      children: [
-        Icon(icon, size: 19, color: accent),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w700,
-            color: titleColor,
-            letterSpacing: 0.3,
-          ),
-        ),
-      ],
+    return AppTheme.sectionLabelPill(
+      context,
+      title,
+      icon: icon,
+      margin: const EdgeInsets.only(bottom: 10),
     );
   }
 

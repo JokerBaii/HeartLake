@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../data/datasources/media_service.dart';
 import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../providers/friend_provider.dart';
@@ -220,9 +221,23 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
                 }
 
                 final friend = tempFriends[index];
-                final name = friend['friend_nickname']?.toString() ?? '匿名旅人';
-                final initial =
-                    name.isNotEmpty ? name.substring(0, 1) : '湖';
+                final isIdentityVisible =
+                    friend['is_identity_visible'] == true ||
+                        friend['is_anonymous'] == false;
+                final rawName =
+                    friend['friend_nickname']?.toString().trim() ?? '';
+                final name = isIdentityVisible && rawName.isNotEmpty
+                    ? rawName
+                    : '匿名旅人';
+                final rawAvatar = isIdentityVisible
+                    ? (friend['avatar_url'] ?? friend['friend_avatar'])
+                        ?.toString()
+                        .trim()
+                    : null;
+                final resolvedAvatar =
+                    rawAvatar != null && rawAvatar.isNotEmpty
+                        ? MediaService.resolveMediaUrl(rawAvatar)
+                        : '';
                 return Column(
                   children: [
                     ListTile(
@@ -230,16 +245,20 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
                           horizontal: 6, vertical: 8),
                       leading: CircleAvatar(
                         radius: 22,
-                        backgroundColor: accent.withValues(
-                            alpha: isDark ? 0.22 : 0.14),
-                        child: Text(
-                          initial,
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
+                        backgroundColor:
+                            accent.withValues(alpha: isDark ? 0.20 : 0.12),
+                        backgroundImage: resolvedAvatar.isNotEmpty
+                            ? NetworkImage(resolvedAvatar)
+                            : null,
+                        child: resolvedAvatar.isEmpty
+                            ? Icon(
+                                isIdentityVisible
+                                    ? Icons.person_rounded
+                                    : Icons.water_drop_outlined,
+                                size: 20,
+                                color: accent,
+                              )
+                            : null,
                       ),
                       title: Text(
                         name,
@@ -267,6 +286,9 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
                           builder: (_) => FriendChatScreen(
                             friendId: friend['friend_id'].toString(),
                             friendName: name,
+                            friendAvatar:
+                                resolvedAvatar.isNotEmpty ? resolvedAvatar : null,
+                            isIdentityVisible: isIdentityVisible,
                           ),
                         ),
                       ),
