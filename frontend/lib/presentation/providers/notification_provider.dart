@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../utils/active_chat.dart';
 import '../../utils/app_error.dart';
 import '../../data/datasources/notification_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
@@ -28,8 +30,67 @@ class NotificationProvider with ChangeNotifier {
   // WebSocket 监听器引用，dispose 时精确移除防止内存泄漏
   late final void Function(Map<String, dynamic>) _onNewNotification;
 
-  List<Map<String, dynamic>> get notifications =>
-      List.unmodifiable(_notifications);
+  // 已看过/已清除的提醒，本机持久化，刷新后不再出现
+  static const _dismissedKey = 'dismissed_notification_ids';
+  final Set<String> _dismissed = <String>{};
+
+  List<Map<String, dynamic>> get notifications => List.unmodifiable(
+        _notifications.where((n) {
+          final id = _notificationIdOf(n);
+          return id == null || !_dismissed.contains(id);
+        }),
+      );
+
+  String? _messagePeer(Map<String, dynamic> n) {
+    final type = (n['type'] ?? n['notification_type'] ?? '').toString();
+    if (type != 'message') return null;
+    final peer = n['target_id'] ?? n['related_id'] ?? n['sender_id'];
+    final text = peer?.toString();
+    return (text == null || text.isEmpty) ? null : text;
+  }
+
+  Future<void> _loadDismissed() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _dismissed.addAll(prefs.getStringList(_dismissedKey) ?? const []);
+      notifyListeners();
+    } catch (_) {
+      // 本地存储不可用时仅本次会话生效
+    }
+  }
+
+  Future<void> _persistDismissed() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = _dismissed.toList();
+      final trimmed =
+          list.length > 500 ? list.sublist(list.length - 500) : list;
+      await prefs.setStringList(_dismissedKey, trimmed);
+    } catch (_) {}
+  }
+
+  /// 清除单条提醒（看过即消失）
+  void dismiss(String id) {
+    if (_dismissed.add(id)) {
+      notifyListeners();
+      unawaited(_persistDismissed());
+    }
+  }
+
+  /// 打开与某位好友的聊天后，清除来自 TA 的私信提醒
+  void dismissMessagesFrom(String friendId) {
+    var changed = false;
+    for (final n in _notifications) {
+      final id = _notificationIdOf(n);
+      if (id != null && _messagePeer(n) == friendId && _dismissed.add(id)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      unawaited(_persistDismissed());
+    }
+  }
   bool get isLoadingNotifications => _isLoadingNotifications;
   bool get hasMore => _hasMore;
   String? get errorMessage => _errorMessage;
@@ -41,6 +102,7 @@ class NotificationProvider with ChangeNotifier {
   })  : _notificationService = notificationService ?? sl<NotificationService>(),
         _wsManager = wsManager ?? WebSocketManager() {
     _setupWebSocketListener();
+    unawaited(_loadDismissed());
   }
 
   /// 注册 WebSocket 事件监听器
@@ -54,9 +116,17 @@ class NotificationProvider with ChangeNotifier {
         return;
       }
       _revision++;
-      if (notificationId != null &&
-          _upsertNotification(mergedPayload, insertAtHead: true)) {
-        onArrival?.call(notificationId);
+      final fresh = notificationId != null &&
+          _upsertNotification(mergedPayload, insertAtHead: true);
+      if (fresh) {
+        // 正在和发信人聊天：消息已实时显示在对话里，无需提醒也不留痕
+        final peer = _messagePeer(mergedPayload);
+        if (peer != null && peer == ActiveChat.friendId) {
+          _dismissed.add(notificationId);
+          unawaited(_persistDismissed());
+        } else {
+          onArrival?.call(notificationId);
+        }
       }
       _errorMessage = null;
       notifyListeners();

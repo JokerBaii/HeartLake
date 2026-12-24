@@ -267,6 +267,10 @@ class ThemeProvider with ChangeNotifier {
   String get currentThemeLabel =>
       isDarkMode ? _nightTheme.label : _dayTheme.label;
 
+  String get currentSceneLabel => _backdropStyle == LakeBackdropStyle.auto
+      ? currentThemeLabel
+      : _backdropStyle.label;
+
   ThemeProvider() {
     _loadThemeMode();
   }
@@ -317,10 +321,7 @@ class ThemeProvider with ChangeNotifier {
     if (switchToLight) {
       _themeMode = ThemeMode.light;
     }
-    // 切换主题时，若用户之前锁定的是夜境画卷，则恢复随境流转以匹配新主题
-    if (_backdropStyle.isNocturnal) {
-      _backdropStyle = LakeBackdropStyle.auto;
-    }
+    if (switchToLight) _backdropStyle = preset.defaultBackdrop;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('dayThemePreset', preset.storageKey);
@@ -335,11 +336,7 @@ class ThemeProvider with ChangeNotifier {
     if (switchToDark) {
       _themeMode = ThemeMode.dark;
     }
-    // 切换黑夜主题时，若之前锁定的是昼境画卷，则恢复随境流转以匹配夜境主题
-    if (_backdropStyle != LakeBackdropStyle.auto &&
-        !_backdropStyle.isNocturnal) {
-      _backdropStyle = LakeBackdropStyle.auto;
-    }
+    if (switchToDark) _backdropStyle = preset.defaultBackdrop;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('nightThemePreset', preset.storageKey);
@@ -351,8 +348,8 @@ class ThemeProvider with ChangeNotifier {
     _hasUserOverride = true;
     if (_backdropStyle == style) return;
     _backdropStyle = style;
+    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('lakeBackdropStyle', style.storageKey);
-    notifyListeners();
   }
 }

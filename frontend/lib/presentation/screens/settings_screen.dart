@@ -221,7 +221,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   iconColor: LakeGlyphColors.violet,
                   title: '主题与画卷',
                   trailingText:
-                      '${themeProvider.isDarkMode ? "黑夜" : "白天"} · ${themeProvider.currentThemeLabel}',
+                      '${themeProvider.isDarkMode ? "黑夜" : "白天"} · ${themeProvider.currentSceneLabel}',
                   onTap: () => ThemeGallerySheet.show(context),
                 ),
                 _buildRow(

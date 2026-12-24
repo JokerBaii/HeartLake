@@ -5,6 +5,7 @@ import 'package:heart_lake/data/datasources/notification_service.dart';
 import 'package:heart_lake/data/datasources/social_payload_normalizer.dart';
 import 'package:heart_lake/data/datasources/websocket_manager.dart';
 import 'package:heart_lake/presentation/providers/notification_provider.dart';
+import 'package:heart_lake/utils/active_chat.dart';
 import 'package:heart_lake/utils/message_time.dart';
 
 class _Socket implements WebSocketClient {
@@ -87,6 +88,34 @@ void main() {
       'unread_count': 1
     });
     await loading;
+    expect(provider.notifications, isEmpty);
+    provider.dispose();
+  });
+  test('私信看过即消失：正在聊天不提醒不留痕，进入聊天清除，左滑可清除', () async {
+    final socket = _Socket();
+    final alerts = <String>[];
+    final provider = NotificationProvider(
+        notificationService: _Api(), wsManager: socket, onArrival: alerts.add);
+    Map<String, dynamic> msg(String id, String peer) => {
+          'type': 'new_notification',
+          'notification_type': 'message',
+          'notification_id': id,
+          'target_id': peer,
+          'timestamp': 1735689600,
+        };
+    ActiveChat.friendId = 'u1';
+    socket.receive!(msg('n1', 'u1'));
+    expect(alerts, isEmpty);
+    expect(provider.notifications, isEmpty);
+    socket.receive!(msg('n2', 'u2'));
+    expect(alerts, ['n2']);
+    expect(provider.notifications.length, 1);
+    ActiveChat.friendId = null;
+    socket.receive!(msg('n3', 'u1'));
+    expect(provider.notifications.length, 2);
+    provider.dismissMessagesFrom('u1');
+    expect(provider.notifications.single['target_id'], 'u2');
+    provider.dismiss('n2');
     expect(provider.notifications, isEmpty);
     provider.dispose();
   });

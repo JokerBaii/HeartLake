@@ -16,6 +16,7 @@ import 'presentation/providers/user_provider.dart';
 import 'presentation/providers/notification_provider.dart';
 import 'presentation/providers/stone_provider.dart';
 import 'presentation/providers/friend_provider.dart';
+import 'presentation/providers/friend_remarks.dart';
 import 'presentation/providers/edge_ai_provider.dart';
 import 'data/datasources/cache_service.dart';
 import 'data/datasources/background_alerts.dart';
@@ -28,6 +29,7 @@ import 'package:go_router/go_router.dart';
 import 'di/service_locator.dart';
 import 'router/app_router.dart';
 import 'presentation/widgets/force_update_dialog.dart';
+import 'presentation/widgets/lake_arrival_banner.dart';
 
 /// 应用主入口
 ///
@@ -130,27 +132,28 @@ class _HeartLakeAppState extends State<HeartLakeApp> {
   String? _notificationUser;
 
   void _showArrival(String id) {
-    if (!mounted ||
-        _notificationUser == null ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    final user = _notificationUser;
+    if (!mounted || user == null) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      unawaited(BackgroundAlerts.forward(user, id));
       return;
     }
-    if (_router.routeInformationProvider.value.uri.path ==
-        AppRoutes.notifications) {
+    // 通知页本身，或正在私聊时（消息已实时显示在对话里），无需再弹提示。
+    final path = _router.routeInformationProvider.value.uri.path;
+    if (path == AppRoutes.notifications || path == AppRoutes.friendChat) {
       return;
     }
-    _messenger.currentState
-      ?..clearSnackBars()
-      ..showSnackBar(SnackBar(
-        content: const Text('心湖有新消息'),
-        action: SnackBarAction(
-            label: '查看',
-            onPressed: () {
-              if (mounted && _notificationUser != null) {
-                _router.push(AppRoutes.notifications);
-              }
-            }),
-      ));
+    final overlay = rootNavigatorKey.currentState?.overlay;
+    if (overlay == null) return;
+    LakeArrivalBanner.show(
+      overlay,
+      message: '心湖有新消息',
+      onTap: () {
+        if (mounted && _notificationUser != null) {
+          _router.push(AppRoutes.notifications);
+        }
+      },
+    );
   }
 
   @override
@@ -198,17 +201,26 @@ class _HeartLakeAppState extends State<HeartLakeApp> {
         ),
         ChangeNotifierProvider(create: (_) => StoneProvider()),
         ChangeNotifierProvider(create: (_) => FriendProvider()),
+        ChangeNotifierProxyProvider<UserProvider, FriendRemarks>(
+          create: (_) => FriendRemarks(),
+          update: (_, user, current) {
+            final remarks = current!;
+            unawaited(remarks.bind(user.userId));
+            return remarks;
+          },
+        ),
         ChangeNotifierProvider(create: (_) => EdgeAIProvider()),
       ],
-      child: Consumer<ThemeProvider>(
-        builder: (context, themeProvider, child) {
+      child: Selector<ThemeProvider, (DayThemePreset, NightThemePreset, ThemeMode)>(
+        selector: (_, theme) => (theme.dayTheme, theme.nightTheme, theme.themeMode),
+        builder: (context, themes, child) {
           return MaterialApp.router(
             scaffoldMessengerKey: _messenger,
             title: '心湖',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.buildLightTheme(themeProvider.dayTheme),
-            darkTheme: AppTheme.buildDarkTheme(themeProvider.nightTheme),
-            themeMode: themeProvider.themeMode,
+            theme: AppTheme.buildLightTheme(themes.$1),
+            darkTheme: AppTheme.buildDarkTheme(themes.$2),
+            themeMode: themes.$3,
             routerConfig: _router,
           );
         },

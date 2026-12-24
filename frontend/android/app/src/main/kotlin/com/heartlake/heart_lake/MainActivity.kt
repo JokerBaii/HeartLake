@@ -22,6 +22,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        MessageAlerts.activityResumed = true
+    }
+
+    override fun onPause() {
+        MessageAlerts.activityResumed = false
+        super.onPause()
+    }
+
     override fun onStop() {
         voice?.cancel()
         super.onStop()

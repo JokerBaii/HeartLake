@@ -102,6 +102,7 @@ class _ThemeGallerySheetState extends State<ThemeGallerySheet> {
                 TextButton(
                   onPressed: () {
                     themeProvider.setBackdropStyle(LakeBackdropStyle.auto);
+                    Navigator.pop(context);
                   },
                   child: Text(
                     themeProvider.backdropStyle == LakeBackdropStyle.auto
@@ -176,7 +177,10 @@ class _ThemeGallerySheetState extends State<ThemeGallerySheet> {
                               secondary: preset.secondary,
                               backdrop: preset.defaultBackdrop,
                               selected: selected,
-                              onTap: () => themeProvider.setNightTheme(preset),
+                              onTap: () {
+                                themeProvider.setNightTheme(preset);
+                                Navigator.pop(context);
+                              },
                             );
                           } else {
                             final preset = DayThemePreset.values[index];
@@ -189,7 +193,10 @@ class _ThemeGallerySheetState extends State<ThemeGallerySheet> {
                               secondary: preset.secondary,
                               backdrop: preset.defaultBackdrop,
                               selected: selected,
-                              onTap: () => themeProvider.setDayTheme(preset),
+                              onTap: () {
+                                themeProvider.setDayTheme(preset);
+                                Navigator.pop(context);
+                              },
                             );
                           }
                         },
@@ -235,6 +242,7 @@ class _ThemeGallerySheetState extends State<ThemeGallerySheet> {
                         return GestureDetector(
                           onTap: () {
                             themeProvider.setBackdropStyle(style);
+                            Navigator.pop(context);
                           },
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(14),
@@ -243,6 +251,7 @@ class _ThemeGallerySheetState extends State<ThemeGallerySheet> {
                               children: [
                                 Image.asset(
                                   style.assetPath,
+                                  cacheWidth: 240,
                                   fit: BoxFit.cover,
                                   errorBuilder: (_, __, ___) =>
                                       Container(color: accent),
@@ -422,6 +431,7 @@ class _ThemeGallerySheetState extends State<ThemeGallerySheet> {
             children: [
               Image.asset(
                 backdrop.assetPath,
+                cacheWidth: 240,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Container(color: primary),
               ),

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../../data/datasources/account_service.dart';
 import '../../data/datasources/auth_service.dart';
 import '../../di/service_locator.dart';
+import '../../utils/storage_util.dart';
+import '../providers/friend_remarks.dart';
 import '../../utils/app_theme.dart';
 import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_top_dock.dart';
@@ -367,7 +369,15 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     if (secondConfirm != true) return;
 
     try {
+      final owner = await StorageUtil.getUserId();
       await _accountService.deleteAccountPermanently();
+      if (owner != null) {
+        try {
+          await FriendRemarks.eraseAccount(owner);
+        } catch (_) {
+          debugPrint('本机好友备注清理失败');
+        }
+      }
       await sl<AuthService>().logout(revoke: false);
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);

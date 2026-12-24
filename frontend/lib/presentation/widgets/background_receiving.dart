@@ -104,6 +104,24 @@ class BackgroundReceivingState extends State<BackgroundReceiving>
     }
   }
 
+  Future<void> _testNotification() async {
+    try {
+      final posted = await _native.invokeMethod<bool>('test');
+      if (!mounted) return;
+      _message(posted == true ? '已提交通知，请下拉通知栏查看' : '请开启心湖通知权限和「消息横幅」');
+    } on PlatformException {
+      _message('测试通知发送失败，请检查系统通知设置');
+    }
+  }
+
+  Future<void> _openSettings(String option) async {
+    try {
+      await _native.invokeMethod<void>(option);
+    } on PlatformException {
+      _message('请在手机设置中搜索「心湖」查看应用权限');
+    }
+  }
+
   Future<void> settings() async {
     await _refresh();
     if (!mounted) return;
@@ -138,11 +156,7 @@ class BackgroundReceivingState extends State<BackgroundReceiving>
       )),
     );
     if (!mounted || option == null) return;
-    try {
-      await _native.invokeMethod<void>(option);
-    } on PlatformException {
-      _message('请在手机设置中搜索「心湖」查看应用权限');
-    }
+    await _openSettings(option);
   }
 
   @override
@@ -156,7 +170,7 @@ class BackgroundReceivingState extends State<BackgroundReceiving>
                 ? '服务运行中，系统通知已关闭'
                 : !_banner
                     ? '服务运行中，消息横幅已关闭'
-                    : '服务运行中，可直接返回桌面或锁屏';
+                    : '已开启实时接收和定时补查';
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       elevation: 0,
@@ -172,6 +186,21 @@ class BackgroundReceivingState extends State<BackgroundReceiving>
                   ? (_) => _refresh()
                   : _toggle,
         ),
+        if (active)
+          ListTile(
+            dense: true,
+            title: const Text('发送测试通知'),
+            trailing: const Icon(Icons.notifications_active_outlined, size: 18),
+            onTap: _testNotification,
+          ),
+        if (active)
+          ListTile(
+            dense: true,
+            title: const Text('隐藏后台运行提示'),
+            subtitle: const Text('在系统里仅关闭「后台接收状态」，保留「消息横幅」。部分手机仍会显示运行提示。'),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => _openSettings('connectionSettings'),
+          ),
         const Divider(height: 1, indent: 16, endIndent: 16),
         ListTile(
           dense: true,

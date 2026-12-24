@@ -8,6 +8,8 @@ import '../../data/datasources/media_service.dart';
 import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../providers/friend_provider.dart';
+import '../providers/friend_remarks.dart';
+import '../widgets/friend_remark_dialog.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
@@ -224,6 +226,7 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
                 final isIdentityVisible =
                     friend['is_identity_visible'] == true ||
                         friend['is_anonymous'] == false;
+                final peer = friend['friend_id']?.toString() ?? '';
                 final rawName =
                     friend['friend_nickname']?.toString().trim() ?? '';
                 final name = isIdentityVisible && rawName.isNotEmpty
@@ -261,7 +264,7 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
                             : null,
                       ),
                       title: Text(
-                        name,
+                        context.watch<FriendRemarks>()[peer] ?? name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -280,6 +283,7 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
                           ),
                         ),
                       ),
+                      onLongPress: peer.isEmpty ? null : () => editFriendRemark(context, peer),
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(

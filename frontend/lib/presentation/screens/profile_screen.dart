@@ -1123,7 +1123,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       iconColor: LakeGlyphColors.indigo,
                       title: '主题与画卷',
                       trailingText:
-                          '${themeProvider.isDarkMode ? "黑夜" : "白天"} · ${themeProvider.currentThemeLabel}',
+                          '${themeProvider.isDarkMode ? "黑夜" : "白天"} · ${themeProvider.currentSceneLabel}',
                       onTap: () => ThemeGallerySheet.show(context),
                     ),
                     _buildMenuRow(

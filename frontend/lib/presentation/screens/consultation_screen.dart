@@ -1098,6 +1098,8 @@ class _DemoConsultationChatScreenState
                           minLines: 1,
                           maxLines: 4,
                           textInputAction: TextInputAction.send,
+                          // 提交输入法组合文本，避免默认失焦造成键盘收起。
+                          onEditingComplete: _controller.clearComposing,
                           onSubmitted: (_) => _sendMessage(),
                           style: TextStyle(
                             color: titleColor,

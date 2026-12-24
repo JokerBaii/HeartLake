@@ -12,6 +12,19 @@ import 'websocket_manager.dart';
 const _alerts = MethodChannel('heartlake/notifications');
 
 abstract final class BackgroundAlerts {
+  // 主连接先收到消息时立即投递。两个引擎在 Android 主线程按通知编号去重。
+  static Future<void> forward(String user, String id) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      if (await FlutterForegroundTask.isRunningService &&
+          await StorageUtil.getUserId() == user) {
+        await _alerts.invokeMethod<bool>('show', id);
+      }
+    } on Exception {
+      debugPrint('消息将由后台接收服务补查');
+    }
+  }
+
   static Future<bool> start() async {
     var permission = await FlutterForegroundTask.checkNotificationPermission();
     if (permission != NotificationPermission.granted) {
@@ -23,6 +36,7 @@ abstract final class BackgroundAlerts {
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'heartlake_connection',
         channelName: '后台接收状态',
+        visibility: NotificationVisibility.VISIBILITY_SECRET,
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(),
@@ -72,7 +86,7 @@ class _MessageTask extends TaskHandler {
   ));
   late AlertHistory _history;
   late String _historyKey;
-  bool _needsSync = false;
+  String? _pending;
   bool _syncing = false;
   String? _user;
   String? _token;
@@ -82,18 +96,16 @@ class _MessageTask extends TaskHandler {
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     appConfig.initialize();
-    _ws.on('connected', (_) {
-      _needsSync = true;
-      unawaited(_sync());
-    });
+    _ws.on('connected', (_) => unawaited(_sync()));
     _ws.on('new_notification', _receive);
     await _checkSession();
   }
 
   Future<void> _notify(String id) async {
-    if (_stopped || await FlutterForegroundTask.isAppOnForeground) return;
-    if (_user != await StorageUtil.getUserId() || _stopped) return;
-    await _alerts.invokeMethod<void>('show', id);
+    _pending = id;
+    if (_stopped || _user != await StorageUtil.getUserId() || _stopped) return;
+    final handled = await _alerts.invokeMethod<bool>('show', id);
+    if (handled == true && _pending == id) _pending = null;
   }
 
   Future<void> _receive(Map<String, dynamic> event) async {
@@ -108,9 +120,8 @@ class _MessageTask extends TaskHandler {
   }
 
   Future<void> _sync() async {
-    if (_syncing || _stopped || !_needsSync) return;
+    if (_syncing || _stopped || _token == null) return;
     _syncing = true;
-    _needsSync = false;
     final token = _token;
     try {
       // 后台只读取通知，不与主引擎并发轮换刷新令牌。
@@ -122,16 +133,14 @@ class _MessageTask extends TaskHandler {
       if (_stopped || _token != token) return;
       final data = response.data?['data'];
       final items = data is Map ? data['notifications'] ?? data['items'] : null;
-      if (items is! List) {
-        _needsSync = true;
-        return;
-      }
+      if (items is! List) return;
       final latest =
           _history.reconcile(items.whereType<Map<String, dynamic>>().toList());
-      if (latest != null) await _notify(latest);
+      final candidate = latest ?? _pending;
+      if (candidate != null) await _notify(candidate);
       await _prefs.setStringList(_historyKey, _history.snapshot);
     } on Exception {
-      _needsSync = true;
+      debugPrint('本轮补查失败，下一轮重试');
     } finally {
       _syncing = false;
     }
@@ -158,11 +167,11 @@ class _MessageTask extends TaskHandler {
       _user = user;
       if (_token != token) _ws.disconnect();
       _token = token;
-      if (!_ws.isConnected) {
-        await _ws.connect();
-      } else if (_needsSync) {
-        await _sync();
-      }
+      // WebSocket 即使连接着也可能丢事件，独立补查同时覆盖无法握手的网络。
+      await Future.wait<void>([
+        _sync(),
+        if (!_ws.isConnected) _ws.connect().then<void>((_) {}),
+      ]);
     } on Exception {
       debugPrint('后台接收将稍后重试');
     } finally {

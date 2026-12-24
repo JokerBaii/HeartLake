@@ -23,6 +23,8 @@ import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_error.dart';
+import '../../utils/active_chat.dart';
+import '../providers/notification_provider.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/chat_media_codec.dart';
 import '../../utils/input_validator.dart';
@@ -30,6 +32,8 @@ import '../../utils/storage_util.dart';
 import '../providers/user_provider.dart';
 import '../widgets/lake_icon_badge.dart';
 import '../widgets/lake_symbol.dart';
+import '../providers/friend_remarks.dart';
+import '../widgets/friend_remark_dialog.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'user_detail_screen.dart';
@@ -115,6 +119,17 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ActiveChat.friendId = widget.friendId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        context
+            .read<NotificationProvider>()
+            .dismissMessagesFrom(widget.friendId);
+      } catch (_) {
+        // 无通知上下文（预览/测试）时忽略
+      }
+    });
     _peerIdentityVisible = widget.isIdentityVisible;
     _peerAvatarUrl = widget.isIdentityVisible &&
             widget.friendAvatar != null &&
@@ -139,6 +154,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   Future<void> _init() async {
     await _initCurrentUser();
+    if (!mounted) return;
     _friendIdError = _validateFriendId(widget.friendId);
     if (_friendIdError != null) {
       if (!mounted) return;
@@ -181,6 +197,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   @override
   void dispose() {
+    if (ActiveChat.friendId == widget.friendId) ActiveChat.friendId = null;
     if (widget.initialMessages == null) {
       _wsManager.off('new_friend_message', _onNewMessage);
     }
@@ -353,7 +370,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients && _scrollController.offset > 0) {
+      if (mounted && _scrollController.hasClients && _scrollController.offset > 0) {
         _scrollController.animateTo(
           0.0,
           duration: const Duration(milliseconds: 220),
@@ -409,10 +426,6 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       _pendingId = null;
       _pendingContent = null;
       if (_controller.text.trim() == content) _controller.clear();
-      // 发送后保持输入焦点与键盘开启，符合连续聊天操作习惯
-      if (!_voiceMode && !_showMediaTray) {
-        _inputFocusNode.requestFocus();
-      }
       _scrollToBottom();
     } catch (error, stackTrace) {
       reportAppError(error, stackTrace, 'FriendChatScreen._sendTextMessage');
@@ -868,11 +881,17 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       extendBodyBehindAppBar: true,
       resizeToAvoidBottomInset: true,
       appBar: LakeTopDock(
-        title: _peerIdentityVisible
-            ? (_peerName ?? widget.friendName ?? '湖畔私聊')
-            : '匿名旅人',
+        title: context.watch<FriendRemarks>()[widget.friendId] ??
+            (_peerIdentityVisible
+                ? (_peerName ?? widget.friendName ?? '湖畔私聊')
+                : '匿名旅人'),
         showBack: true,
         actions: [
+          LakeDockActionButton(
+            icon: Icons.edit_outlined,
+            tooltip: '好友备注',
+            onPressed: () => editFriendRemark(context, widget.friendId),
+          ),
           if (_peerIdentityVisible)
             LakeDockActionButton(
               icon: Icons.person_rounded,
@@ -1779,6 +1798,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
                                 _scrollToBottom();
                               },
                               textInputAction: TextInputAction.send,
+                              // 提交输入法组合文本，避免默认失焦造成键盘收起。
+                              onEditingComplete: _controller.clearComposing,
                               onSubmitted: (_) => _sendTextMessage(),
                             ),
                     ),

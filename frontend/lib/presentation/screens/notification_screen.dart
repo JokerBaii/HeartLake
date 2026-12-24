@@ -365,6 +365,41 @@ class _NotificationScreenState extends State<NotificationScreen> {
     );
   }
 
+  Widget _buildDismissibleTile(
+    BuildContext context, {
+    required Map<String, dynamic> notification,
+    required bool isDark,
+  }) {
+    final id = (notification['id'] ?? notification['notification_id'])
+        ?.toString();
+    final tile = _buildNotificationTile(
+      context,
+      notification: notification,
+      isDark: isDark,
+    );
+    if (id == null || id.isEmpty) return tile;
+    return Dismissible(
+      key: ValueKey('notification-$id'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => context.read<NotificationProvider>().dismiss(id),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        color: (isDark ? const Color(0xFF7EC5A4) : AppTheme.successColor)
+            .withValues(alpha: 0.18),
+        child: Text(
+          '清除',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.adaptiveSubtitleColor(context),
+          ),
+        ),
+      ),
+      child: tile,
+    );
+  }
+
   Widget _buildNotificationTile(
     BuildContext context, {
     required Map<String, dynamic> notification,
@@ -379,7 +414,17 @@ class _NotificationScreenState extends State<NotificationScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => _navigateToContent(notification),
+        onTap: () {
+          // 私信提醒“看过即消失”：点进去就清除
+          if (type == 'message') {
+            final id = (notification['id'] ?? notification['notification_id'])
+                ?.toString();
+            if (id != null && id.isNotEmpty) {
+              context.read<NotificationProvider>().dismiss(id);
+            }
+          }
+          _navigateToContent(notification);
+        },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
@@ -576,7 +621,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     child: Column(
                       children: [
                         for (var i = 0; i < filtered.length; i++) ...[
-                          _buildNotificationTile(
+                          _buildDismissibleTile(
                             context,
                             notification: filtered[i],
                             isDark: isDark,

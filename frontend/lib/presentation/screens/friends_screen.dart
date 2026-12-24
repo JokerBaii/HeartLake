@@ -13,6 +13,8 @@ import '../../utils/chat_media_codec.dart';
 import '../../utils/payload_contract.dart';
 import '../providers/friend_provider.dart';
 import '../providers/theme_provider.dart';
+import '../providers/friend_remarks.dart';
+import '../widgets/friend_remark_dialog.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
@@ -352,6 +354,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
     }
 
+    final remarks = context.watch<FriendRemarks>();
     return Container(
       decoration: BoxDecoration(
         color: isDark
@@ -370,6 +373,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
         children: friends.asMap().entries.map((entry) {
           final isLast = entry.key == friends.length - 1;
           final friend = entry.value;
+          final remark = remarks[_extractFriendId(friend)];
           final canChat = friend['can_chat'] == true;
           final nickname =
               (friend['nickname'] ?? friend['nick_name'] ?? '未知旅人').toString();
@@ -400,7 +404,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 children: [
                   Flexible(
                     child: Text(
-                      nickname,
+                      remark ?? nickname,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -462,13 +466,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
               trailing: PopupMenuButton(
                 icon: Icon(Icons.more_horiz_rounded, color: subtitleColor),
                 itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'remark', child: Text('好友备注')),
                   PopupMenuItem(value: 'detail', child: Text('查看资料')),
                   PopupMenuItem(value: 'copy_id', child: Text('复制用户ID')),
                   PopupMenuItem(value: 'delete', child: Text('删除好友')),
                 ],
                 onSelected: (value) {
                   final friendId = _extractFriendId(friend);
-                  if (value == 'copy_id' &&
+                  if (value == 'remark' && friendId != null) {
+                    editFriendRemark(context, friendId);
+                  } else if (value == 'copy_id' &&
                       friendId != null &&
                       friendId.isNotEmpty) {
                     Clipboard.setData(ClipboardData(text: friendId));
@@ -517,6 +524,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       );
     }
 
+    final remarks = context.watch<FriendRemarks>();
     return Container(
       decoration: BoxDecoration(
         color: isDark
@@ -562,7 +570,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   children: [
                     Flexible(
                       child: Text(
-                        name,
+                        remarks[friendId] ?? name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -600,6 +608,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     style: TextStyle(fontSize: 12.5, color: subtitleColor),
                   ),
                 ),
+                onLongPress: friendId.isEmpty ? null : () => editFriendRemark(context, friendId),
                 onTap: friendId.isEmpty
                     ? null
                     : () => Navigator.push(

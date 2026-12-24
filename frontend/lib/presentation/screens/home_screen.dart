@@ -3,6 +3,9 @@
 // 底部导航栏和页面切换容器，管理观湖、发现、投石、好友、个人中心等Tab页。
 
 import 'dart:ui';
+import 'package:provider/provider.dart';
+import '../providers/theme_provider.dart';
+import '../widgets/water_background.dart';
 import 'package:flutter/material.dart';
 import 'lake_screen.dart';
 import 'discover_screen.dart';
@@ -28,7 +31,9 @@ class HomeScreen extends StatefulWidget {
 ///
 /// 使用 [IndexedStack] 保持各 Tab 页面状态，配合懒加载避免一次性创建所有页面。
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  bool _backgroundsPrecached = false;
+  int _preloadVersion = 0;
+  Set<LakeBackdropStyle> _preloaded = {};
+  final _sinceRefresh = Stopwatch()..start();
 
   @override
   void initState() {
@@ -39,18 +44,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_backgroundsPrecached) {
-      _backgroundsPrecached = true;
-      for (final asset in const [
-        'assets/images/bg_qinglan.jpg',
-        'assets/images/bg_zhuying.jpg',
-        'assets/images/bg_muxia.jpg',
-        'assets/images/bg_songyan.jpg',
-        'assets/images/bg_xiaowu.jpg',
-        'assets/images/bg_yueying.jpg',
-      ]) {
-        precacheImage(AssetImage(asset), context);
-      }
+    final state = context.watch<ThemeProvider>();
+    final scenes = {
+      for (final scene in const [
+        LakeBackdropStyle.qinglan,
+        LakeBackdropStyle.zhuying,
+        LakeBackdropStyle.muxia,
+        LakeBackdropStyle.songyan,
+        LakeBackdropStyle.xiaowu,
+      ])
+        WaterBackground.effectiveScene(scene, state, state.isDarkMode),
+    };
+    if (scenes.length == _preloaded.length && _preloaded.containsAll(scenes)) {
+      return;
+    }
+    _preloaded = scenes;
+    final version = ++_preloadVersion;
+    // 先绘制当前标签，再逐张预热其他页面，固定画卷时无需额外解码。
+    if (scenes.length > 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        for (final scene in scenes) {
+          if (!mounted || version != _preloadVersion) return;
+          await precacheImage(AssetImage(scene.assetPath), context);
+        }
+      });
     }
   }
 
@@ -80,8 +97,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Tab 切换回调，切换到观湖页面时静默刷新石头列表
   void _onTabTapped(int index) {
-    if (index == 0 && _selectedIndex != 0) {
-      _lakeScreenKey.currentState?.refreshStones();
+    if (index == _selectedIndex) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (index == 0 && _sinceRefresh.elapsed >= const Duration(seconds: 15)) {
+      _sinceRefresh.reset();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedIndex == 0) {
+          _lakeScreenKey.currentState?.refreshStones();
+        }
+      });
     }
 
     setState(() {
@@ -127,7 +151,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         index: _selectedIndex,
         children: List.generate(5, (index) {
           if (_initializedTabs.contains(index)) {
-            return TickerMode(enabled: index == _selectedIndex, child: _buildTab(index));
+            return TickerMode(
+                enabled: index == _selectedIndex, child: _buildTab(index));
           }
           return const SizedBox.shrink();
         }),

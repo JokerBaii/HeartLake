@@ -28,40 +28,14 @@ class WaterBackground extends StatelessWidget {
     this.scene = LakeBackdropStyle.qinglan,
   });
 
-  ({
-    LakeBackdropStyle backdrop,
-    DayThemePreset dayTheme,
-    NightThemePreset nightTheme,
-  }) _resolveThemeState(BuildContext context) {
-    try {
-      return context.select<
-          ThemeProvider,
-          ({
-            LakeBackdropStyle backdrop,
-            DayThemePreset dayTheme,
-            NightThemePreset nightTheme,
-          })>(
-        (p) => (
-          backdrop: p.backdropStyle,
-          dayTheme: p.dayTheme,
-          nightTheme: p.nightTheme,
-        ),
-      );
-    } catch (_) {
-      return (
-        backdrop: LakeBackdropStyle.auto,
-        dayTheme: DayThemePreset.qinglan,
-        nightTheme: NightThemePreset.yueying,
-      );
-    }
-  }
-
-  LakeBackdropStyle _resolveEffectiveScene(
-    LakeBackdropStyle userPref,
-    DayThemePreset dayTheme,
-    NightThemePreset nightTheme,
+  static LakeBackdropStyle effectiveScene(
+    LakeBackdropStyle scene,
+    ThemeProvider? state,
     bool isDark,
   ) {
+    final userPref = state?.backdropStyle ?? LakeBackdropStyle.auto;
+    final dayTheme = state?.dayTheme ?? DayThemePreset.qinglan;
+    final nightTheme = state?.nightTheme ?? NightThemePreset.yueying;
     if (userPref != LakeBackdropStyle.auto) {
       return userPref;
     }
@@ -180,14 +154,9 @@ class WaterBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        forceDark ?? Theme.of(context).brightness == Brightness.dark;
-    final state = _resolveThemeState(context);
-    final effectiveScene = _resolveEffectiveScene(
-      state.backdrop,
-      state.dayTheme,
-      state.nightTheme,
-      isDark,
+    final isDark = forceDark ?? Theme.of(context).brightness == Brightness.dark;
+    final effectiveScene = context.select<ThemeProvider?, LakeBackdropStyle>(
+      (state) => WaterBackground.effectiveScene(scene, state, isDark),
     );
     final palette = _paletteFor(effectiveScene, isDark);
 
@@ -198,9 +167,8 @@ class WaterBackground extends StatelessWidget {
 
     final assetPath = effectiveScene.assetPath;
     final darkTintNeeded = isDark && !effectiveScene.isNocturnal;
-    final imageOpacity = isDark
-        ? (showHorizon ? 0.94 : 0.68)
-        : (showHorizon ? 0.96 : 0.72);
+    final imageOpacity =
+        isDark ? (showHorizon ? 0.94 : 0.68) : (showHorizon ? 0.96 : 0.72);
     final alignmentY = ((horizonRatio - 0.25) * 0.5).clamp(-0.10, 0.10);
 
     return RepaintBoundary(
@@ -225,24 +193,16 @@ class WaterBackground extends StatelessWidget {
             child: IgnorePointer(
               child: Opacity(
                 opacity: imageOpacity,
-                child: ColorFiltered(
-                  colorFilter: darkTintNeeded
-                      ? ColorFilter.mode(
-                          palette.mid.withValues(alpha: 0.68),
-                          BlendMode.multiply,
-                        )
-                      : const ColorFilter.mode(
-                          Colors.transparent,
-                          BlendMode.dst,
-                        ),
-                  child: Image.asset(
-                    assetPath,
-                    fit: BoxFit.cover,
-                    alignment: Alignment(0.0, alignmentY),
-                    filterQuality: FilterQuality.medium,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
+                child: Image.asset(
+                  assetPath,
+                  fit: BoxFit.cover,
+                  alignment: Alignment(0.0, alignmentY),
+                  color: darkTintNeeded
+                      ? palette.mid.withValues(alpha: 0.68)
+                      : null,
+                  colorBlendMode: darkTintNeeded ? BlendMode.multiply : null,
+                  filterQuality: FilterQuality.medium,
+                  gaplessPlayback: true,
                 ),
               ),
             ),
