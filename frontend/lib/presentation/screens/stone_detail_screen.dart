@@ -23,6 +23,7 @@ import '../../utils/payload_contract.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/report_dialog.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 石头详情页面
 ///
@@ -529,7 +530,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
         body: Stack(
           children: [
             const Positioned.fill(
-              child: WaterBackground(showHorizon: false),
+              child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
             ),
             RefreshIndicator(
               onRefresh: () => _loadBoats(showLoading: false),
@@ -711,8 +712,8 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                      : Colors.white.withValues(alpha: 0.45),
+                      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                      : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: isDark
@@ -784,9 +785,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
 
     final Widget pill = ClipRRect(
       borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: active ? 0 : 16, sigmaY: active ? 0 : 16),
-        child: Material(
+      child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
@@ -798,8 +797,8 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
                 color: active
                     ? accent
                     : (isDark
-                        ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                        : Colors.white.withValues(alpha: 0.45)),
+                        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                        : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(
                   color: active
@@ -842,7 +841,6 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
             ),
           ),
         ),
-      ),
     );
 
     if (animation != null) {
@@ -895,13 +893,11 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: isDark
-                ? const Color(0xFF16253D).withValues(alpha: 0.62)
+                ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
                 : Colors.white.withValues(alpha: 0.56),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -932,7 +928,6 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -1122,7 +1117,7 @@ class _StoneDetailScreenState extends State<StoneDetailScreen>
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
           decoration: BoxDecoration(

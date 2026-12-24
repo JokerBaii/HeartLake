@@ -11,6 +11,7 @@ import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'login_devices_screen.dart';
+import '../providers/theme_provider.dart';
 
 /// 隐私与安全设置页面
 ///
@@ -62,28 +63,28 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
 
   bool _requireBoolField(Map<String, dynamic> data, String key) {
     if (!data.containsKey(key)) {
-      throw StateError('隐私设置缺少 $key');
+      throw StateError('missing $key');
     }
     final value = data[key];
     if (value is bool) return value;
     if (value is String || value is num) {
       return _asBool(value);
     }
-    throw StateError('隐私设置字段 $key 格式错误');
+    throw StateError('invalid $key');
   }
 
   String _requireVisibilityField(Map<String, dynamic> data) {
     if (!data.containsKey('profile_visibility')) {
-      throw StateError('隐私设置缺少 profile_visibility');
+      throw StateError('missing profile_visibility');
     }
     final visibility = data['profile_visibility']?.toString().trim();
     if (visibility == null || visibility.isEmpty) {
-      throw StateError('隐私设置中的 profile_visibility 为空');
+      throw StateError('empty profile_visibility');
     }
     if (visibility != 'public' &&
         visibility != 'private' &&
         visibility != 'friends') {
-      throw StateError('隐私设置中的 profile_visibility 无效');
+      throw StateError('invalid profile_visibility');
     }
     return visibility;
   }
@@ -100,7 +101,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       final result = await _accountService.getPrivacySettings();
       final payload = result['data'];
       if (payload is! Map) {
-        throw StateError('隐私设置响应缺少 data');
+        throw StateError('missing privacy data');
       }
       final data = Map<String, dynamic>.from(payload.cast<String, dynamic>());
       if (mounted) {
@@ -129,7 +130,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _loadErrorMessage = _extractErrorMessage(e, '加载隐私设置失败，请重试');
+          _loadErrorMessage = '暂时未能加载隐私设置，请稍后重试';
         });
       }
     }
@@ -569,7 +570,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           _isLoading
               ? Center(

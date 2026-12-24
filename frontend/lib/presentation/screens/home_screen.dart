@@ -26,10 +26,28 @@ class HomeScreen extends StatefulWidget {
 ///
 /// 使用 [IndexedStack] 保持各 Tab 页面状态，配合懒加载避免一次性创建所有页面。
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  bool _backgroundsPrecached = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_backgroundsPrecached) {
+      _backgroundsPrecached = true;
+      for (final asset in const [
+        'assets/images/bg_qinglan.jpg',
+        'assets/images/bg_songyan.jpg',
+        'assets/images/bg_muxia.jpg',
+        'assets/images/bg_yueying.jpg',
+      ]) {
+        precacheImage(AssetImage(asset), context);
+      }
+    }
   }
 
   @override
@@ -142,68 +160,70 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(28),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: isDark
-                        ? [
-                            const Color(0xFF1E304F).withValues(alpha: 0.80),
-                            const Color(0xFF111C30).withValues(alpha: 0.74),
-                          ]
-                        : [
-                            Colors.white.withValues(alpha: 0.68),
-                            const Color(0xFFEAF3FF).withValues(alpha: 0.48),
-                          ],
+          child: RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: isDark
+                          ? [
+                              const Color(0xFF15263F).withValues(alpha: 0.68),
+                              const Color(0xFF0E1B30).withValues(alpha: 0.60),
+                            ]
+                          : [
+                              const Color(0xFFFAFBFD).withValues(alpha: 0.64),
+                              const Color(0xFFEAF2F9).withValues(alpha: 0.54),
+                            ],
+                    ),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFFC8DCF4).withValues(alpha: 0.20)
+                          : Colors.white.withValues(alpha: 0.72),
+                      width: 0.95,
+                    ),
                   ),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
-                        : Colors.white.withValues(alpha: 0.82),
-                    width: 1.0,
-                  ),
-                ),
-                child: NavigationBarTheme(
-                  data: Theme.of(context).navigationBarTheme.copyWith(
-                        backgroundColor: Colors.transparent,
-                        height: 64,
-                      ),
-                  child: NavigationBar(
-                    selectedIndex: _selectedIndex,
-                    onDestinationSelected: _onTabTapped,
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.water_outlined),
-                        selectedIcon: Icon(Icons.water),
-                        label: '观湖',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.explore_outlined),
-                        selectedIcon: Icon(Icons.explore),
-                        label: '共鸣',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.add_circle_outline_rounded),
-                        selectedIcon: Icon(Icons.add_circle_rounded),
-                        label: '投石',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.people_outline_rounded),
-                        selectedIcon: Icon(Icons.people_rounded),
-                        label: '好友',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.person_outline_rounded),
-                        selectedIcon: Icon(Icons.person_rounded),
-                        label: '倒影',
-                      ),
-                    ],
+                  child: NavigationBarTheme(
+                    data: Theme.of(context).navigationBarTheme.copyWith(
+                          backgroundColor: Colors.transparent,
+                          height: 64,
+                        ),
+                    child: NavigationBar(
+                      selectedIndex: _selectedIndex,
+                      onDestinationSelected: _onTabTapped,
+                      destinations: const [
+                        NavigationDestination(
+                          icon: Icon(Icons.water_outlined),
+                          selectedIcon: Icon(Icons.water),
+                          label: '观湖',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.explore_outlined),
+                          selectedIcon: Icon(Icons.explore),
+                          label: '共鸣',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.add_circle_outline_rounded),
+                          selectedIcon: Icon(Icons.add_circle_rounded),
+                          label: '投石',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.people_outline_rounded),
+                          selectedIcon: Icon(Icons.people_rounded),
+                          label: '好友',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.person_outline_rounded),
+                          selectedIcon: Icon(Icons.person_rounded),
+                          label: '倒影',
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

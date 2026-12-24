@@ -3,6 +3,7 @@
 // 心湖核心页面：包含「湖光视窗」情绪氛围画布、心情筛选胶囊和石头流。
 
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -12,7 +13,6 @@ import '../../utils/mood_colors.dart';
 import '../widgets/stone_card/stone_card.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
-import '../widgets/animations/ripple_effect.dart';
 import '../widgets/animations/staggered_list.dart';
 import '../widgets/shimmer_loading.dart';
 import '../widgets/status_view.dart';
@@ -190,17 +190,8 @@ class LakeScreenState extends State<LakeScreen> {
           Positioned.fill(
             child: WaterBackground(
               showHorizon: true,
-              horizonRatio: 0.145,
+              horizonRatio: 0.26,
               moodTint: activeFilterConfig?.primary,
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: FloatingParticles(
-                count: 6,
-                color: (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
-                    .withValues(alpha: isDark ? 0.16 : 0.12),
-              ),
             ),
           ),
           _buildContent(),
@@ -267,7 +258,7 @@ class LakeScreenState extends State<LakeScreen> {
     );
   }
 
-  /// 悬浮玻璃心情筛选抽屉（点击顶栏筛选按钮展开，选中即收起）
+  /// 悬浮毛玻璃心情筛选抽屉（Apple HIG 浮层使用 Liquid Glass，点击顶栏筛选按钮展开）
   Widget _buildMoodFilterOverlay(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
@@ -276,37 +267,27 @@ class LakeScreenState extends State<LakeScreen> {
       key: const ValueKey('mood_filter_tray'),
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? [
-                      const Color(0xFF1E304F).withValues(alpha: 0.86),
-                      const Color(0xFF132036).withValues(alpha: 0.82),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: 0.82),
-                      const Color(0xFFEAF3FF).withValues(alpha: 0.72),
-                    ],
-            ),
+            color: isDark
+                ? const Color(0xFF12233B).withValues(alpha: 0.72)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.72),
             border: Border.all(
               color: isDark
-                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
-                  : Colors.white.withValues(alpha: 0.88),
-              width: 1,
+                  ? const Color(0xFFC8DCF4).withValues(alpha: 0.20)
+                  : Colors.white.withValues(alpha: 0.74),
+              width: 0.9,
             ),
             boxShadow: [
               BoxShadow(
-                color: (isDark ? Colors.black : const Color(0xFF1B52A8))
+                color: (isDark ? Colors.black : const Color(0xFF1E3E66))
                     .withValues(alpha: isDark ? 0.34 : 0.12),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
@@ -340,14 +321,14 @@ class LakeScreenState extends State<LakeScreen> {
                         ? chipColor
                         : (isDark
                             ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.white.withValues(alpha: 0.65)),
+                            : Colors.white.withValues(alpha: 0.62)),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: selected
                           ? Colors.transparent
                           : (isDark
-                              ? Colors.white.withValues(alpha: 0.12)
-                              : const Color(0xFFD6E4F7)),
+                              ? Colors.white.withValues(alpha: 0.14)
+                              : Colors.white.withValues(alpha: 0.72)),
                     ),
                   ),
                   child: Row(
@@ -389,9 +370,9 @@ class LakeScreenState extends State<LakeScreen> {
     );
   }
 
-  /// 顶栏下方克制留白（紧贴顶栏进入心石流，不再留大块空白）
+  /// 顶栏下方留出一小片天水留白，让宋画远山云雾与湖面自然舒展呼吸
   Widget _buildLakeHorizonHeader(BuildContext context, int totalCount) {
-    return const SizedBox(height: 6);
+    return const SizedBox(height: 18);
   }
 
   /// 根据数据状态构建内容区域：skeleton / error / empty / 石头列表
@@ -486,7 +467,7 @@ class LakeScreenState extends State<LakeScreen> {
           return StaggeredListItem(
             index: stoneIndex.clamp(0, 6),
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.only(bottom: 12),
               child: StoneCard(
                 key: ValueKey(stone.stoneId),
                 stone: stone,

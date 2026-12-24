@@ -275,20 +275,24 @@ class _StoneCardState extends State<StoneCard>
         onTapDown: (_) => _pressController.forward(),
         onTapUp: (_) => _pressController.reverse(),
         onTapCancel: () => _pressController.reverse(),
-        child: DecoratedBox(
-          // 无卡片框、无实体边框：情绪水晕自然融于湖水，以极细水波分割线区分每一颗漂浮心石
+        child: Container(
+          // 轻盈半透宣纸雾层（零 BackdropFilter 滚动开销）：
+          // 让深邃宋画山水与湖波自然透现，同时保证正文清晰易读
           decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(-0.82, -0.78),
-              radius: 0.92,
-              colors: [
-                moodConfig.primary.withValues(alpha: isDark ? 0.14 : 0.13),
-                moodConfig.primary.withValues(alpha: 0.0),
-              ],
+            borderRadius: BorderRadius.circular(22),
+            color: isDark
+                ? const Color(0xFF0E1D33).withValues(alpha: 0.56)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.62),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+                  : Colors.white.withValues(alpha: 0.56),
+              width: 0.85,
             ),
           ),
           child: Material(
             color: Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
             child: InkWell(
               onTap: () async {
                 final controller = _cardController;
@@ -321,58 +325,36 @@ class _StoneCardState extends State<StoneCard>
                   _notifyCounts(controller);
                 }
               },
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(22),
               splashColor: moodConfig.primary.withValues(alpha: 0.08),
               highlightColor: moodConfig.primary.withValues(alpha: 0.04),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        StoneCardHeader(
-                          stone: widget.stone,
-                          moodConfig: moodConfig,
-                          onMorePressed: _showMoreMenu,
-                        ),
-                        const SizedBox(height: 10),
-                        StoneCardContent(
-                          stone: widget.stone,
-                          moodConfig: moodConfig,
-                        ),
-                        const SizedBox(height: 12),
-                        StoneCardActions(
-                          moodConfig: moodConfig,
-                          stoneType: widget.stone.stoneType,
-                          rippleCount: _cardController.localRipplesCount,
-                          boatCount: _cardController.localBoatsCount,
-                          hasRippled: _cardController.hasRippled,
-                          onRipple: _handleRipple,
-                          onBoat: _showBoatDialog,
-                        ),
-                      ],
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    StoneCardHeader(
+                      stone: widget.stone,
+                      moodConfig: moodConfig,
+                      onMorePressed: _showMoreMenu,
                     ),
-                  ),
-                  // 居中渐隐水波分割丝线（取代生硬卡片边框）
-                  Container(
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.transparent,
-                          (isDark
-                                  ? const Color(0xFF93C5FD)
-                                  : const Color(0xFF2563C4))
-                              .withValues(alpha: isDark ? 0.16 : 0.15),
-                          Colors.transparent,
-                        ],
-                      ),
+                    const SizedBox(height: 10),
+                    StoneCardContent(
+                      stone: widget.stone,
+                      moodConfig: moodConfig,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    StoneCardActions(
+                      moodConfig: moodConfig,
+                      stoneType: widget.stone.stoneType,
+                      rippleCount: _cardController.localRipplesCount,
+                      boatCount: _cardController.localBoatsCount,
+                      hasRippled: _cardController.hasRippled,
+                      onRipple: _handleRipple,
+                      onBoat: _showBoatDialog,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

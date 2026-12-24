@@ -10,6 +10,7 @@ import '../../utils/app_theme.dart';
 import '../../utils/storage_util.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 class LoginDevicesScreen extends StatefulWidget {
   const LoginDevicesScreen({super.key});
@@ -141,7 +142,7 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           RefreshIndicator(
             onRefresh: () => _load(reset: true),

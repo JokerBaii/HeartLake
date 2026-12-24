@@ -2,7 +2,6 @@
 //
 // 开放水面澄澈湖蓝风格展示其他用户的公开资料与互动统计，提供私聊入口。
 
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../data/datasources/user_service.dart';
 import '../../di/service_locator.dart';
@@ -10,6 +9,7 @@ import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
+import '../providers/theme_provider.dart';
 
 class UserDetailScreen extends StatefulWidget {
   final String userId;
@@ -67,7 +67,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, horizonRatio: 0.24),
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.24, scene: LakeBackdropStyle.qinglan),
           ),
           _isLoading
               ? Center(
@@ -115,9 +115,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                           // 无卡片水玻璃统计横带
                           ClipRRect(
                             borderRadius: BorderRadius.circular(24),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                              child: Container(
+                            child: Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 28, vertical: 18),
                                 decoration: BoxDecoration(
@@ -158,7 +156,6 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                                   ],
                                 ),
                               ),
-                            ),
                           ),
                           const SizedBox(height: 32),
                           if (_isFriend)
@@ -189,10 +186,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                           else
                             ClipRRect(
                               borderRadius: BorderRadius.circular(24),
-                              child: BackdropFilter(
-                                filter:
-                                    ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                                child: Container(
+                              child: Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 18, vertical: 13),
                                   decoration: BoxDecoration(
@@ -221,7 +215,6 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                                     ],
                                   ),
                                 ),
-                              ),
                             ),
                         ],
                       ),

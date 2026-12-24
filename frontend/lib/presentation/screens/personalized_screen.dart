@@ -14,6 +14,7 @@ import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'stone_detail_screen.dart';
+import '../providers/theme_provider.dart';
 
 /// 个性化推荐页面
 ///
@@ -198,7 +199,7 @@ class _PersonalizedScreenState extends State<PersonalizedScreen>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
           ),
           if (_loading)
             _buildLoadingState(isDark)

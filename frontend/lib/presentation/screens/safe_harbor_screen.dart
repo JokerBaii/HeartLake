@@ -3,7 +3,6 @@
 // 心理支持与自助资源入口，采用「澄澈湖蓝 + Liquid Glass + 无卡片开放水面」设计语言。
 
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,6 +14,7 @@ import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 安全港湾页面
 ///
@@ -89,7 +89,7 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
         'SafeHarborScreen._recordAccess($resourceId)',
       );
       if (notifyOnFailure && mounted) {
-        _showMessage('访问记录同步失败，请稍后重试');
+        _showMessage('暂时未能记下这次停留，稍后再试');
       }
     }
   }
@@ -297,7 +297,7 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
       ),
       body: Stack(
         children: [
-          const Positioned.fill(child: WaterBackground(showHorizon: false)),
+          const Positioned.fill(child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan)),
           if (_loading)
             Center(
               child: CircularProgressIndicator(color: accent, strokeWidth: 2.4),
@@ -401,14 +401,12 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
+          child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                    : Colors.white.withValues(alpha: 0.45),
+                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color: isDark
@@ -433,7 +431,6 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
                 ],
               ),
             ),
-          ),
         ),
         const SizedBox(height: 14),
         Text(
@@ -540,10 +537,7 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
                             const SizedBox(width: 10),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(999),
-                              child: BackdropFilter(
-                                filter:
-                                    ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                                child: Container(
+                              child: Container(
                                   height: 36,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
@@ -572,7 +566,6 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
                                     ),
                                   ),
                                 ),
-                              ),
                             ),
                           ],
                         ],
@@ -715,12 +708,7 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
                               padding: const EdgeInsets.only(top: 14),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(16),
-                                child: BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                    sigmaX: 16,
-                                    sigmaY: 16,
-                                  ),
-                                  child: Container(
+                                child: Container(
                                     width: double.infinity,
                                     padding: const EdgeInsets.all(16),
                                     decoration: BoxDecoration(
@@ -748,7 +736,6 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
                                       ),
                                     ),
                                   ),
-                                ),
                               ),
                             ),
                             crossFadeState: isExpanded

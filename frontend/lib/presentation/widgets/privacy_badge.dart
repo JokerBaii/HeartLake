@@ -35,7 +35,7 @@ class PrivacyBadge extends StatelessWidget {
             ),
             SizedBox(width: 4),
             Text(
-              '差分隐私保护中',
+              '隐私守护中',
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w500,
@@ -84,21 +84,15 @@ class PrivacyBadge extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildExplanationItem(
-              Icons.analytics_outlined,
-              '差分隐私技术',
-              '我们在数据分析时添加数学噪声，确保无法从统计结果中反推出你的个人信息。',
-            ),
-            const SizedBox(height: 12),
-            _buildExplanationItem(
-              Icons.phone_android_outlined,
-              '本地优先处理',
-              '情绪分析优先在你的设备上完成，原始数据不会离开手机。',
+              Icons.shield_outlined,
+              '心绪私密留存',
+              '你的每日心绪记录仅归本人可见，不会被用于识别个人身份。',
             ),
             const SizedBox(height: 12),
             _buildExplanationItem(
               Icons.visibility_off_outlined,
-              '匿名化保护',
-              '即使数据上传，也会经过严格脱敏处理，无法关联到你的身份。',
+              '匿名安心漂流',
+              '所有情绪趋势与心石互动均以匿名方式呈现，温柔守护你的边界。',
             ),
           ],
         ),

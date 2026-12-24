@@ -8,67 +8,70 @@ import 'package:flutter/material.dart';
 /// - 亮色模式：清透云雾蓝白底（#F5F8FC）+ 纯白纸卡 + 澄澈湖蓝（#2F72D4）
 /// - 暗色模式：静谧深空夜湖（#0C111B）+ 夜蓝浮层（#151E2E）+ 月光晴蓝（#60A5FA）
 class AppTheme {
-  /// Material 3 种子色
-  static const Color seedColor = Color(0xFF2563C4);
+  /// Material 3 种子色（宋画青黛墨蓝，与加载页宣纸水墨一脉相承）
+  static const Color seedColor = Color(0xFF2B5B8A);
 
-  // 核心色（纯正湖蓝系，全色对通过 WCAG AA >= 4.5:1 对比度校验）
-  static const Color primaryColor = Color(0xFF2563C4);
-  static const Color secondaryColor = Color(0xFF4B89E0);
-  static const Color tertiaryColor = Color(0xFF7CB2F5);
-  static const Color accentColor = Color(0xFF2563C4);
+  // 核心色（宋画青黛墨蓝 + 温润宣纸底，全色对通过 WCAG AA >= 4.5:1 对比度校验）
+  static const Color primaryColor = Color(0xFF2B5B8A);
+  static const Color secondaryColor = Color(0xFF4E7CA6);
+  static const Color tertiaryColor = Color(0xFF8BB2D6);
+  static const Color accentColor = Color(0xFF2B5B8A);
 
-  // 功能色
-  static const Color successColor = Color(0xFF238659);
-  static const Color warningColor = Color(0xFFB8741E);
-  static const Color errorColor = Color(0xFFC84343);
+  /// 东方朱砂微印强调色（克制用于印章、徽标与关键点缀）
+  static const Color sealVermilion = Color(0xFFB5493A);
 
-  // 文本色（亮色：沉静深蓝岩灰，均满足 WCAG AA >= 4.5:1）
-  static const Color textPrimary = Color(0xFF162131);
-  static const Color textSecondary = Color(0xFF52637A);
-  static const Color textTertiary = Color(0xFF64758C);
+  // 功能色（收敛低饱和度水墨矿彩）
+  static const Color successColor = Color(0xFF2F7A5B);
+  static const Color warningColor = Color(0xFFB3762D);
+  static const Color errorColor = Color(0xFFB84747);
 
-  // 文本色（暗色：清澈月光白）
-  static const Color darkTextPrimary = Color(0xFFF0F5FC);
-  static const Color darkTextSecondary = Color(0xFF94A6BE);
+  // 文本色（亮色：深松烟墨色，半透宣纸叠于深青山水上仍满足 WCAG AA >= 4.5:1）
+  static const Color textPrimary = Color(0xFF132233);
+  static const Color textSecondary = Color(0xFF3E556E);
+  static const Color textTertiary = Color(0xFF5A7088);
+
+  // 文本色（暗色：清澈月光宣白）
+  static const Color darkTextPrimary = Color(0xFFF0F6FD);
+  static const Color darkTextSecondary = Color(0xFFA6BBD6);
 
   // 湖面业务色
-  static const Color lakeSurface = Color(0xFF7CB2F5);
-  static const Color lakeMiddle = Color(0xFF3B82D6);
-  static const Color lakeDeep = Color(0xFF1E4E8C);
-  static const Color lakeBackground = Color(0xFF255FA8);
+  static const Color lakeSurface = Color(0xFF8BB2D6);
+  static const Color lakeMiddle = Color(0xFF4777A6);
+  static const Color lakeDeep = Color(0xFF1F456E);
+  static const Color lakeBackground = Color(0xFF2B5B8A);
 
   // 石头业务色
-  static const Color lightStone = Color(0xFFF0F6FE);
-  static const Color mediumStone = Color(0xFFD6E6FC);
-  static const Color heavyStone = Color(0xFF2F72D4);
+  static const Color lightStone = Color(0xFFF3F6FA);
+  static const Color mediumStone = Color(0xFFDCE7F2);
+  static const Color heavyStone = Color(0xFF2B5B8A);
 
   // VIP灯火色
-  static const Color vipGold = Color(0xFFE5AE4E);
-  static const Color vipGoldDark = Color(0xFFC2882A);
+  static const Color vipGold = Color(0xFFD8A14B);
+  static const Color vipGoldDark = Color(0xFFB37E2A);
 
   // 风格别名（向后兼容全项目页面）
-  static const Color warmOrange = Color(0xFFE8925A);
-  static const Color peachPink = Color(0xFFF0A99B);
-  static const Color purpleColor = Color(0xFF8B7CC8);
-  static const Color warmPink = Color(0xFFE08CA6);
-  static const Color candleGlow = Color(0xFF60A5FA);
-  static const Color spiritBlue = Color(0xFF2F72D4);
-  static const Color cloudPink = Color(0xFFEBF3FE);
-  static const Color starPurple = Color(0xFF3A66B8);
-  static const Color nightDeep = Color(0xFF0C111B);
-  static const Color nightSurface = Color(0xFF151E2E);
-  static const Color nightSurfaceElevated = Color(0xFF1C283C);
-  static const Color backgroundColor = Color(0xFFEAF2FC);
-  static const Color skyBlue = Color(0xFF3B82D6);
-  static const Color gentlePurple = Color(0xFF9688D1);
-  static const Color borderCyan = Color(0xFF3B82D6);
-  static const Color darkBlue = Color(0xFF1E4E8C);
-  static const Color primaryLightColor = Color(0xFF60A5FA);
-  static const Color primaryDarkColor = Color(0xFF1E56B0);
+  static const Color warmOrange = Color(0xFFD68553);
+  static const Color peachPink = Color(0xFFDFA398);
+  static const Color purpleColor = Color(0xFF7B73B5);
+  static const Color warmPink = Color(0xFFCE849C);
+  static const Color candleGlow = Color(0xFF7BB0E8);
+  static const Color spiritBlue = Color(0xFF2B5B8A);
+  static const Color cloudPink = Color(0xFFEFF4F9);
+  static const Color starPurple = Color(0xFF3E6496);
+  static const Color nightDeep = Color(0xFF0A1324);
+  static const Color nightSurface = Color(0xFF122036);
+  static const Color nightSurfaceElevated = Color(0xFF192B45);
+  static const Color backgroundColor = Color(0xFFC8D8E7);
+  static const Color skyBlue = Color(0xFF4777A6);
+  static const Color gentlePurple = Color(0xFF8880BD);
+  static const Color borderCyan = Color(0xFF4777A6);
+  static const Color darkBlue = Color(0xFF1F456E);
+  static const Color primaryLightColor = Color(0xFF7BB0E8);
+  static const Color primaryDarkColor = Color(0xFF1E446B);
 
-  /// 卡片与分割线微调色（亮色采用晴空玻璃描边，让纯白瓷卡在湖蓝画布上清晰浮起）
-  static const Color lightBorder = Color(0xFFD4E3F6);
-  static const Color darkBorder = Color(0x16DBEAFE);
+  /// 宣纸微边与分割线色
+  static const Color lightBorder = Color(0xFFD5E1ED);
+  static const Color darkBorder = Color(0x1AC8DCF4);
 
   static const List<Color> rainbowColors = [
     Color(0xFF3B82D6),
@@ -112,17 +115,19 @@ class AppTheme {
         : textSecondary;
   }
 
-  /// 辅助方法：根据当前主题获取卡片底色
-  static Color adaptiveCardColor(BuildContext context, {double opacity = 0.96}) {
+  /// 辅助方法：根据当前主题获取半透宣纸卡片底色（让深邃宋画山水柔和透现）
+  static Color adaptiveCardColor(BuildContext context, {double opacity = 0.68}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return (isDark ? nightSurface : Colors.white).withValues(alpha: opacity);
+    final resolvedOpacity = isDark ? (opacity * 0.86).clamp(0.45, 0.88) : opacity;
+    return (isDark ? const Color(0xFF0E1D33) : const Color(0xFFFAFBFD))
+        .withValues(alpha: resolvedOpacity);
   }
 
-  /// 辅助方法：根据当前主题获取精致描边色
+  /// 辅助方法：根据当前主题获取精致亮边描边色
   static Color adaptiveBorderColor(BuildContext context) {
     return Theme.of(context).brightness == Brightness.dark
-        ? darkBorder
-        : lightBorder;
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.58);
   }
 
   /// 辅助方法：统一明暗双模式立体湖光阴影（亮色双层澄蓝软影，暗色沉静深影）
@@ -325,10 +330,17 @@ class AppTheme {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: const Color(0xFF1B263B),
-      contentTextStyle: const TextStyle(color: Color(0xFFF0F5FC)),
+      backgroundColor: const Color(0xFF1A3350),
+      contentTextStyle: const TextStyle(
+        color: Color(0xFFF4F8FC),
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        height: 1.4,
+      ),
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      elevation: 4,
+      insetPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
     dividerTheme: const DividerThemeData(
       color: Color(0xFFECF2F9),
@@ -473,10 +485,17 @@ class AppTheme {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: const Color(0xFF1D2B42),
-      contentTextStyle: const TextStyle(color: darkTextPrimary),
+      backgroundColor: const Color(0xFF1E3250),
+      contentTextStyle: const TextStyle(
+        color: darkTextPrimary,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        height: 1.4,
+      ),
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      elevation: 4,
+      insetPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
     dividerTheme: const DividerThemeData(
       color: Color(0x14DBEAFE),

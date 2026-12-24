@@ -15,6 +15,7 @@ import '../../domain/entities/stone.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'stone_detail_screen.dart';
+import '../providers/theme_provider.dart';
 
 /// 我发出的纸船列表页面
 ///
@@ -266,7 +267,7 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
       );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('关联石头数据损坏，暂时无法打开'),
+          content: Text('这颗心石已随波远去'),
         ),
       );
     }
@@ -613,7 +614,7 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
           ),
           RefreshIndicator(
             onRefresh: _loadMyBoats,

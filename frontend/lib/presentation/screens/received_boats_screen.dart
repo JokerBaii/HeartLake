@@ -14,6 +14,7 @@ import '../../utils/payload_contract.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'stone_detail_screen.dart';
+import '../providers/theme_provider.dart';
 
 /// 收到的纸船列表页面
 ///
@@ -209,7 +210,7 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
       );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('关联石头数据损坏，暂时无法打开'),
+          content: Text('这颗心石已随波远去'),
         ),
       );
     }
@@ -489,7 +490,7 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
           ),
           RefreshIndicator(
             onRefresh: _loadReceivedBoats,

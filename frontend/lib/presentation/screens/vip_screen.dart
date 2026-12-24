@@ -2,7 +2,6 @@
 //
 // 澄澈湖蓝开放水域画布 + 克制灯火金点缀，展示灯火状态、权益清单与点亮说明。
 
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
@@ -12,6 +11,7 @@ import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 灯火计划页面（原 VIP）
 ///
@@ -77,14 +77,6 @@ class _VIPScreenState extends State<VIPScreen>
   void dispose() {
     _animController.dispose();
     super.dispose();
-  }
-
-  String _resolveMessage(
-    Object error, {
-    required String fallback,
-  }) {
-    final message = error.toString().trim();
-    return message.isEmpty ? fallback : message;
   }
 
   _PrivilegeItem _parsePrivilegeItem(dynamic raw) {
@@ -153,10 +145,7 @@ class _VIPScreenState extends State<VIPScreen>
       reportAppError(error, stackTrace, 'loading vip status');
       if (!mounted) return;
       setState(() {
-        _statusErrorMessage = _resolveMessage(
-          error,
-          fallback: '加载灯火状态失败，请重试',
-        );
+        _statusErrorMessage = '暂时未能获取灯火信息，请稍后重试';
         _isLoading = false;
       });
     }
@@ -194,10 +183,7 @@ class _VIPScreenState extends State<VIPScreen>
       reportAppError(error, stackTrace, 'loading vip privileges');
       if (!mounted) return;
       setState(() {
-        _privilegesErrorMessage = _resolveMessage(
-          error,
-          fallback: '加载灯火权益失败，请重试',
-        );
+        _privilegesErrorMessage = '暂时未能加载灯火权益，请稍后重试';
         _privilegesLoading = false;
       });
     }
@@ -211,8 +197,8 @@ class _VIPScreenState extends State<VIPScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF16253D).withValues(alpha: 0.56)
-      : Colors.white.withValues(alpha: 0.44);
+      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
@@ -273,7 +259,7 @@ class _VIPScreenState extends State<VIPScreen>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           if (_isLoading)
             Center(
@@ -460,9 +446,7 @@ class _VIPScreenState extends State<VIPScreen>
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.symmetric(vertical: 15),
           decoration: BoxDecoration(
             color: _glassFill(isDark),
@@ -498,7 +482,6 @@ class _VIPScreenState extends State<VIPScreen>
             ],
           ),
         ),
-      ),
     );
   }
 

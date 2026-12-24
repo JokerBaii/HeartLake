@@ -15,6 +15,7 @@ import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
+import '../providers/theme_provider.dart';
 
 /// 我的石头列表页面
 ///
@@ -278,7 +279,7 @@ class _MyStonesScreenState extends State<MyStonesScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
           ),
           RefreshIndicator(
             onRefresh: _loadMyStones,

@@ -3,7 +3,6 @@
 // 展示用户情绪变化的时序分布与关怀洞察。
 
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
@@ -18,6 +17,7 @@ import '../../utils/storage_util.dart';
 import '../widgets/emotion_pulse_widget.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 情绪趋势可视化页面
 ///
@@ -151,9 +151,8 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
         final privacySuccess =
             privacyPayload['success'] == true && privacyPayload['data'] is Map;
         final failures = <String>[
-          if (!trendSuccess) trendPayload['message']?.toString() ?? '情绪趋势加载失败',
-          if (!privacySuccess)
-            privacyPayload['message']?.toString() ?? '隐私预算加载失败',
+          if (!trendSuccess)
+            trendPayload['message']?.toString() ?? '暂时未能获取情绪趋势，下拉试试',
         ];
         final nextTrends = trendSuccess
             ? _normalizeTrendPayload(
@@ -196,8 +195,8 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF16253D).withValues(alpha: 0.56)
-      : Colors.white.withValues(alpha: 0.44);
+      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
@@ -244,7 +243,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
           ),
           if (_loading)
             Center(
@@ -338,53 +337,32 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
     );
   }
 
-  /// 构建差分隐私保护状态胶囊，展示隐私预算消耗百分比和剩余量
+  /// 构建温和的隐私守护胶囊（去除底层技术预算数字等开发痕迹）
   Widget _buildPrivacyBadge(bool isDark) {
     final accent = _accentColor(isDark);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
-    final consumed = (_privacyInfo?['consumed'] as num?)?.toDouble() ?? 0.0;
-    final total = (_privacyInfo?['total_budget'] as num?)?.toDouble() ?? 10.0;
-    final remaining = (_privacyInfo?['remaining_budget'] as num?)?.toDouble() ??
-        (total - consumed);
-    final percent =
-        total > 0 ? (consumed / total * 100).clamp(0.0, 100.0) : 0.0;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: _glassFill(isDark),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: _glassBorder(isDark), width: 0.9),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: _glassFill(isDark),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: _glassBorder(isDark), width: 0.9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.shield_outlined, size: 15, color: accent),
+          const SizedBox(width: 6),
+          Text(
+            '心绪轨迹仅你可见',
+            style: TextStyle(
+              fontSize: 12,
+              color: subtitleColor,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.shield_outlined, size: 15, color: accent),
-              const SizedBox(width: 6),
-              Text(
-                '差分隐私保护中',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: subtitleColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '已用 ${percent.toStringAsFixed(0)}% · 剩余 ${remaining.toStringAsFixed(1)}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: accent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -504,9 +482,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
           // 柔和半透明玻璃图表画布（仅包裹数据条形图）
           ClipRRect(
             borderRadius: BorderRadius.circular(22),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
+            child: Container(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
                 decoration: BoxDecoration(
                   color: _glassFill(isDark),
@@ -584,7 +560,6 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
                   }).toList(),
                 ),
               ),
-            ),
           ),
         ],
         if (sortedEntries.isNotEmpty && insights.isNotEmpty)

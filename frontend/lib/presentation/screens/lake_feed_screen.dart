@@ -10,6 +10,7 @@ import '../providers/stone_provider.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/stone_card/stone_card.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 心湖动态流页面，按时间线展示最新石头
 ///
@@ -203,7 +204,7 @@ class _LakeFeedScreenState extends State<LakeFeedScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
           ),
           stoneProvider.isLoading && stones.isEmpty
               ? Center(

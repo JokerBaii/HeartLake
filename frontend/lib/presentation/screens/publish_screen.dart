@@ -15,6 +15,7 @@ import '../../data/datasources/stone_service.dart';
 import '../../data/datasources/cache_service.dart';
 import '../../di/service_locator.dart';
 import '../providers/edge_ai_provider.dart';
+import '../providers/theme_provider.dart';
 
 /// 投石（发布石头）页面
 ///
@@ -80,26 +81,33 @@ class _PublishScreenState extends State<PublishScreen> {
     });
   }
 
-  final Map<String, String> _stoneTypes = {
-    'light': '轻石',
-    'medium': '中石',
-    'heavy': '重石',
-  };
+  final List<({String key, String label, String hint})> _stoneTypes = const [
+    (key: 'light', label: '轻石', hint: '随波轻漾'),
+    (key: 'medium', label: '中石', hint: '缓沉生涟'),
+    (key: 'heavy', label: '重石', hint: '静听回响'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colorScheme = Theme.of(context).colorScheme;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     final selectedMoodConfig = MoodColors.getConfig(_selectedMood);
+    final paperBg = isDark
+        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+    final paperBorder = isDark
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.58);
+    final moodDotColor =
+        selectedMoodConfig.adaptiveAccentColor(Theme.of(context).brightness);
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         extendBodyBehindAppBar: true,
-        backgroundColor:
-            isDark ? AppTheme.nightDeep : AppTheme.backgroundColor,
+        backgroundColor: isDark ? AppTheme.nightDeep : AppTheme.backgroundColor,
         appBar: const LakeTopDock(title: '投石'),
         body: Stack(
           fit: StackFit.expand,
@@ -109,230 +117,326 @@ class _PublishScreenState extends State<PublishScreen> {
                 showHorizon: true,
                 horizonRatio: 0.21,
                 moodTint: selectedMoodConfig.primary,
+                scene: LakeBackdropStyle.muxia,
               ),
             ),
             SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
               padding: EdgeInsets.only(
                 top: MediaQuery.of(context).padding.top +
                     kLakeTopDockHeight +
-                    22,
-                left: 18,
-                right: 18,
-                bottom: 104,
+                    16,
+                left: 20,
+                right: 20,
+                bottom: 112,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 无卡片开放写作区：直接悬浮于湖水之上的半透水玻璃输入框
-                  TextField(
-                    controller: _contentController,
-                    maxLines: 6,
-                    maxLength: 500,
-                    onChanged: _onContentChanged,
-                    decoration: InputDecoration(
-                      hintText: '写下此刻想说的话…',
-                      counterText: '',
-                      filled: true,
-                      fillColor: isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : Colors.white.withValues(alpha: 0.56),
-                      contentPadding: const EdgeInsets.all(18),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        borderSide: BorderSide(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.12)
-                              : Colors.white.withValues(alpha: 0.82),
+                  // 宋韵宣纸手笺：统一留白、朱砂印点与柔和书写区
+                  Container(
+                    decoration: BoxDecoration(
+                      color: paperBg,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: paperBorder, width: 0.9),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (isDark
+                                  ? Colors.black
+                                  : const Color(0xFF1E3E66))
+                              .withValues(alpha: isDark ? 0.22 : 0.05),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
                         ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        borderSide: BorderSide(
-                          color: selectedMoodConfig.primary,
-                          width: 1.4,
-                        ),
-                      ),
+                      ],
                     ),
-                    style: TextStyle(
-                      fontSize: 16,
-                      height: 1.65,
-                      color: colorScheme.onSurface,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 宣纸顶眉：朱砂印点 + 匿名手笺 + 字数
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: const BoxDecoration(
+                                  color: AppTheme.sealVermilion,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '匿名手笺',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 1.4,
+                                  color: subtitleColor,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '${_contentController.text.length} / 500',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: _contentController.text.length > 450
+                                      ? AppTheme.sealVermilion
+                                      : subtitleColor.withValues(alpha: 0.78),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(
+                          height: 1,
+                          thickness: 0.6,
+                          indent: 18,
+                          endIndent: 18,
+                          color: paperBorder.withValues(alpha: 0.7),
+                        ),
+                        // 开放无边框书写区域
+                        TextField(
+                          controller: _contentController,
+                          minLines: 6,
+                          maxLines: 10,
+                          maxLength: 500,
+                          onChanged: _onContentChanged,
+                          decoration: InputDecoration(
+                            hintText: '将此刻想说的话，轻轻落于纸上…',
+                            hintStyle: TextStyle(
+                              color: subtitleColor.withValues(alpha: 0.65),
+                              fontSize: 15.5,
+                              height: 1.7,
+                            ),
+                            counterText: '',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding:
+                                const EdgeInsets.fromLTRB(18, 14, 18, 12),
+                          ),
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.72,
+                            color: titleColor,
+                          ),
+                        ),
+                        // 宣纸落款：当前情绪印记与匿名保护
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: moodDotColor.withValues(
+                                      alpha: isDark ? 0.16 : 0.10),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: moodDotColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      selectedMoodConfig.name,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: moodDotColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              Icon(
+                                Icons.shield_outlined,
+                                size: 13.5,
+                                color: subtitleColor.withValues(alpha: 0.72),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '匿名漂流',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: subtitleColor.withValues(alpha: 0.78),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.shield_outlined,
-                                  size: 13.5,
-                                  color: colorScheme.primary,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '匿名',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: subtitleColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Text(
-                              '${_contentController.text.length}/500',
+
+                  // 合并为单条克制的湖神情绪感知提示
+                  if (_aiSuggestedMood != null) ...[
+                    const SizedBox(height: 12),
+                    _buildAIMoodSuggestionBanner(),
+                  ] else if (_emotionResult != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: paperBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: paperBorder, width: 0.8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 15,
+                            color: accent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _buildAIHintText(),
                               style: TextStyle(
-                                fontSize: 11.5,
-                                color: subtitleColor,
+                                fontSize: 12.5,
+                                color: titleColor,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                          ],
-                        ),
-
-                        if (_emotionResult != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer
-                                  .withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.psychology_outlined,
-                                    size: 15, color: colorScheme.primary),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    _buildAIHintText(),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: colorScheme.onPrimaryContainer,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
                         ],
-                        if (_aiSuggestedMood != null) ...[
-                          const SizedBox(height: 10),
-                          _buildAIMoodSuggestionBanner(),
-                        ],
-                        if (_contentController.text.trim().length >= 8) ...[
-                          const SizedBox(height: 10),
-                          AIContentPreview(
-                            text: _contentController.text,
-                            onResultChanged: _handlePreviewResultChanged,
-                          ),
-                        ],
+                      ),
+                    ),
+                  ],
 
-                        const SizedBox(height: 18),
+                  if (_contentController.text.trim().length >= 8) ...[
+                    const SizedBox(height: 12),
+                    AIContentPreview(
+                      text: _contentController.text,
+                      onResultChanged: _handlePreviewResultChanged,
+                    ),
+                  ],
 
-                        // 心情选择器
-                        Text(
-                          '心情',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: subtitleColor,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        _buildMoodSelector(),
+                  const SizedBox(height: 22),
 
-                        const SizedBox(height: 20),
+                  // 心情选择区
+                  _buildSectionLabel(context, '此刻心境'),
+                  const SizedBox(height: 10),
+                  _buildMoodSelector(),
 
-                        // 石头类型选择
-                        Text(
-                          '分量',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: subtitleColor,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: _stoneTypes.entries.map((entry) {
-                            final isSelected = _selectedType == entry.key;
+                  const SizedBox(height: 22),
 
-                            return Expanded(
-                              child: GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _selectedType = entry.key;
-                                    _updateStoneColor();
-                                  });
-                                },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  margin:
-                                      const EdgeInsets.symmetric(horizontal: 4),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? (isDark
-                                            ? AppTheme.primaryLightColor
-                                            : AppTheme.primaryColor)
-                                        : (isDark
-                                            ? Colors.white
-                                                .withValues(alpha: 0.07)
-                                            : Colors.white
-                                                .withValues(alpha: 0.54)),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? Colors.transparent
-                                          : (isDark
-                                              ? Colors.white
-                                                  .withValues(alpha: 0.12)
-                                              : Colors.white
-                                                  .withValues(alpha: 0.80)),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    entry.value,
-                                    textAlign: TextAlign.center,
+                  // 石头分量：统一三段宣纸胶囊选择器
+                  _buildSectionLabel(context, '石之分量'),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: paperBg,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: paperBorder, width: 0.8),
+                    ),
+                    child: Row(
+                      children: _stoneTypes.map((item) {
+                        final isSelected = _selectedType == item.key;
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _selectedType = item.key;
+                                _updateStoneColor();
+                              });
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOutCubic,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isSelected ? accent : Colors.transparent,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    item.label,
                                     style: TextStyle(
                                       color: isSelected
                                           ? (isDark
-                                              ? const Color(0xFF0A192F)
+                                              ? const Color(0xFF0A1525)
                                               : Colors.white)
                                           : titleColor,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                      fontSize: 13.5,
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.hint,
+                                    style: TextStyle(
+                                      color: isSelected
+                                          ? (isDark
+                                              ? const Color(0xFF0A1525)
+                                                  .withValues(alpha: 0.76)
+                                              : Colors.white
+                                                  .withValues(alpha: 0.84))
+                                          : subtitleColor,
+                                      fontSize: 10.5,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            );
-                          }).toList(),
-                        ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
 
-                        const SizedBox(height: 24),
+                  const SizedBox(height: 28),
 
-                        // 发布按钮
-                        _PublishButton(
-                          isSubmitting: _isSubmitting,
-                          onPressed: _submitStone,
-                          moodConfig: selectedMoodConfig,
-                        ),
+                  // 投石入湖按钮
+                  _PublishButton(
+                    isSubmitting: _isSubmitting,
+                    onPressed: _submitStone,
+                    moodConfig: selectedMoodConfig,
+                  ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionLabel(BuildContext context, String label) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.0,
+          color: titleColor.withValues(alpha: 0.82),
         ),
       ),
     );
@@ -399,24 +503,24 @@ class _PublishScreenState extends State<PublishScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('AI 情绪分析暂时不可用，请以你的真实感受为准'),
+            content: Text('此刻请以你的真实感受为准'),
           ),
         );
       }
     });
   }
 
-  /// 构建 AI 情绪分析提示文本
+  /// 构建情绪感知提示文本
   String _buildAIHintText() {
     if (_provider.usedLocalFallback && _provider.lastRemoteWarning != null) {
-      return '本地情绪识别';
+      return '湖面已轻声感知到你的心绪';
     }
-    if (_topEmotion == null || _emotionResult == null) return '情绪识别中…';
+    if (_topEmotion == null || _emotionResult == null) return '正在感受字里行间的情绪…';
     final confidence = _emotionResult![_topEmotion!] ?? 0.0;
     if (confidence < 0.45) {
-      return '情绪较平和';
+      return '字里行间透着一份平和';
     }
-    return 'AI 识别：${_provider.getEmotionLabel(_topEmotion!)} ${(confidence * 100).toStringAsFixed(0)}%';
+    return '湖神感知此刻心境偏向「${_provider.getEmotionLabel(_topEmotion!)}」';
   }
 
   /// 尝试将 AI 建议的心情应用到选择器
@@ -514,7 +618,7 @@ class _PublishScreenState extends State<PublishScreen> {
     if (!_previewResult.canSubmit) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('内容状态异常，请先调整文本后再提交'),
+          content: Text('请先轻调这段文字后再投石'),
           backgroundColor: AppTheme.warningColor,
         ),
       );
@@ -588,7 +692,7 @@ class _PublishScreenState extends State<PublishScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('网络异常，请稍后再试'),
+            content: Text('暂时没能投出，请稍后再试'),
             backgroundColor: AppTheme.errorColor,
           ),
         );
@@ -601,107 +705,115 @@ class _PublishScreenState extends State<PublishScreen> {
   }
 
   // 心情选择器UI
-  /// 构建心情 Chip 列表，AI 建议的心情带发光效果，手动选择后锁定联动
+  /// 严格的 2×4 对称宣纸网格心情选择器（左右齐边、等宽等高、绝不参差）
   Widget _buildMoodSelector() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final moods = MoodColors.allMoods;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final paperBg = isDark
+        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+    final paperBorder = isDark
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.58);
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: moods.map((mood) {
-        final config = MoodColors.getConfig(mood);
-        final isSelected = _selectedMood == mood;
-        final isSuggested = _aiSuggestedMood == mood;
-        final isPulsing = _aiPulseMood == mood;
+    const columns = 4;
+    final rowCount = (moods.length / columns).ceil();
 
-        final chipAccent =
-            config.adaptiveAccentColor(Theme.of(context).brightness);
-        final selectedBg = isDark ? chipAccent : config.primary;
-        final onSelected = selectedBg.computeLuminance() > 0.35
-            ? const Color(0xFF0A1525)
-            : Colors.white;
+    return Column(
+      children: List.generate(rowCount, (rowIndex) {
+        final start = rowIndex * columns;
+        return Padding(
+          padding: EdgeInsets.only(bottom: rowIndex < rowCount - 1 ? 8 : 0),
+          child: Row(
+            children: List.generate(columns, (colIndex) {
+              final itemIndex = start + colIndex;
+              if (itemIndex >= moods.length) {
+                return Expanded(
+                  child: SizedBox(
+                    width: colIndex < columns - 1 ? 8 : 0,
+                  ),
+                );
+              }
+              final mood = moods[itemIndex];
+              final config = MoodColors.getConfig(mood);
+              final isSelected = _selectedMood == mood;
+              final isSuggested = _aiSuggestedMood == mood;
+              final isPulsing = _aiPulseMood == mood;
+              final chipAccent =
+                  config.adaptiveAccentColor(Theme.of(context).brightness);
+              final selectedBg = isDark ? chipAccent : config.primary;
+              final onSelected = selectedBg.computeLuminance() > 0.35
+                  ? const Color(0xFF0A1525)
+                  : Colors.white;
 
-        return AnimatedScale(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutBack,
-          scale: isPulsing ? 1.08 : 1.0,
-          child: GestureDetector(
-            onTap: () {
-              setState(() {
-                _manualMoodLocked = true;
-                _selectedMood = mood;
-                _updateStoneColor();
-              });
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? selectedBg
-                    : (isDark
-                        ? Colors.white.withValues(alpha: 0.07)
-                        : Colors.white.withValues(alpha: 0.56)),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isSelected
-                      ? selectedBg
-                      : (isDark
-                          ? Colors.white.withValues(alpha: 0.12)
-                          : Colors.white.withValues(alpha: 0.80)),
-                  width: 1,
-                ),
-                boxShadow: isSuggested
-                    ? [
-                        BoxShadow(
-                          color: selectedBg.withValues(
-                            alpha: isPulsing ? 0.42 : 0.26,
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: colIndex < columns - 1 ? 8 : 0,
+                  ),
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutBack,
+                    scale: isPulsing ? 1.05 : 1.0,
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _manualMoodLocked = true;
+                          _selectedMood = mood;
+                          _updateStoneColor();
+                        });
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isSelected ? selectedBg : paperBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.transparent
+                                : (isSuggested ? chipAccent : paperBorder),
+                            width: isSuggested && !isSelected ? 1.2 : 0.85,
                           ),
-                          blurRadius: isPulsing ? 16 : 10,
-                          spreadRadius: isPulsing ? 2 : 0,
                         ),
-                      ]
-                    : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    config.icon,
-                    size: 18,
-                    color: isSelected ? onSelected : chipAccent,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    config.name,
-                    style: TextStyle(
-                      color: isSelected
-                          ? onSelected
-                          : (isDark
-                              ? AppTheme.darkTextPrimary
-                              : Colors.grey.shade700),
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w400,
-                      fontSize: 14,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6.5,
+                              height: 6.5,
+                              decoration: BoxDecoration(
+                                color: isSelected ? onSelected : chipAccent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              config.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isSelected ? onSelected : titleColor,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  if (isSuggested) ...[
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.auto_awesome,
-                      size: 14,
-                      color: isSelected
-                          ? Colors.white.withValues(alpha: 0.95)
-                          : config.primary,
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                ),
+              );
+            }),
           ),
         );
-      }).toList(),
+      }),
     );
   }
 
@@ -804,22 +916,15 @@ class _PublishButtonState extends State<_PublishButton>
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 15),
+          height: 50,
           decoration: BoxDecoration(
-            gradient: isDark
-                ? null
-                : const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF367CE0), Color(0xFF1F58B8)],
-                  ),
-            color: isDark ? bgColor : null,
-            borderRadius: BorderRadius.circular(16),
+            color: bgColor,
+            borderRadius: BorderRadius.circular(25),
             boxShadow: [
               BoxShadow(
-                color: bgColor.withValues(alpha: isDark ? 0.24 : 0.30),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+                color: bgColor.withValues(alpha: isDark ? 0.20 : 0.22),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
@@ -830,11 +935,11 @@ class _PublishButtonState extends State<_PublishButton>
                     width: 20,
                     child: CircularProgressIndicator(
                         strokeWidth: 2, color: fgColor))
-                : Text('投入湖中',
+                : Text('投石入湖',
                     style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w600,
-                        letterSpacing: 0.6,
+                        letterSpacing: 1.4,
                         color: fgColor)),
           ),
         ),

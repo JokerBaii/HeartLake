@@ -9,7 +9,9 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../data/datasources/voice_service.dart';
+import '../../data/datasources/user_service.dart';
 import '../../utils/app_config.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
@@ -24,13 +26,16 @@ import '../../utils/app_theme.dart';
 import '../../utils/chat_media_codec.dart';
 import '../../utils/input_validator.dart';
 import '../../utils/storage_util.dart';
+import '../providers/user_provider.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'user_detail_screen.dart';
+import '../providers/theme_provider.dart';
 
 class FriendChatScreen extends StatefulWidget {
   final String friendId;
   final String? friendName;
+  final String? friendAvatar;
 
   /// 可选预置消息（用于测试或离线演示）
   final List<Map<String, dynamic>>? initialMessages;
@@ -42,6 +47,7 @@ class FriendChatScreen extends StatefulWidget {
     super.key,
     required this.friendId,
     this.friendName,
+    this.friendAvatar,
     this.initialMessages,
     this.initialShowMediaTray = false,
   });
@@ -54,10 +60,17 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final FriendService _friendService = sl<FriendService>();
   final MediaService _mediaService = sl<MediaService>();
+  final UserService _userService = sl<UserService>();
   final WebSocketManager _wsManager = WebSocketManager();
   final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _controller = TextEditingController();
+  final FocusNode _inputFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+
+  String? _peerAvatarUrl;
+  String? _peerName;
+  String? _myAvatarUrl;
+  String? _myName;
 
   final List<Map<String, dynamic>> _messages = [];
   bool _isLoading = true;
@@ -90,6 +103,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _peerAvatarUrl = widget.friendAvatar;
+    _peerName = widget.friendName;
     _showMediaTray = widget.initialShowMediaTray;
     _waveController = AnimationController(
       vsync: this,
@@ -116,7 +131,30 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       });
       return;
     }
+    unawaited(_loadPeerProfile());
     await _loadMessages();
+  }
+
+  Future<void> _loadPeerProfile() async {
+    try {
+      final result = await _userService.getUserInfo(widget.friendId);
+      if (!mounted || result['success'] != true) return;
+      final user = result['user'];
+      if (user is Map) {
+        final avatar = user['avatar_url']?.toString().trim();
+        final nick = user['nickname']?.toString().trim();
+        setState(() {
+          if (avatar != null && avatar.isNotEmpty) {
+            _peerAvatarUrl = MediaService.resolveMediaUrl(avatar);
+          }
+          if ((_peerName == null || _peerName!.isEmpty) &&
+              nick != null &&
+              nick.isNotEmpty) {
+            _peerName = nick;
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -131,6 +169,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     if (_androidVoice) unawaited(_releaseVoice());
     _waveController.dispose();
     _controller.dispose();
+    _inputFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -157,6 +196,20 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
   Future<void> _initCurrentUser() async {
     _currentUserId = await StorageUtil.getUserId();
+    _myName = await StorageUtil.getNickname();
+    if (mounted) {
+      try {
+        final user = context.read<UserProvider>().user;
+        final avatar = user?.avatarUrl?.trim();
+        if (avatar != null && avatar.isNotEmpty) {
+          _myAvatarUrl = MediaService.resolveMediaUrl(avatar);
+        }
+        if ((_myName == null || _myName!.isEmpty) &&
+            user?.nickname.isNotEmpty == true) {
+          _myName = user!.nickname;
+        }
+      } catch (_) {}
+    }
   }
 
   String? _pendingContent;
@@ -262,7 +315,6 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     }
 
     setState(() => _isSending = true);
-    FocusScope.of(context).unfocus();
 
     try {
       if (_pendingContent != content) {
@@ -290,6 +342,10 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       _pendingId = null;
       _pendingContent = null;
       if (_controller.text.trim() == content) _controller.clear();
+      // 发送后保持输入焦点与键盘开启，符合连续聊天操作习惯
+      if (!_voiceMode && !_showMediaTray) {
+        _inputFocusNode.requestFocus();
+      }
       _scrollToBottom();
     } catch (error, stackTrace) {
       reportAppError(error, stackTrace, 'FriendChatScreen._sendTextMessage');
@@ -726,7 +782,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
           ),
           Column(
             children: [
@@ -833,64 +889,129 @@ class _FriendChatScreenState extends State<FriendChatScreen>
     final pct = (_uploadProgress * 100).round();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF16253D).withValues(alpha: 0.78)
-                  : Colors.white.withValues(alpha: 0.68),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.white.withValues(alpha: 0.85),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isDark
+              ? const Color(0xFF15253B).withValues(alpha: 0.94)
+              : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFFC8DCF4).withValues(alpha: 0.14)
+                : AppTheme.lightBorder,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '$_uploadingLabel · $pct%',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: titleColor,
-                        ),
-                      ),
-                    ),
-                  ],
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: accent,
+                  ),
                 ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: _uploadProgress,
-                    minHeight: 3,
-                    backgroundColor: accent.withValues(alpha: 0.16),
-                    valueColor: AlwaysStoppedAnimation<Color>(accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '$_uploadingLabel · $pct%',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: titleColor,
+                    ),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: _uploadProgress,
+                minHeight: 3,
+                backgroundColor: accent.withValues(alpha: 0.16),
+                valueColor: AlwaysStoppedAnimation<Color>(accent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChatAvatar({
+    required bool isMe,
+    required bool isDark,
+  }) {
+    final rawUrl = isMe ? _myAvatarUrl : _peerAvatarUrl;
+    final hasUrl = rawUrl != null && rawUrl.trim().isNotEmpty;
+    final displayName = isMe ? (_myName ?? '我') : (_peerName ?? widget.friendName ?? '友');
+    final initial = displayName.isNotEmpty ? displayName.substring(0, 1) : '湖';
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+    final avatar = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isMe
+            ? accent.withValues(alpha: isDark ? 0.28 : 0.16)
+            : (isDark
+                ? const Color(0xFF1A2D46)
+                : const Color(0xFFFAFBFD)),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFFC8DCF4).withValues(alpha: 0.22)
+              : Colors.white.withValues(alpha: 0.95),
+          width: 1.2,
+        ),
+      ),
+      child: ClipOval(
+        child: hasUrl
+            ? Image.network(
+                rawUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Center(
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              )
+            : Center(
+                child: Text(
+                  initial,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: accent,
+                  ),
+                ),
+              ),
+      ),
+    );
+
+    if (isMe) return avatar;
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => UserDetailScreen(
+            userId: widget.friendId,
+            nickname: _peerName ?? widget.friendName,
           ),
         ),
       ),
+      child: avatar,
     );
   }
 
@@ -903,35 +1024,52 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         message['message_id']?.toString() ??
         'msg_$index';
 
-    final maxBubbleWidth = MediaQuery.of(context).size.width * 0.74;
+    final maxBubbleWidth = MediaQuery.of(context).size.width * 0.68;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment:
-            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment:
+            isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxBubbleWidth),
-            child: _buildBubbleContent(
-              payload: payload,
-              isMe: isMe,
-              isDark: isDark,
-              messageKey: msgKey,
+          if (!isMe) ...[
+            _buildChatAvatar(isMe: false, isDark: isDark),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment:
+                  isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+                  child: _buildBubbleContent(
+                    payload: payload,
+                    isMe: isMe,
+                    isDark: isDark,
+                    messageKey: msgKey,
+                  ),
+                ),
+                if (timeStr.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
+                    child: Text(
+                      timeStr,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: AppTheme.adaptiveSubtitleColor(context)
+                            .withValues(alpha: 0.72),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (timeStr.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, left: 6, right: 6),
-              child: Text(
-                timeStr,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: AppTheme.adaptiveSubtitleColor(context)
-                      .withValues(alpha: 0.72),
-                ),
-              ),
-            ),
+          if (isMe) ...[
+            const SizedBox(width: 10),
+            _buildChatAvatar(isMe: true, isDark: isDark),
+          ],
         ],
       ),
     );
@@ -965,24 +1103,16 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
     if (isMe) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: borderRadius,
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: isDark
-                ? const [Color(0xFF3B82F6), Color(0xFF2563C4)]
-                : const [Color(0xFF397EE3), Color(0xFF235DC0)],
+                ? const [Color(0xFF3E6FA2), Color(0xFF2B5685)]
+                : const [Color(0xFF3A6C9E), Color(0xFF27527F)],
           ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1E56B0)
-                  .withValues(alpha: isDark ? 0.28 : 0.18),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Text(
           text,
@@ -995,31 +1125,25 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       );
     }
 
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            color: isDark
-                ? const Color(0xFF16253D).withValues(alpha: 0.70)
-                : Colors.white.withValues(alpha: 0.66),
-            border: Border.all(
-              color: isDark
-                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.86),
-            ),
-          ),
-          child: Text(
-            text,
-            style: TextStyle(
-              color: AppTheme.adaptiveTitleColor(context),
-              fontSize: 15,
-              height: 1.48,
-            ),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        color: isDark
+            ? const Color(0xFF0E1D33).withValues(alpha: 0.66)
+            : const Color(0xFFFAFBFD).withValues(alpha: 0.74),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.62),
+        ),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: AppTheme.adaptiveTitleColor(context),
+          fontSize: 15,
+          height: 1.48,
         ),
       ),
     );
@@ -1372,45 +1496,35 @@ class _FriendChatScreenState extends State<FriendChatScreen>
 
     return GestureDetector(
       onTap: () => _toggleVoicePlayback(messageKey, payload),
-      child: isMe
-          ? Container(
-              width: width,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: borderRadius,
-                gradient: LinearGradient(
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          gradient: isMe
+              ? LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: isDark
-                      ? const [Color(0xFF3B82F6), Color(0xFF2563C4)]
-                      : const [Color(0xFF397EE3), Color(0xFF235DC0)],
+                      ? const [Color(0xFF3E6FA2), Color(0xFF2B5685)]
+                      : const [Color(0xFF3A6C9E), Color(0xFF27527F)],
+                )
+              : null,
+          color: isMe
+              ? null
+              : (isDark
+                  ? const Color(0xFF0E1D33).withValues(alpha: 0.60)
+                  : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
+          border: isMe
+              ? null
+              : Border.all(
+                  color: isDark
+                      ? const Color(0xFFC8DCF4).withValues(alpha: 0.14)
+                      : AppTheme.lightBorder,
                 ),
-              ),
-              child: inner,
-            )
-          : ClipRRect(
-              borderRadius: borderRadius,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: Container(
-                  width: width,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    borderRadius: borderRadius,
-                    color: isDark
-                        ? const Color(0xFF16253D).withValues(alpha: 0.70)
-                        : Colors.white.withValues(alpha: 0.66),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
-                          : Colors.white.withValues(alpha: 0.86),
-                    ),
-                  ),
-                  child: inner,
-                ),
-              ),
-            ),
+        ),
+        child: inner,
+      ),
     );
   }
 
@@ -1427,160 +1541,138 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // 悬浮毛玻璃输入胶囊（Apple HIG 浮层保留轻量 Liquid Glass）
           ClipRRect(
             borderRadius: BorderRadius.circular(28),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: isDark
-                        ? [
-                            const Color(0xFF1F314F).withValues(alpha: 0.84),
-                            const Color(0xFF132036).withValues(alpha: 0.78),
-                          ]
-                        : [
-                            Colors.white.withValues(alpha: 0.74),
-                            const Color(0xFFEAF3FF).withValues(alpha: 0.56),
-                          ],
-                  ),
+                  color: isDark
+                      ? const Color(0xFF12233B).withValues(alpha: 0.66)
+                      : const Color(0xFFFAFBFD).withValues(alpha: 0.64),
                   border: Border.all(
                     color: isDark
-                        ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
-                        : Colors.white.withValues(alpha: 0.88),
+                        ? const Color(0xFFC8DCF4).withValues(alpha: 0.20)
+                        : Colors.white.withValues(alpha: 0.72),
                     width: 1,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.36)
-                          : const Color(0xFF1B52A8).withValues(alpha: 0.10),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
                 ),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    // 语音 / 键盘模式切换
-                    _buildComposerIconButton(
-                      icon: _voiceMode
-                          ? Icons.keyboard_alt_outlined
-                          : Icons.mic_none_rounded,
-                      tooltip: _voiceMode ? '切换文字输入' : '语音消息',
-                      color: _voiceMode ? accent : titleColor,
-                      onTap: () {
-                        if (_isRecordingVoice || _voiceBusy) {
-                          _cancelVoiceRecording();
-                        }
-                        setState(() {
-                          _voiceMode = !_voiceMode;
-                          if (_voiceMode) {
-                            FocusScope.of(context).unfocus();
-                            _showMediaTray = false;
-                          }
-                        });
-                      },
-                    ),
-                    // 输入区或语音录制条
-                    Expanded(
-                      child: _voiceMode
-                          ? _buildVoiceRecorderBar(isDark, accent, titleColor)
-                          : TextField(
-                              controller: _controller,
-                              minLines: 1,
-                              maxLines: 4,
-                              style: TextStyle(
-                                color: titleColor,
-                                fontSize: 15,
-                                height: 1.4,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: '写点什么，轻轻发过去…',
-                                hintStyle: TextStyle(
-                                  color: subtitleColor.withValues(alpha: 0.78),
-                                  fontSize: 14.5,
-                                ),
-                                filled: false,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 11),
-                              ),
-                              onTap: () {
-                                if (_showMediaTray) {
-                                  setState(() => _showMediaTray = false);
-                                }
-                              },
-                              textInputAction: TextInputAction.send,
-                              onSubmitted: (_) => _sendTextMessage(),
-                            ),
-                    ),
-                    // 富媒体抽屉开关
-                    _buildComposerIconButton(
-                      icon: _showMediaTray
-                          ? Icons.close_rounded
-                          : Icons.add_rounded,
-                      tooltip: '图片 / 视频 / 语音',
-                      color: _showMediaTray ? accent : titleColor,
-                      onTap: () {
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // 语音 / 键盘模式切换
+                _buildComposerIconButton(
+                  icon: _voiceMode
+                      ? Icons.keyboard_alt_outlined
+                      : Icons.mic_none_rounded,
+                  tooltip: _voiceMode ? '切换文字输入' : '语音消息',
+                  color: _voiceMode ? accent : titleColor,
+                  onTap: () {
+                    if (_isRecordingVoice || _voiceBusy) {
+                      _cancelVoiceRecording();
+                    }
+                    setState(() {
+                      _voiceMode = !_voiceMode;
+                      if (_voiceMode) {
                         FocusScope.of(context).unfocus();
-                        setState(() {
-                          _showMediaTray = !_showMediaTray;
-                        });
-                      },
-                    ),
-                    if (!_voiceMode) ...[
-                      const SizedBox(width: 2),
-                      GestureDetector(
-                        onTap: _isSending ? null : _sendTextMessage,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          margin: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: isDark
-                                  ? const [Color(0xFF60A5FA), Color(0xFF2563C4)]
-                                  : const [
-                                      Color(0xFF3B82E6),
-                                      Color(0xFF1F58BA)
-                                    ],
-                            ),
-                          ),
-                          child: Center(
-                            child: _isSending
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.arrow_upward_rounded,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                        _showMediaTray = false;
+                      } else {
+                        _inputFocusNode.requestFocus();
+                      }
+                    });
+                  },
                 ),
-              ),
+                // 输入区或语音录制条
+                Expanded(
+                  child: _voiceMode
+                      ? _buildVoiceRecorderBar(isDark, accent, titleColor)
+                      : TextField(
+                          controller: _controller,
+                          focusNode: _inputFocusNode,
+                          minLines: 1,
+                          maxLines: 4,
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: 15,
+                            height: 1.4,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: '写点什么，轻轻发过去…',
+                            hintStyle: TextStyle(
+                              color: subtitleColor.withValues(alpha: 0.78),
+                              fontSize: 14.5,
+                            ),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 11),
+                          ),
+                          onTap: () {
+                            if (_showMediaTray) {
+                              setState(() => _showMediaTray = false);
+                            }
+                          },
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _sendTextMessage(),
+                        ),
+                ),
+                // 富媒体抽屉开关
+                _buildComposerIconButton(
+                  icon: _showMediaTray
+                      ? Icons.close_rounded
+                      : Icons.add_rounded,
+                  tooltip: '图片 / 视频 / 语音',
+                  color: _showMediaTray ? accent : titleColor,
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                    setState(() {
+                      _showMediaTray = !_showMediaTray;
+                    });
+                  },
+                ),
+                if (!_voiceMode) ...[
+                  const SizedBox(width: 2),
+                  GestureDetector(
+                    onTap: _isSending ? null : _sendTextMessage,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      margin: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accent,
+                      ),
+                      child: Center(
+                        child: _isSending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(
+                                Icons.arrow_upward_rounded,
+                                color: isDark
+                                    ? const Color(0xFF0A1324)
+                                    : Colors.white,
+                                size: 20,
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
+          ),
+          ),
           ),
           AnimatedCrossFade(
             duration: const Duration(milliseconds: 220),
@@ -1737,75 +1829,68 @@ class _FriendChatScreenState extends State<FriendChatScreen>
       ),
     ];
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            color: isDark
-                ? const Color(0xFF15243C).withValues(alpha: 0.80)
-                : Colors.white.withValues(alpha: 0.68),
-            border: Border.all(
-              color: isDark
-                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.86),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: items.map((item) {
-              return InkWell(
-                onTap: item.onTap,
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: (isDark
-                                  ? AppTheme.primaryLightColor
-                                  : AppTheme.primaryColor)
-                              .withValues(alpha: isDark ? 0.18 : 0.11),
-                          border: Border.all(
-                            color: (isDark
-                                    ? AppTheme.primaryLightColor
-                                    : AppTheme.primaryColor)
-                                .withValues(alpha: isDark ? 0.28 : 0.18),
-                          ),
-                        ),
-                        child: Icon(
-                          item.icon,
-                          size: 21,
-                          color: isDark
-                              ? AppTheme.primaryLightColor
-                              : AppTheme.primaryColor,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        item.label,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: titleColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        color: isDark
+            ? const Color(0xFF15253C).withValues(alpha: 0.96)
+            : const Color(0xFFFAFBFD).withValues(alpha: 0.96),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFFC8DCF4).withValues(alpha: 0.16)
+              : AppTheme.lightBorder,
         ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: items.map((item) {
+          return InkWell(
+            onTap: item.onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (isDark
+                              ? AppTheme.primaryLightColor
+                              : AppTheme.primaryColor)
+                          .withValues(alpha: isDark ? 0.18 : 0.10),
+                      border: Border.all(
+                        color: (isDark
+                                ? AppTheme.primaryLightColor
+                                : AppTheme.primaryColor)
+                            .withValues(alpha: isDark ? 0.28 : 0.18),
+                      ),
+                    ),
+                    child: Icon(
+                      item.icon,
+                      size: 21,
+                      color: isDark
+                          ? AppTheme.primaryLightColor
+                          : AppTheme.primaryColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.label,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: titleColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }

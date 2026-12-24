@@ -10,6 +10,7 @@ import '../providers/friend_provider.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
+import '../providers/theme_provider.dart';
 
 class TempFriendsScreen extends StatefulWidget {
   const TempFriendsScreen({super.key});
@@ -151,7 +152,7 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
           ),
           RefreshIndicator(
             onRefresh: _loadTempFriends,

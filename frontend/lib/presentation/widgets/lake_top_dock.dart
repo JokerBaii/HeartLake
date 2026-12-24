@@ -86,17 +86,17 @@ class LakeTopDock extends StatelessWidget implements PreferredSizeWidget {
                         end: Alignment.bottomCenter,
                         colors: isDark
                             ? [
-                                const Color(0xFF0A1020)
-                                    .withValues(alpha: 0.72),
-                                const Color(0xFF0A1020)
-                                    .withValues(alpha: 0.24),
+                                const Color(0xFF0A1324)
+                                    .withValues(alpha: 0.70),
+                                const Color(0xFF0A1324)
+                                    .withValues(alpha: 0.20),
                                 Colors.transparent,
                               ]
                             : [
-                                const Color(0xFF6DA9F2)
-                                    .withValues(alpha: 0.32),
-                                const Color(0xFFA2CCF9)
-                                    .withValues(alpha: 0.10),
+                                const Color(0xFFEAF1F7)
+                                    .withValues(alpha: 0.72),
+                                const Color(0xFFEEF4F9)
+                                    .withValues(alpha: 0.24),
                                 Colors.transparent,
                               ],
                         stops: const [0.0, 0.62, 1.0],
@@ -172,13 +172,13 @@ class LakeTopDock extends StatelessWidget implements PreferredSizeWidget {
                                 borderRadius: BorderRadius.circular(26),
                                 child: BackdropFilter(
                                   filter: ImageFilter.blur(
-                                    sigmaX: highContrast ? 0 : 26,
-                                    sigmaY: highContrast ? 0 : 26,
+                                    sigmaX: highContrast ? 0 : 14,
+                                    sigmaY: highContrast ? 0 : 14,
                                   ),
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      // 玻璃本体半透明渐变层 + 外圈玻璃折光描边
+                                      // Apple HIG Liquid Glass：半透折射毛玻璃层，透现下方宋画云山
                                       DecoratedBox(
                                         decoration: BoxDecoration(
                                           borderRadius:
@@ -189,37 +189,38 @@ class LakeTopDock extends StatelessWidget implements PreferredSizeWidget {
                                             colors: highContrast
                                                 ? (isDark
                                                     ? const [
-                                                        Color(0xFF182438),
-                                                        Color(0xFF131D2E),
+                                                        Color(0xFF152236),
+                                                        Color(0xFF101B2C),
                                                       ]
                                                     : const [
                                                         Color(0xFFFFFFFF),
-                                                        Color(0xFFF3F8FF),
+                                                        Color(0xFFF3F7FB),
                                                       ])
                                                 : (isDark
                                                     ? [
-                                                        const Color(0xFF213454)
+                                                        const Color(0xFF15263F)
                                                             .withValues(
-                                                                alpha: 0.78),
-                                                        const Color(0xFF132036)
+                                                                alpha: 0.66),
+                                                        const Color(0xFF0E1B30)
                                                             .withValues(
-                                                                alpha: 0.70),
+                                                                alpha: 0.58),
                                                       ]
                                                     : [
-                                                        Colors.white.withValues(
-                                                            alpha: 0.58),
-                                                        const Color(0xFFEAF3FF)
+                                                        const Color(0xFFFAFBFD)
                                                             .withValues(
-                                                                alpha: 0.36),
+                                                                alpha: 0.62),
+                                                        const Color(0xFFEAF2F9)
+                                                            .withValues(
+                                                                alpha: 0.50),
                                                       ]),
                                           ),
                                           border: Border.all(
                                             color: isDark
-                                                ? const Color(0xFFBFDBFE)
-                                                    .withValues(alpha: 0.18)
+                                                ? const Color(0xFFC8DCF4)
+                                                    .withValues(alpha: 0.20)
                                                 : Colors.white
-                                                    .withValues(alpha: 0.78),
-                                            width: 1.0,
+                                                    .withValues(alpha: 0.72),
+                                            width: 0.95,
                                           ),
                                         ),
                                       ),

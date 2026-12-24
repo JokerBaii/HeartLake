@@ -1,10 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
 import '../../data/datasources/recommendation_service.dart';
 import '../../data/datasources/ai_recommendation_service.dart';
 import '../../di/service_locator.dart';
 import '../../domain/entities/stone.dart';
+import '../providers/theme_provider.dart';
 import '../widgets/stone_card/stone_card.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
@@ -239,80 +239,47 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(54),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                child: Container(
-                  height: 42,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF17243A).withValues(alpha: 0.74)
-                        : Colors.white.withValues(alpha: 0.78),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
-                          : Colors.white.withValues(alpha: 0.90),
-                      width: 1,
-                    ),
-                    boxShadow: isDark
-                        ? null
-                        : [
-                            BoxShadow(
-                              color: const Color(0xFF1B52A8)
-                                  .withValues(alpha: 0.08),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                  ),
-                  child: TabBar(
-                    controller: _tabController,
-                    dividerColor: Colors.transparent,
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    indicator: BoxDecoration(
-                      gradient: isDark
-                          ? const LinearGradient(
-                              colors: [Color(0xFF243858), Color(0xFF1B2C47)],
-                            )
-                          : const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xFF3B82E0), Color(0xFF215BB8)],
-                            ),
-                      borderRadius: BorderRadius.circular(13),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (isDark
-                                  ? Colors.black
-                                  : const Color(0xFF1B52A8))
-                              .withValues(alpha: isDark ? 0.30 : 0.26),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    labelColor:
-                        isDark ? AppTheme.primaryLightColor : Colors.white,
-                    unselectedLabelColor: subtitleColor,
-                    labelStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    unselectedLabelStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    tabs: const [
-                      Tab(text: '热门'),
-                      Tab(text: '找心声'),
-                      Tab(text: '湖神陪伴'),
-                    ],
-                  ),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: Container(
+              height: 42,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.66),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+                      : Colors.white.withValues(alpha: 0.58),
+                  width: 0.9,
                 ),
+              ),
+              child: TabBar(
+                controller: _tabController,
+                dividerColor: Colors.transparent,
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicator: BoxDecoration(
+                  color: isDark
+                      ? AppTheme.primaryLightColor
+                      : AppTheme.primaryColor,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                labelColor: isDark ? const Color(0xFF0A1525) : Colors.white,
+                unselectedLabelColor: subtitleColor,
+                labelStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                tabs: const [
+                  Tab(text: '热门'),
+                  Tab(text: '找心声'),
+                  Tab(text: '湖神陪伴'),
+                ],
               ),
             ),
           ),
@@ -320,7 +287,11 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       ),
       body: Stack(
         children: [
-          const WaterBackground(showHorizon: false, horizonRatio: 0.16),
+          const WaterBackground(
+            showHorizon: true,
+            horizonRatio: 0.18,
+            scene: LakeBackdropStyle.songyan,
+          ),
           SafeArea(
             child: TabBarView(
               controller: _tabController,
@@ -349,28 +320,68 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   }
 
   Widget _buildSearchTab() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-          child: SearchBar(
-            controller: _searchController,
-            hintText: '写下你想找的心声...',
-            elevation: WidgetStateProperty.all(0),
-            side: WidgetStateProperty.all(
-              BorderSide(color: AppTheme.adaptiveBorderColor(context)),
-            ),
-            backgroundColor: WidgetStateProperty.all(
-              AppTheme.adaptiveCardColor(context, opacity: 0.94),
-            ),
-            trailing: [
-              IconButton(
-                icon: Icon(Icons.search_rounded, color: colorScheme.primary),
-                onPressed: () => _searchStones(_searchController.text),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.only(left: 16, right: 6),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                  : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+              borderRadius: BorderRadius.circular(23),
+              border: Border.all(
+                color: isDark
+                    ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+                    : Colors.white.withValues(alpha: 0.58),
+                width: 0.9,
               ),
-            ],
-            onSubmitted: _searchStones,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.search_rounded, size: 19, color: subtitleColor),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: _searchStones,
+                    style: TextStyle(fontSize: 14.5, color: titleColor),
+                    decoration: InputDecoration(
+                      hintText: '写下你想找的心声…',
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: subtitleColor.withValues(alpha: 0.72),
+                      ),
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _searchStones(_searchController.text),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    foregroundColor: colorScheme.primary,
+                  ),
+                  child: const Text(
+                    '寻觅',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -398,7 +409,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           margin: const EdgeInsets.symmetric(horizontal: 28),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           decoration: BoxDecoration(
-            color: AppTheme.adaptiveCardColor(context, opacity: 0.90),
+            color: AppTheme.adaptiveCardColor(context, opacity: 0.68),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
           ),
@@ -581,7 +592,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
           Padding(
             padding: const EdgeInsets.only(left: 4, right: 4, top: 4, bottom: 20),
             child: Text(
-              errorMessage == null ? '当前没有可展示的真实结果' : '该分区加载失败，没有可展示的真实结果',
+              errorMessage == null ? '此刻湖面暂无新的共鸣' : '暂时未能刷新，下拉试试看',
               style: TextStyle(color: subtitleColor, fontSize: 13),
             ),
           )
@@ -621,7 +632,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             child: Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppTheme.adaptiveCardColor(context, opacity: 0.92),
+                color: AppTheme.adaptiveCardColor(context, opacity: 0.68),
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
               ),
@@ -714,7 +725,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
         decoration: BoxDecoration(
-          color: AppTheme.adaptiveCardColor(context, opacity: 0.90),
+          color: AppTheme.adaptiveCardColor(context, opacity: 0.68),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
         ),

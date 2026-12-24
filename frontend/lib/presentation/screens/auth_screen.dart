@@ -135,7 +135,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      _showSnackBar('网络异常，请检查网络连接', isError: true);
+      _showSnackBar('网络不太顺畅，请检查连接后重试', isError: true);
     }
   }
 
@@ -477,7 +477,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      _showSnackBar('网络异常，请检查网络连接', isError: true);
+      _showSnackBar('网络不太顺畅，请检查连接后重试', isError: true);
     }
   }
 

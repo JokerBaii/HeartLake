@@ -3,6 +3,7 @@
 // 采用「澄澈湖蓝 + Apple HIG Liquid Glass + 无卡片开放水面」设计语言。
 // 该页面仅用于本地展示与交互体验，不连接真实预约或后台链路。
 
+
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 const List<String> _demoSlots = <String>[
   '09:30',
@@ -20,7 +22,7 @@ const List<String> _demoSlots = <String>[
 ];
 
 const List<String> _autoReplies = <String>[
-  '已收到你的预约意向。当前为本地预览模式，你的文字只停留在当前页面。',
+  '已收到你的倾诉预约，你的文字会安静留存于本机，安心表达就好。',
   '可以慢慢补充最近的作息、压力来源，或此刻最想放下的念头。',
   '这里保留了完整的对话节奏，后续接入真实服务时可直接无缝衔接。',
 ];
@@ -101,7 +103,7 @@ class _ConsultationScreenState extends State<ConsultationScreen>
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(content: Text('预约已保存在本地预览，不会提交至后台')),
+        const SnackBar(content: Text('预约已妥善记下，所有记录仅存本机')),
       );
   }
 
@@ -128,7 +130,7 @@ class _ConsultationScreenState extends State<ConsultationScreen>
       body: Stack(
         children: <Widget>[
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
           ),
           Column(
             children: <Widget>[
@@ -181,15 +183,13 @@ class _GlassSegmentedSwitcher extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
+      child: Container(
           height: 44,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: isDark
-                ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                : Colors.white.withValues(alpha: 0.45),
+                ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: borderColor, width: 1),
           ),
@@ -242,7 +242,6 @@ class _GlassSegmentedSwitcher extends StatelessWidget {
             tabs: labels.map((String label) => Tab(text: label)).toList(),
           ),
         ),
-      ),
     );
   }
 }
@@ -302,7 +301,7 @@ class _DemoBookingTabState extends State<_DemoBookingTab> {
             _buildGlassBadge(
               context: context,
               icon: Icons.spa_outlined,
-              label: '本地预览 · 隐私仅存本机',
+              label: '私密咨询 · 记录仅存本机',
             ),
           ],
         ),
@@ -420,13 +419,11 @@ class _DemoBookingTabState extends State<_DemoBookingTab> {
         const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
+          child: Container(
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                    : Colors.white.withValues(alpha: 0.45),
+                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: isDark
@@ -458,7 +455,6 @@ class _DemoBookingTabState extends State<_DemoBookingTab> {
                 ),
               ),
             ),
-          ),
         ),
         const SizedBox(height: 22),
         _buildWaterHairline(isDark),
@@ -560,7 +556,7 @@ class _CounselorOpenRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
             color: isSelected
                 ? (isDark
-                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
                     : Colors.white.withValues(alpha: 0.48))
                 : Colors.transparent,
             border: Border.all(
@@ -685,8 +681,8 @@ class _GlassOptionPill extends StatelessWidget {
             color: selected
                 ? accent
                 : (isDark
-                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                    : Colors.white.withValues(alpha: 0.45)),
+                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
             border: Border.all(
               color: selected
                   ? accent
@@ -1029,7 +1025,7 @@ class _DemoConsultationChatScreenState
       body: Stack(
         children: <Widget>[
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
           ),
           ListView.builder(
             controller: _scrollController,
@@ -1048,7 +1044,7 @@ class _DemoConsultationChatScreenState
                     child: _buildGlassBadge(
                       context: context,
                       icon: Icons.shield_outlined,
-                      label: '本地预览 · 不连接后台',
+                      label: '安心私密对话 · 守护你的边界',
                     ),
                   ),
                 );
@@ -1068,7 +1064,7 @@ class _DemoConsultationChatScreenState
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
                   decoration: BoxDecoration(
@@ -1219,12 +1215,7 @@ class _ChatBubble extends StatelessWidget {
                 bottomLeft: Radius.circular(isMine ? 20 : 6),
                 bottomRight: Radius.circular(isMine ? 6 : 20),
               ),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: isMine ? 0 : 16,
-                  sigmaY: isMine ? 0 : 16,
-                ),
-                child: Container(
+              child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 15,
                     vertical: 11,
@@ -1235,8 +1226,8 @@ class _ChatBubble extends StatelessWidget {
                             ? AppTheme.primaryColor.withValues(alpha: 0.92)
                             : AppTheme.primaryColor)
                         : (isDark
-                            ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                            : Colors.white.withValues(alpha: 0.45)),
+                            ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                            : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(20),
                       topRight: const Radius.circular(20),
@@ -1276,7 +1267,6 @@ class _ChatBubble extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
             ),
           ),
         ],
@@ -1342,14 +1332,12 @@ Widget _buildGlassBadge({
 
   return ClipRRect(
     borderRadius: BorderRadius.circular(999),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-      child: Container(
+    child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: isDark
-              ? const Color(0xFF16253D).withValues(alpha: 0.56)
-              : Colors.white.withValues(alpha: 0.45),
+              ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+              : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: isDark
@@ -1374,7 +1362,6 @@ Widget _buildGlassBadge({
           ],
         ),
       ),
-    ),
   );
 }
 

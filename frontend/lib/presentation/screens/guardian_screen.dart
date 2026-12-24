@@ -2,7 +2,6 @@
 //
 // 展示守护者成长状态、共鸣数据、情感洞察与灯火转赠能力。
 
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +15,7 @@ import '../providers/friend_provider.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'lake_god_chat_screen.dart';
+import '../providers/theme_provider.dart';
 
 /// 守护者页面
 ///
@@ -104,7 +104,7 @@ class _GuardianScreenState extends State<GuardianScreen>
         setState(() {
           _loading = false;
           _stats = null;
-          _statsError = '守护者数据不完整，请稍后重试';
+          _statsError = '暂时未能加载守护者信息，请稍后再试';
         });
         return;
       }
@@ -136,7 +136,7 @@ class _GuardianScreenState extends State<GuardianScreen>
         setState(() {
           _loading = false;
           _stats = null;
-          _statsError = '守护者数据不合法，请稍后重试';
+          _statsError = '暂时未能加载守护者信息，请稍后再试';
         });
         return;
       }
@@ -177,7 +177,7 @@ class _GuardianScreenState extends State<GuardianScreen>
                 'GuardianScreen._loadInsights',
               );
               _insights = null;
-              _insightsError = '情感洞察数据不完整，请稍后重试';
+              _insightsError = '暂时还没有新的心绪洞察';
             }
           } else {
             _insights = null;
@@ -237,8 +237,8 @@ class _GuardianScreenState extends State<GuardianScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF16253D).withValues(alpha: 0.56)
-      : Colors.white.withValues(alpha: 0.44);
+      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
@@ -639,7 +639,7 @@ class _GuardianScreenState extends State<GuardianScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('网络异常，请稍后再试'),
+              content: Text('网络不太顺畅，请稍后再试'),
               backgroundColor: AppTheme.errorColor,
             ),
           );
@@ -673,7 +673,7 @@ class _GuardianScreenState extends State<GuardianScreen>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           if (_loading)
             Center(
@@ -884,9 +884,7 @@ class _GuardianScreenState extends State<GuardianScreen>
   Widget _buildMetricsGlassBar(bool isDark) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             color: _glassFill(isDark),
@@ -912,7 +910,6 @@ class _GuardianScreenState extends State<GuardianScreen>
             ],
           ),
         ),
-      ),
     );
   }
 

@@ -123,7 +123,7 @@ class _SplashScreenState extends State<SplashScreen>
           context: ErrorDescription('while refreshing auth session'),
         ),
       );
-      _showSessionError('网络异常，暂时无法验证当前登录状态');
+      _showSessionError('网络不太顺畅，暂时无法进入心湖');
     }
   }
 

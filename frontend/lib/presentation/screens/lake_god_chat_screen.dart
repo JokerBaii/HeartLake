@@ -2,6 +2,7 @@
 //
 // AI 陪伴对话页面，采用「澄澈湖蓝 + Apple HIG Liquid Glass + 开放水面」设计语言。
 
+
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../utils/app_theme.dart';
 import '../../utils/mood_colors.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 湖神聊天页面
 ///
@@ -177,7 +179,6 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
   Future<void> _sendMessage() async {
     final content = _controller.text.trim();
     if (content.isEmpty || _isSending) return;
-    FocusScope.of(context).unfocus();
 
     setState(() => _isSending = true);
 
@@ -338,7 +339,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           Column(
             children: [
@@ -441,14 +442,12 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
           decoration: BoxDecoration(
             color: isDark
-                ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                : Colors.white.withValues(alpha: 0.45),
+                ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isDark
@@ -538,7 +537,6 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
                   ],
                 ),
         ),
-      ),
     );
   }
 
@@ -591,12 +589,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
                   bottomLeft: Radius.circular(isMe ? 20 : 6),
                   bottomRight: Radius.circular(isMe ? 6 : 20),
                 ),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: isMe ? 0 : 16,
-                    sigmaY: isMe ? 0 : 16,
-                  ),
-                  child: Container(
+                child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 15,
                       vertical: 11,
@@ -610,8 +603,8 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
                               ? AppTheme.primaryColor.withValues(alpha: 0.92)
                               : AppTheme.primaryColor)
                           : (isDark
-                              ? const Color(0xFF16253D).withValues(alpha: 0.56)
-                              : Colors.white.withValues(alpha: 0.45)),
+                              ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                              : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(20),
                         topRight: const Radius.circular(20),
@@ -638,7 +631,6 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
                       ),
                     ),
                   ),
-                ),
               ),
             ),
           ],
@@ -686,7 +678,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
           decoration: BoxDecoration(

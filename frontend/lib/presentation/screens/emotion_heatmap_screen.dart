@@ -3,7 +3,6 @@
 // 展示用户近期情绪分布的年度热力图可视化与开放水域情绪洞察。
 
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +18,7 @@ import '../../utils/storage_util.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/shimmer_loading.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 情绪热力图页面
 ///
@@ -355,8 +355,8 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF16253D).withValues(alpha: 0.56)
-      : Colors.white.withValues(alpha: 0.44);
+      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
@@ -423,7 +423,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen>
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
           ),
           RefreshIndicator(
             onRefresh: _loadHeatmapData,
@@ -509,9 +509,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen>
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
+      child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: _glassFill(isDark),
@@ -639,7 +637,6 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen>
             ],
           ),
         ),
-      ),
     );
   }
 

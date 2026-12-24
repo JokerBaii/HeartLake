@@ -1,28 +1,31 @@
-// 通知列表界面
-//
-// 展示系统通知和互动消息，支持分页加载和已读标记。
+// 消息提醒界面（宋韵宣纸水墨 · 分类筛选 · 柔和未读朱砂印）
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../utils/app_error.dart';
+
 import '../../data/datasources/stone_service.dart';
 import '../../di/service_locator.dart';
 import '../../domain/entities/stone.dart';
+import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
 import '../providers/notification_provider.dart';
+import '../providers/theme_provider.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
-import 'stone_detail_screen.dart';
 import 'friend_chat_screen.dart';
 import 'friends_screen.dart';
+import 'stone_detail_screen.dart';
 
-/// 通知列表页面
+/// 消息提醒页面
 ///
-/// 展示用户收到的所有通知（涟漪、纸船、好友请求、系统消息等），
-/// 支持按类型分组、标记已读、点击跳转到对应详情页。
+/// 展示收到的涟漪、纸船、好友互动与湖神回响：
+/// - 顶部四段宣纸分类切换（全部 / 涟漪 / 纸船 / 好友）
+/// - 一键全部已读与逐条点击直达对应详情
+/// - 友好中文相对时间展示，告别原始时间戳与开发提示文案
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
@@ -31,6 +34,18 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
+  int _selectedCategory = 0;
+
+  static const _categories = [
+    (label: '全部', types: <String>{}),
+    (label: '涟漪', types: {'ripple'}),
+    (label: '纸船', types: {'boat', 'ai_reply'}),
+    (
+      label: '好友',
+      types: {'friend_request', 'friend_accepted', 'connection', 'message'}
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -40,108 +55,55 @@ class _NotificationScreenState extends State<NotificationScreen> {
     });
   }
 
-  void _showProviderError() {
+  void _showMessage(String message) {
     if (!mounted) return;
-    final message = context.read<NotificationProvider>().errorMessage;
-    if (message == null || message.isEmpty) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// 从 Provider 拉取通知列表
   Future<void> _loadNotifications() async {
     await context.read<NotificationProvider>().loadNotifications(refresh: true);
-    _showProviderError();
   }
 
-  /// 将指定通知标记为已读，并更新本地未读计数
   Future<void> _markAsRead(String notificationId) async {
     await context.read<NotificationProvider>().markAsRead(notificationId);
-    _showProviderError();
   }
 
-  /// 一键将所有通知标记为已读
   Future<void> _markAllAsRead() async {
+    HapticFeedback.lightImpact();
     await context.read<NotificationProvider>().markAllAsRead();
-    _showProviderError();
-  }
-
-  /// 根据通知类型跳转到对应的详情页面（石头详情、好友列表、聊天等）
-  Future<void> _navigateToContent(Map<String, dynamic> notification) async {
-    final type =
-        (notification['type'] ?? notification['notification_type'] ?? '')
-            .toString();
-    final stoneId = notification['stone_id']?.toString();
-    final targetId = (stoneId != null &&
-            stoneId.isNotEmpty &&
-            const {'ripple', 'boat', 'ai_reply'}.contains(type))
-        ? stoneId
-        : (notification['target_id'] ?? notification['related_id'])?.toString();
-    final targetName =
-        notification['target_name'] ?? notification['sender_name'] ?? '用户';
-
-    switch (type) {
-      case 'ripple':
-      case 'boat':
-      case 'ai_reply':
-        if (targetId != null) {
-          try {
-            final result = await sl<StoneService>().getStoneDetail(targetId);
-            if (result['success'] == true &&
-                result['stone'] != null &&
-                mounted) {
-              final stone = Stone.fromJson(result['stone']);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => StoneDetailScreen(stone: stone),
-                ),
-              );
-            } else if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('相关石头已不可用')),
-              );
-            }
-          } catch (error, stackTrace) {
-            reportAppError(
-              error,
-              stackTrace,
-              'NotificationScreen._navigateToContent',
-            );
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('相关石头数据损坏，暂时无法打开')),
-              );
-            }
-          }
-        }
-        break;
-      case 'friend_request':
-      case 'friend_accepted':
-      case 'connection':
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const FriendsScreen()),
-        );
-        break;
-      case 'message':
-        if (targetId != null) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => FriendChatScreen(
-                friendId: targetId,
-                friendName: targetName,
-              ),
-            ),
-          );
-        }
-        break;
+    if (mounted) {
+      _showMessage('已全部标记为已读');
     }
   }
 
-  /// 通知类型 -> 矢量图标映射（统一圆角线性图标）
+  String _extractType(Map<String, dynamic> notification) {
+    return (notification['type'] ?? notification['notification_type'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+  }
+
+  String _typeLabel(String type) {
+    switch (type) {
+      case 'ripple':
+        return '涟漪';
+      case 'boat':
+        return '纸船';
+      case 'ai_reply':
+        return '湖神回响';
+      case 'connection':
+      case 'friend_request':
+      case 'friend_accepted':
+        return '湖畔相遇';
+      case 'message':
+        return '私信';
+      default:
+        return '心湖提醒';
+    }
+  }
+
   IconData _getNotificationIcon(String type) {
     switch (type) {
       case 'ripple':
@@ -163,19 +125,173 @@ class _NotificationScreenState extends State<NotificationScreen> {
     }
   }
 
-  Widget _buildWaterDivider(bool isDark) {
+  Color _typeAccent(String type, bool isDark) {
+    switch (type) {
+      case 'ripple':
+        return isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+      case 'boat':
+        return isDark ? const Color(0xFFE0B46C) : const Color(0xFFB57B35);
+      case 'ai_reply':
+        return isDark ? const Color(0xFF9EA0DB) : const Color(0xFF635F9E);
+      case 'message':
+      case 'friend_request':
+      case 'friend_accepted':
+      case 'connection':
+        return isDark ? const Color(0xFF7EC5A4) : AppTheme.successColor;
+      default:
+        return isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    }
+  }
+
+  String _formatFriendlyTime(dynamic raw) {
+    final text = raw?.toString().trim() ?? '';
+    if (text.isEmpty) return '';
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null) return text;
+    final local = parsed.toLocal();
+    final now = DateTime.now();
+    final diff = now.difference(local);
+    if (diff.inSeconds < 60) return '刚刚';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}分钟前';
+    if (diff.inHours < 24 && local.day == now.day) {
+      final hh = local.hour.toString().padLeft(2, '0');
+      final mm = local.minute.toString().padLeft(2, '0');
+      return '今天 $hh:$mm';
+    }
+    if (diff.inHours < 48) return '昨天';
+    if (local.year == now.year) {
+      return '${local.month}月${local.day}日';
+    }
+    return '${local.year}年${local.month}月${local.day}日';
+  }
+
+  Future<void> _navigateToContent(Map<String, dynamic> notification) async {
+    final type = _extractType(notification);
+    final stoneId = notification['stone_id']?.toString();
+    final targetId = (stoneId != null &&
+            stoneId.isNotEmpty &&
+            const {'ripple', 'boat', 'ai_reply'}.contains(type))
+        ? stoneId
+        : (notification['target_id'] ?? notification['related_id'])?.toString();
+    final targetName =
+        notification['target_name'] ?? notification['sender_name'] ?? '湖畔旅人';
+
+    switch (type) {
+      case 'ripple':
+      case 'boat':
+      case 'ai_reply':
+        if (targetId != null) {
+          try {
+            final result = await sl<StoneService>().getStoneDetail(targetId);
+            if (result['success'] == true &&
+                result['stone'] != null &&
+                mounted) {
+              final stone = Stone.fromJson(result['stone']);
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => StoneDetailScreen(stone: stone),
+                ),
+              );
+            } else if (mounted) {
+              _showMessage('这颗心石已随波远去');
+            }
+          } catch (error, stackTrace) {
+            reportAppError(
+              error,
+              stackTrace,
+              'NotificationScreen._navigateToContent',
+            );
+            _showMessage('暂时无法打开这颗心石，请稍后再试');
+          }
+        }
+        break;
+      case 'friend_request':
+      case 'friend_accepted':
+      case 'connection':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const FriendsScreen()),
+        );
+        break;
+      case 'message':
+        if (targetId != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => FriendChatScreen(
+                friendId: targetId,
+                friendName: targetName.toString(),
+              ),
+            ),
+          );
+        }
+        break;
+    }
+  }
+
+  List<Map<String, dynamic>> _filterNotifications(
+    List<Map<String, dynamic>> all,
+  ) {
+    final selectedTypes = _categories[_selectedCategory].types;
+    if (selectedTypes.isEmpty) return all;
+    return all.where((item) => selectedTypes.contains(_extractType(item))).toList();
+  }
+
+  Widget _buildCategoryBar(
+    BuildContext context, {
+    required bool isDark,
+    required Color accent,
+    required Color subtitleColor,
+  }) {
+    final bg = isDark
+        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.66);
+    final border = isDark
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.58);
+
     return Container(
-      height: 1,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.transparent,
-            (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
-                .withValues(alpha: isDark ? 0.16 : 0.14),
-            Colors.transparent,
-          ],
-        ),
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border, width: 0.85),
+      ),
+      child: Row(
+        children: List.generate(_categories.length, (index) {
+          final selected = _selectedCategory == index;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (_selectedCategory != index) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _selectedCategory = index);
+                }
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _categories[index].label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? (isDark ? const Color(0xFF0A1525) : Colors.white)
+                        : subtitleColor,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -183,196 +299,219 @@ class _NotificationScreenState extends State<NotificationScreen> {
   Widget _buildEmptyOrErrorState(
     BuildContext context, {
     required bool isDark,
-    required double topPadding,
-    required double bottomPadding,
     String? errorMessage,
   }) {
     final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
-    final glassFill = isDark
-        ? const Color(0xFF16253D).withValues(alpha: 0.56)
-        : Colors.white.withValues(alpha: 0.44);
-    final glassBorder = isDark
-        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
-        : Colors.white.withValues(alpha: 0.72);
+    final cardBg = isDark
+        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+    final borderColor = isDark
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.58);
 
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(24, topPadding, 24, bottomPadding),
-      children: [
-        SizedBox(
-          height: MediaQuery.of(context).size.height * 0.62,
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: glassFill,
-                    border: Border.all(color: glassBorder, width: 1),
-                  ),
-                  child: Icon(
-                    errorMessage != null
-                        ? Icons.cloud_off_rounded
-                        : Icons.notifications_none_rounded,
-                    size: 32,
-                    color: errorMessage != null
-                        ? AppTheme.warningColor
-                        : accent.withValues(alpha: 0.85),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  errorMessage ?? '暂无通知',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: titleColor,
-                  ),
-                ),
-                if (errorMessage == null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '此刻心湖很安静',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: subtitleColor,
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: _loadNotifications,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('重试'),
-                  ),
-                ],
-              ],
+    return Container(
+      margin: const EdgeInsets.only(top: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor, width: 0.85),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+            ),
+            child: Icon(
+              errorMessage != null
+                  ? Icons.cloud_off_rounded
+                  : Icons.notifications_none_rounded,
+              size: 26,
+              color: errorMessage != null ? AppTheme.warningColor : accent,
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 16),
+          Text(
+            errorMessage != null ? '暂时未能获取消息' : '湖面一片宁静',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: titleColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            errorMessage != null
+                ? '稍后再试，或下拉刷新看看'
+                : (_selectedCategory == 0
+                    ? '有新的涟漪、纸船或好友消息时，会轻声提醒你'
+                    : '这一分类下暂时还没有新消息'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: subtitleColor,
+            ),
+          ),
+          if (errorMessage != null) ...[
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _loadNotifications,
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('重新加载'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _buildNotificationRow(
+  Widget _buildNotificationTile(
     BuildContext context, {
     required Map<String, dynamic> notification,
     required bool isDark,
   }) {
-    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final isRead = notification['is_read'] == true;
-    final type =
-        (notification['type'] ?? notification['notification_type'] ?? '')
-            .toString();
+    final type = _extractType(notification);
+    final itemAccent = _typeAccent(type, isDark);
+    final timeText = _formatFriendlyTime(notification['created_at']);
 
-    final glassFill = isDark
-        ? const Color(0xFF16253D).withValues(alpha: isRead ? 0.42 : 0.62)
-        : Colors.white.withValues(alpha: isRead ? 0.34 : 0.56);
-    final glassBorder = isDark
-        ? const Color(0xFFBFDBFE).withValues(alpha: isRead ? 0.10 : 0.22)
-        : Colors.white.withValues(alpha: isRead ? 0.56 : 0.82);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: isRead
-            ? null
-            : RadialGradient(
-                center: const Alignment(-0.85, 0.0),
-                radius: 0.95,
-                colors: [
-                  accent.withValues(alpha: isDark ? 0.14 : 0.10),
-                  accent.withValues(alpha: 0.0),
-                ],
-              ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          splashColor: accent.withValues(alpha: 0.08),
-          highlightColor: accent.withValues(alpha: 0.04),
-          onTap: () async {
-            if (!isRead) {
-              final notifId = extractNotificationEntityId(notification);
-              if (notifId != null) {
-                await _markAsRead(notifId);
-              }
+    return Material(
+      color: isRead
+          ? Colors.transparent
+          : itemAccent.withValues(alpha: isDark ? 0.08 : 0.05),
+      child: InkWell(
+        onTap: () async {
+          if (!isRead) {
+            final notifId = extractNotificationEntityId(notification);
+            if (notifId != null) {
+              await _markAsRead(notifId);
             }
-            if (mounted) {
-              await _navigateToContent(notification);
-            }
-          },
-          child: Column(
+          }
+          if (mounted) {
+            await _navigateToContent(notification);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 14, 6, 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: glassFill,
-                        border: Border.all(color: glassBorder, width: 1),
-                      ),
-                      child: Icon(
-                        _getNotificationIcon(type),
-                        size: 19,
-                        color: isRead ? subtitleColor : accent,
+              // 左侧矿彩圆章图标
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: itemAccent.withValues(
+                        alpha: isRead
+                            ? (isDark ? 0.10 : 0.08)
+                            : (isDark ? 0.20 : 0.14),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            notification['content']?.toString() ?? '',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              height: 1.48,
-                              fontWeight:
-                                  isRead ? FontWeight.w400 : FontWeight.w600,
-                              color: isRead
-                                  ? titleColor.withValues(alpha: 0.84)
-                                  : titleColor,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            notification['created_at']?.toString() ?? '',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: subtitleColor,
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: Icon(
+                      _getNotificationIcon(type),
+                      size: 19,
+                      color: isRead
+                          ? itemAccent.withValues(alpha: 0.72)
+                          : itemAccent,
                     ),
-                    if (!isRead)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        margin: const EdgeInsets.only(left: 10, top: 6),
+                  ),
+                  if (!isRead)
+                    Positioned(
+                      top: -1,
+                      right: -1,
+                      child: Container(
+                        width: 9,
+                        height: 9,
                         decoration: BoxDecoration(
-                          color: accent,
+                          color: AppTheme.sealVermilion,
                           shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF132238)
+                                : const Color(0xFFFAFBFD),
+                            width: 1.5,
+                          ),
                         ),
                       ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: itemAccent.withValues(
+                                alpha: isDark ? 0.16 : 0.10),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            _typeLabel(type),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: itemAccent,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (timeText.isNotEmpty)
+                          Text(
+                            timeText,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: subtitleColor.withValues(alpha: 0.85),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      notification['content']?.toString() ?? '',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.5,
+                        fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
+                        color: isRead
+                            ? titleColor.withValues(alpha: 0.80)
+                            : titleColor,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              _buildWaterDivider(isDark),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: subtitleColor.withValues(alpha: 0.55),
+                ),
+              ),
             ],
           ),
         ),
@@ -384,60 +523,39 @@ class _NotificationScreenState extends State<NotificationScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
-    final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final mediaPadding = MediaQuery.of(context).padding;
-    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
-    final bottomClearance = mediaPadding.bottom + 24;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 14;
+    final bottomClearance = mediaPadding.bottom + 28;
 
     final notificationState = context.watch<NotificationProvider>();
-    final notifications = notificationState.notifications;
+    final allNotifications = notificationState.notifications;
+    final filtered = _filterNotifications(allNotifications);
     final unreadCount = notificationState.unreadCount;
     final isLoading = notificationState.isLoadingNotifications;
     final errorMessage = notificationState.errorMessage;
 
+    final sheetBg = isDark
+        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+    final sheetBorder = isDark
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.58);
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : const Color(0xFF2B5B8A).withValues(alpha: 0.10);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: LakeTopDock(
-        title: '通知',
+        title: '消息提醒',
         showBack: true,
-        titleWidget: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '通知',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: titleColor,
-                letterSpacing: 1.4,
-              ),
-            ),
-            if (unreadCount > 0) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.errorColor,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  unreadCount > 99 ? '99+' : unreadCount.toString(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
         actions: [
           if (unreadCount > 0)
             LakeDockActionButton(
               icon: Icons.done_all_rounded,
               tooltip: '全部已读',
+              iconColor: accent,
               onPressed: _markAllAsRead,
             ),
           LakeDockActionButton(
@@ -450,29 +568,81 @@ class _NotificationScreenState extends State<NotificationScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(
+              showHorizon: true,
+              horizonRatio: 0.17,
+              scene: LakeBackdropStyle.songyan,
+            ),
           ),
           RefreshIndicator(
             onRefresh: _loadNotifications,
             edgeOffset: mediaPadding.top + kLakeTopDockHeight,
             color: accent,
             backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
-            child: isLoading && notifications.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: topClearance * 0.5),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                topClearance,
+                20,
+                bottomClearance,
+              ),
+              children: [
+                _buildCategoryBar(
+                  context,
+                  isDark: isDark,
+                  accent: accent,
+                  subtitleColor: subtitleColor,
+                ),
+                const SizedBox(height: 14),
+                if (unreadCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 10),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 6.5,
+                          height: 6.5,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.sealVermilion,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          '有 $unreadCount 条未读回响',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.adaptiveTitleColor(context)
+                                .withValues(alpha: 0.84),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (isLoading && allNotifications.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 100),
+                    child: Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          CircularProgressIndicator(
-                            strokeWidth: 2.4,
-                            color: accent,
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: accent,
+                            ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
                           Text(
-                            '正在收集湖面的回响...',
+                            '正在轻拾湖面回响…',
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 13,
                               color: subtitleColor,
                             ),
                           ),
@@ -480,73 +650,42 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       ),
                     ),
                   )
-                : notifications.isEmpty
-                    ? _buildEmptyOrErrorState(
-                        context,
-                        isDark: isDark,
-                        topPadding: topClearance,
-                        bottomPadding: bottomClearance,
-                        errorMessage: errorMessage,
-                      )
-                    : ListView.builder(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          topClearance,
-                          16,
-                          bottomClearance,
-                        ),
-                        itemCount: notifications.length +
-                            (errorMessage != null ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (errorMessage != null && index == 0) {
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.warningColor.withValues(
-                                  alpha: isDark ? 0.18 : 0.12,
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: AppTheme.warningColor
-                                      .withValues(alpha: 0.32),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.warning_amber_rounded,
-                                    color: AppTheme.warningColor,
-                                    size: 19,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      '$errorMessage 当前展示的是最近一次成功加载的通知。',
-                                      style: TextStyle(
-                                        color: titleColor,
-                                        fontSize: 13,
-                                        height: 1.45,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
-                          final notification = notifications[
-                              errorMessage != null ? index - 1 : index];
-                          return _buildNotificationRow(
+                else if (filtered.isEmpty)
+                  _buildEmptyOrErrorState(
+                    context,
+                    isDark: isDark,
+                    errorMessage: allNotifications.isEmpty ? errorMessage : null,
+                  )
+                else
+                  Container(
+                    decoration: BoxDecoration(
+                      color: sheetBg,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: sheetBorder, width: 0.85),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < filtered.length; i++) ...[
+                          _buildNotificationTile(
                             context,
-                            notification: notification,
+                            notification: filtered[i],
                             isDark: isDark,
-                          );
-                        },
-                      ),
+                          ),
+                          if (i < filtered.length - 1)
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              indent: 69,
+                              endIndent: 16,
+                              color: dividerColor,
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

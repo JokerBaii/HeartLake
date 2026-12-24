@@ -2,9 +2,9 @@
 // 类光遇温暖风格：毛玻璃卡片、柔和渐变、脉动动画
 
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
+import '../../utils/app_theme.dart';
 import '../../data/datasources/edge_ai_service.dart';
 import '../../di/service_locator.dart';
 
@@ -49,10 +49,7 @@ class _AIContentPreviewState extends State<AIContentPreview>
   String? _moderationMessage;
   bool _showCareHint = false;
   String? _careHintText;
-  double? _uncertainty;
-  String? _reliabilityTier;
   bool _abstained = false;
-  String? _recommendedAction;
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -94,10 +91,7 @@ class _AIContentPreviewState extends State<AIContentPreview>
         _sentimentScore = null;
         _moderationMessage = null;
         _showCareHint = false;
-        _uncertainty = null;
-        _reliabilityTier = null;
         _abstained = false;
-        _recommendedAction = null;
       });
       _notifyResult();
       return;
@@ -125,13 +119,10 @@ class _AIContentPreviewState extends State<AIContentPreview>
           _sentimentLabel = null;
           _sentimentScore = null;
           _moderationMessage = sentimentRes['message']?.toString() ??
-              'AI 情绪分析暂时不可用，发布后仍会经过后端审核。';
+              '湖面此刻安静，写完后直接投石即可。';
           _showCareHint = false;
           _careHintText = null;
-          _uncertainty = null;
-          _reliabilityTier = null;
           _abstained = false;
-          _recommendedAction = null;
         });
         _notifyResult();
         return;
@@ -158,17 +149,6 @@ class _AIContentPreviewState extends State<AIContentPreview>
             ? confidence.toDouble()
             : double.tryParse(confidence.toString());
       }
-      final uncertaintyRaw = data['uncertainty'];
-      if (uncertaintyRaw is num) {
-        _uncertainty = uncertaintyRaw.toDouble().clamp(0.0, 1.0);
-      } else if (uncertaintyRaw != null) {
-        _uncertainty =
-            double.tryParse(uncertaintyRaw.toString())?.clamp(0.0, 1.0);
-      } else {
-        _uncertainty = null;
-      }
-
-      _reliabilityTier = data['reliability_tier']?.toString();
       final abstainedRaw = data['abstained'];
       if (abstainedRaw is bool) {
         _abstained = abstainedRaw;
@@ -176,7 +156,6 @@ class _AIContentPreviewState extends State<AIContentPreview>
         final decision = data['decision']?.toString().toLowerCase();
         _abstained = decision == 'abstain';
       }
-      _recommendedAction = data['recommended_action']?.toString();
 
       // 检测心理风险（情感分析结果中可能包含风险标记）
       final highRisk = data['high_risk'] == true || data['mental_risk'] == true;
@@ -202,13 +181,10 @@ class _AIContentPreviewState extends State<AIContentPreview>
         _status = ModerationStatus.warning;
         _sentimentLabel = null;
         _sentimentScore = null;
-        _moderationMessage = 'AI 情绪分析暂时不可用，发布后仍会经过后端审核。';
+        _moderationMessage = '湖面此刻安静，写完后直接投石即可。';
         _showCareHint = false;
         _careHintText = null;
         _abstained = false;
-        _uncertainty = null;
-        _reliabilityTier = null;
-        _recommendedAction = null;
       });
       _notifyResult();
     }
@@ -226,38 +202,28 @@ class _AIContentPreviewState extends State<AIContentPreview>
     if (_status == ModerationStatus.idle) {
       return const SizedBox.shrink();
     }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return AnimatedSize(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  _cardBaseColor.withValues(alpha: 0.15),
-                  _cardBaseColor.withValues(alpha: 0.08),
-                ],
-              ),
-              border: Border.all(
-                color: _cardBaseColor.withValues(alpha: 0.25),
-                width: 1,
-              ),
-            ),
-            child: _status == ModerationStatus.loading
-                ? _buildLoadingState()
-                : _buildResultState(),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: isDark
+              ? const Color(0xFF132238).withValues(alpha: 0.86)
+              : const Color(0xFFFAFBFD).withValues(alpha: 0.88),
+          border: Border.all(
+            color: _cardBaseColor.withValues(alpha: isDark ? 0.36 : 0.28),
+            width: 0.9,
           ),
         ),
+        child: _status == ModerationStatus.loading
+            ? _buildLoadingState()
+            : _buildResultState(),
       ),
     );
   }
@@ -265,19 +231,21 @@ class _AIContentPreviewState extends State<AIContentPreview>
   Color get _cardBaseColor {
     switch (_status) {
       case ModerationStatus.passed:
-        return const Color(0xFF4CAF50);
+        return AppTheme.successColor;
       case ModerationStatus.warning:
-        return const Color(0xFFFF9800);
+        return AppTheme.warningColor;
       case ModerationStatus.rejected:
-        return const Color(0xFFE57373);
+        return AppTheme.errorColor;
       case ModerationStatus.loading:
-        return const Color(0xFF90CAF9);
+        return AppTheme.primaryColor;
       case ModerationStatus.idle:
-        return Colors.white;
+        return AppTheme.primaryColor;
     }
   }
 
   Widget _buildLoadingState() {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = Theme.of(context).colorScheme.primary;
     return AnimatedBuilder(
       animation: _pulseAnimation,
       builder: (context, child) {
@@ -286,20 +254,19 @@ class _AIContentPreviewState extends State<AIContentPreview>
           child: Row(
             children: [
               SizedBox(
-                width: 16,
-                height: 16,
+                width: 15,
+                height: 15,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: const Color(0xFF90CAF9)
-                      .withValues(alpha: _pulseAnimation.value),
+                  color: accent.withValues(alpha: _pulseAnimation.value),
                 ),
               ),
               const SizedBox(width: 10),
               Text(
-                '湖神正在感知你的文字...',
+                '湖神正在轻声感知文字…',
                 style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: 0.8),
+                  fontSize: 12.5,
+                  color: subtitleColor,
                 ),
               ),
             ],
@@ -310,6 +277,7 @@ class _AIContentPreviewState extends State<AIContentPreview>
   }
 
   Widget _buildResultState() {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -318,30 +286,26 @@ class _AIContentPreviewState extends State<AIContentPreview>
 
         // 情感分析
         if (_sentimentLabel != null) ...[
-          const SizedBox(height: 12),
-          _buildSentimentBar(),
-        ],
-
-        if (_reliabilityTier != null || _uncertainty != null) ...[
           const SizedBox(height: 10),
-          _buildReliabilityHint(),
+          _buildSentimentBar(),
         ],
 
         // 心理关怀提示
         if (_showCareHint) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _buildCareHint(),
         ],
 
         // 审核消息
         if (_moderationMessage != null &&
             _status != ModerationStatus.passed) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             _moderationMessage!,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.white.withValues(alpha: 0.7),
+              color: subtitleColor,
+              height: 1.4,
             ),
           ),
         ],
@@ -350,25 +314,26 @@ class _AIContentPreviewState extends State<AIContentPreview>
   }
 
   Widget _buildStatusRow() {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
     IconData icon;
     String label;
-    Color glowColor;
+    Color accentColor;
 
     switch (_status) {
       case ModerationStatus.passed:
-        icon = Icons.check_circle_outline;
-        label = '湖神分析完成，可继续发布';
-        glowColor = const Color(0xFF4CAF50);
+        icon = Icons.check_circle_outline_rounded;
+        label = '湖神已感知，可安心投石';
+        accentColor = AppTheme.successColor;
         break;
       case ModerationStatus.warning:
-        icon = Icons.info_outline;
-        label = '湖神信心不足，建议补充语境';
-        glowColor = const Color(0xFFFF9800);
+        icon = Icons.info_outline_rounded;
+        label = '语境较轻，可补充更多心绪';
+        accentColor = AppTheme.warningColor;
         break;
       case ModerationStatus.rejected:
         icon = Icons.shield_outlined;
-        label = '内容未通过审核';
-        glowColor = const Color(0xFFE57373);
+        label = '内容暂未通过审核';
+        accentColor = AppTheme.errorColor;
         break;
       default:
         return const SizedBox.shrink();
@@ -376,27 +341,16 @@ class _AIContentPreviewState extends State<AIContentPreview>
 
     return Row(
       children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: glowColor.withValues(alpha: 0.5),
-                blurRadius: 8,
-                spreadRadius: 1,
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 18, color: glowColor),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: Colors.white.withValues(alpha: 0.9),
+        Icon(icon, size: 17, color: accentColor),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: titleColor,
+            ),
           ),
         ),
       ],
@@ -442,16 +396,10 @@ class _AIContentPreviewState extends State<AIContentPreview>
   }
 
   Widget _buildSentimentBar() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final score = _normalizeSentimentScore(_sentimentScore);
-
-    // 情感渐变色：从冷色到暖色
-    final gradientColors = [
-      const Color(0xFF64B5F6), // 平静蓝
-      const Color(0xFF81C784), // 舒适绿
-      const Color(0xFFFFD54F), // 温暖黄
-      const Color(0xFFFFB74D), // 活力橙
-      const Color(0xFFE57373), // 热烈红
-    ];
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -460,50 +408,39 @@ class _AIContentPreviewState extends State<AIContentPreview>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              '情绪感知: ${_sentimentLabel ?? "分析中"}',
+              '情绪感知 · ${_sentimentLabel ?? "分析中"}',
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.white.withValues(alpha: 0.7),
+                color: subtitleColor,
               ),
             ),
             Text(
               '${(score * 100).toInt()}%',
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.white.withValues(alpha: 0.6),
+                fontWeight: FontWeight.w600,
+                color: accent,
               ),
             ),
           ],
         ),
         const SizedBox(height: 6),
         ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(99),
           child: SizedBox(
-            height: 6,
+            height: 5,
             child: Stack(
               children: [
-                // 背景
                 Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+                  color: (isDark ? Colors.white : AppTheme.primaryColor)
+                      .withValues(alpha: isDark ? 0.10 : 0.12),
                 ),
-                // 渐变进度条
                 FractionallySizedBox(
                   widthFactor: score,
                   child: Container(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: gradientColors),
-                      borderRadius: BorderRadius.circular(4),
-                      boxShadow: [
-                        BoxShadow(
-                          color: gradientColors[
-                                  (score * (gradientColors.length - 1)).toInt()]
-                              .withValues(alpha: 0.5),
-                          blurRadius: 6,
-                        ),
-                      ],
+                      color: accent,
+                      borderRadius: BorderRadius.circular(99),
                     ),
                   ),
                 ),
@@ -515,76 +452,25 @@ class _AIContentPreviewState extends State<AIContentPreview>
     );
   }
 
-  Widget _buildReliabilityHint() {
-    final tier = (_reliabilityTier ?? 'unknown').toLowerCase();
-    Color tierColor;
-    String tierText;
-    switch (tier) {
-      case 'high':
-        tierColor = const Color(0xFF66BB6A);
-        tierText = '高';
-        break;
-      case 'medium':
-        tierColor = const Color(0xFFFFD54F);
-        tierText = '中';
-        break;
-      default:
-        tierColor = const Color(0xFFFF8A65);
-        tierText = '低';
-    }
-    final uncertainty = ((_uncertainty ?? 0.0) * 100).toStringAsFixed(0);
-    final action = _recommendedAction == 'ask_for_more_context'
-        ? '建议补充具体事件、对象和结果'
-        : '可直接使用当前情绪建议';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: Colors.white.withValues(alpha: 0.08),
-        border: Border.all(color: tierColor.withValues(alpha: 0.42)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.analytics_outlined, size: 15, color: tierColor),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '可信度 $tierText | 不确定性 $uncertainty% | $action',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.white.withValues(alpha: 0.86),
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildCareHint() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFFFFCDD2).withValues(alpha: 0.2),
-            const Color(0xFFF8BBD0).withValues(alpha: 0.15),
-          ],
-        ),
+        color: AppTheme.sealVermilion.withValues(alpha: isDark ? 0.16 : 0.08),
         border: Border.all(
-          color: const Color(0xFFFFAB91).withValues(alpha: 0.3),
+          color: AppTheme.sealVermilion.withValues(alpha: isDark ? 0.34 : 0.24),
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
-            Icons.favorite_outline,
-            size: 18,
-            color: Color(0xFFFFAB91),
+            Icons.favorite_outline_rounded,
+            size: 17,
+            color: AppTheme.sealVermilion,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -593,7 +479,7 @@ class _AIContentPreviewState extends State<AIContentPreview>
               style: TextStyle(
                 fontSize: 12,
                 height: 1.5,
-                color: Colors.white.withValues(alpha: 0.85),
+                color: titleColor,
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../utils/app_theme.dart';
 import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import '../providers/theme_provider.dart';
 
 /// 帮助与反馈页面
 ///
@@ -201,7 +202,7 @@ class HelpScreen extends StatelessWidget {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           ListView(
             padding: EdgeInsets.fromLTRB(

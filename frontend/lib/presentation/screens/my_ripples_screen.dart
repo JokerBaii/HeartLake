@@ -15,6 +15,7 @@ import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
+import '../providers/theme_provider.dart';
 
 /// 我的涟漪列表页面
 ///
@@ -320,7 +321,7 @@ class _MyRipplesScreenState extends State<MyRipplesScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: false),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
           ),
           RefreshIndicator(
             onRefresh: _loadMyRipples,

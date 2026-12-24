@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../utils/storage_util.dart';
 import '../widgets/water_background.dart';
 import '../../utils/app_theme.dart';
+import '../providers/theme_provider.dart';
 
 /// 新用户引导页面
 ///
@@ -129,7 +130,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, horizonRatio: 0.34),
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.34, scene: LakeBackdropStyle.muxia),
           ),
           SafeArea(
             child: Column(
