@@ -337,9 +337,10 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.tingyue),
           ),
           Column(
             children: [
@@ -446,8 +447,8 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
           decoration: BoxDecoration(
             color: isDark
-                ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+                ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isDark
@@ -603,8 +604,8 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
                               ? AppTheme.primaryColor.withValues(alpha: 0.92)
                               : AppTheme.primaryColor)
                           : (isDark
-                              ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                              : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
+                              ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                              : const Color(0xFFFAFBFD).withValues(alpha: 0.76)),
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(20),
                         topRight: const Radius.circular(20),

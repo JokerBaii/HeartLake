@@ -10,8 +10,11 @@
 #include "utils/SecurityLogger.h"
 #include "utils/Validator.h"
 #include <drogon/drogon.h>
+#include <openssl/sha.h>
 #include <algorithm>
 #include <cctype>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 
@@ -95,11 +98,24 @@ std::string requireVisibilityField(const Json::Value &json) {
   return visibility;
 }
 
+std::string sha256HexAccount(const std::string &value) {
+  unsigned char digest[SHA256_DIGEST_LENGTH];
+  SHA256(reinterpret_cast<const unsigned char *>(value.data()), value.size(),
+         digest);
+  std::ostringstream oss;
+  oss << std::hex << std::setfill('0');
+  for (unsigned char byte : digest) {
+    oss << std::setw(2) << static_cast<int>(byte);
+  }
+  return oss.str();
+}
+
 ValidationResult validateAvatarUrlOrMediaPath(const std::string &avatarUrl) {
   if (avatarUrl.empty()) {
     return ValidationResult::valid();
   }
-  if (avatarUrl.rfind("/api/media/", 0) == 0 ||
+  if (avatarUrl.rfind("/heartlake/api/media/", 0) == 0 ||
+      avatarUrl.rfind("/api/media/", 0) == 0 ||
       avatarUrl.rfind("api/media/", 0) == 0 ||
       avatarUrl.rfind("/media/", 0) == 0 ||
       avatarUrl.rfind("media/", 0) == 0) {
@@ -446,6 +462,74 @@ void AccountController::getAccountStats(
 }
 
 // ==================== 账号安全 ====================
+
+void AccountController::bindDevice(
+    const HttpRequestPtr &req,
+    std::function<void(const HttpResponsePtr &)> &&callback) {
+  try {
+    auto userIdOpt = Validator::getUserId(req);
+    if (!userIdOpt) {
+      callback(ResponseUtil::unauthorized("未登录"));
+      return;
+    }
+    const auto userId = *userIdOpt;
+    auto json = req->getJsonObject();
+    if (!json || !(*json)["device_id"].isString() ||
+        !(*json)["device_secret"].isString()) {
+      callback(ResponseUtil::badRequest("缺少设备凭证参数"));
+      return;
+    }
+    const auto deviceId = heartlake::utils::trimAscii((*json)["device_id"].asString());
+    const auto deviceSecret =
+        heartlake::utils::trimAscii((*json)["device_secret"].asString());
+    if (deviceId.empty() || deviceId.size() > 128 ||
+        deviceId.find_first_not_of(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
+            std::string::npos ||
+        deviceSecret.size() != 64 ||
+        deviceSecret.find_first_not_of("0123456789abcdef") != std::string::npos) {
+      callback(ResponseUtil::badRequest("设备凭证格式不正确"));
+      return;
+    }
+    const bool force = (*json).get("force", false).asBool();
+    const auto secretHash = sha256HexAccount(deviceSecret);
+
+    auto dbClient = drogon::app().getDbClient("default");
+    auto tx = dbClient->newTransaction();
+    tx->execSqlSync("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                    deviceId);
+
+    // 检查该硬件设备是否已绑定到其他账号
+    auto existing = tx->execSqlSync(
+        "SELECT user_id FROM users WHERE device_id = $1 AND user_id <> $2 LIMIT 1",
+        deviceId, userId);
+    if (!existing.empty()) {
+      const auto otherUserId = existing[0]["user_id"].as<std::string>();
+      if (!force) {
+        callback(ResponseUtil::conflict("当前设备已绑定其他心湖账号，确认换绑后将绑定至当前账号"));
+        return;
+      }
+      // 换绑时解绑旧账号的该硬件标识（旧账号仍可通过恢复密钥找回）
+      tx->execSqlSync(
+          "UPDATE users SET device_id = 'unbound_' || user_id, updated_at = NOW() "
+          "WHERE user_id = $1",
+          otherUserId);
+    }
+
+    tx->execSqlSync(
+        "UPDATE users SET device_id = $1, device_secret_hash = $2, updated_at = NOW() "
+        "WHERE user_id = $3",
+        deviceId, secretHash, userId);
+
+    Json::Value data;
+    data["bound"] = true;
+    data["device_id"] = deviceId;
+    callback(ResponseUtil::success(data, "当前设备已绑定，卸载重装后可直接登录"));
+  } catch (const std::exception &e) {
+    LOG_ERROR << "bindDevice error: " << e.what();
+    callback(ResponseUtil::internalError("绑定设备失败，请稍后重试"));
+  }
+}
 
 void AccountController::getLoginDevices(
     const HttpRequestPtr &req,

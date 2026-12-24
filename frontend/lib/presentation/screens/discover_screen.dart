@@ -245,8 +245,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                    : const Color(0xFFFAFBFD).withValues(alpha: 0.66),
+                    ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isDark
@@ -286,11 +286,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         ),
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const WaterBackground(
             showHorizon: true,
             horizonRatio: 0.18,
-            scene: LakeBackdropStyle.songyan,
+            scene: LakeBackdropStyle.zhuying,
           ),
           SafeArea(
             child: TabBarView(
@@ -333,8 +334,8 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             padding: const EdgeInsets.only(left: 16, right: 6),
             decoration: BoxDecoration(
               color: isDark
-                  ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                  : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+                  ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                  : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
               borderRadius: BorderRadius.circular(23),
               border: Border.all(
                 color: isDark
@@ -428,7 +429,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
               ),
               const SizedBox(height: 4),
               Text(
-                '试试换一个关键词，或者去看看湖神陪伴',
+                '换个关键词试试',
                 style: TextStyle(color: subtitleColor, fontSize: 13),
               ),
             ],
@@ -697,7 +698,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '多投石头或与湖面互动，湖神会更懂你',
+                  '投石互动后为你推荐',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: subtitleColor, fontSize: 13),
                 ),
@@ -820,7 +821,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                   if (errorMessage == null) ...[
                     const SizedBox(height: 6),
                     Text(
-                      '试试写下想找的心声或看看湖神陪伴',
+                      '去搜一搜或看看湖神陪伴',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: subtitleColor, fontSize: 13),
                     ),

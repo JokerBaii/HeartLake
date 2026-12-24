@@ -319,9 +319,10 @@ class _MyRipplesScreenState extends State<MyRipplesScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.zhuying),
           ),
           RefreshIndicator(
             onRefresh: _loadMyRipples,

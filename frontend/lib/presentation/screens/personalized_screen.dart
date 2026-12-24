@@ -197,9 +197,10 @@ class _PersonalizedScreenState extends State<PersonalizedScreen>
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qiushui),
           ),
           if (_loading)
             _buildLoadingState(isDark)

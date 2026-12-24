@@ -171,9 +171,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
           _loadErrorMessage = loadErrorMessage;
           _pulseRefreshVersion++;
         });
-        if (trendSuccess || privacySuccess) {
-          _fadeController.forward(from: 0);
-        }
+        _fadeController.forward(from: 0);
         if (failures.isNotEmpty) {
           _showLoadFailure(failures.join('；'));
         }
@@ -186,6 +184,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
           _loadErrorMessage = '情绪趋势加载失败，请稍后重试';
           _pulseRefreshVersion++;
         });
+        _fadeController.forward(from: 0);
         _showLoadFailure('情绪趋势加载失败，请稍后重试');
       }
     }
@@ -195,8 +194,8 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+      ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
@@ -241,9 +240,10 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.yunhe),
           ),
           if (_loading)
             Center(
@@ -431,12 +431,12 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
             ),
             const SizedBox(height: 12),
             Text(
-              '最近还没有足够的情绪样本，继续记录几次心情后这里会自动更新。',
+              '记录几次心情后自动生成',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,
-                color: subtitleColor,
-                height: 1.55,
+                fontWeight: FontWeight.w500,
+                color: titleColor,
               ),
             ),
           ],
@@ -455,26 +455,18 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
         if (sortedEntries.isNotEmpty) ...[
           Row(
             children: [
-              Icon(Icons.insights_rounded, size: 17, color: accent),
-              const SizedBox(width: 8),
-              Text(
+              AppTheme.sectionLabelPill(
+                context,
                 '情绪分布',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                  color: titleColor,
-                  letterSpacing: 0.5,
-                ),
+                icon: Icons.insights_rounded,
+                margin: EdgeInsets.zero,
               ),
               const Spacer(),
               if (periodDays != null)
-                Text(
+                AppTheme.sectionLabelPill(
+                  context,
                   '近 $periodDays 天',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: subtitleColor,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  margin: EdgeInsets.zero,
                 ),
             ],
           ),
@@ -565,59 +557,60 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
         if (sortedEntries.isNotEmpty && insights.isNotEmpty)
           _buildWaterDivider(isDark, verticalMargin: 22),
         if (insights.isNotEmpty) ...[
-          Row(
-            children: [
-              Icon(Icons.auto_awesome_rounded, size: 17, color: accent),
-              const SizedBox(width: 8),
-              Text(
-                '湖神关怀提示',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                  color: titleColor,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
+          AppTheme.sectionLabelPill(
+            context,
+            '湖神关怀',
+            icon: Icons.auto_awesome_rounded,
+            margin: EdgeInsets.zero,
           ),
           const SizedBox(height: 14),
-          ...insights.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final insight = entry.value;
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Icon(
-                          Icons.water_drop_rounded,
-                          size: 14,
-                          color: accent.withValues(alpha: 0.85),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          insight.toString(),
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.55,
-                            color: titleColor.withValues(alpha: 0.90),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: _glassFill(isDark),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: _glassBorder(isDark), width: 0.9),
+            ),
+            child: Column(
+              children: insights.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final insight = entry.value;
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Icon(
+                              Icons.water_drop_rounded,
+                              size: 14,
+                              color: accent.withValues(alpha: 0.85),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              insight.toString(),
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.55,
+                                color: titleColor.withValues(alpha: 0.92),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                if (idx < insights.length - 1)
-                  _buildWaterDivider(isDark, verticalMargin: 4),
-              ],
-            );
-          }),
+                    ),
+                    if (idx < insights.length - 1)
+                      _buildWaterDivider(isDark, verticalMargin: 4),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
         ],
       ],
     );
@@ -687,7 +680,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
 
     final insights = <String>[];
     if (total == 0) {
-      insights.add('最近还没有足够的情绪样本，继续记录会生成更准确的趋势分析。');
+      insights.add('继续记录几天后生成趋势');
     } else {
       final dominant =
           counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
@@ -695,11 +688,11 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
       if (scoreCount > 0) {
         final avg = scoreSum / scoreCount;
         if (avg >= 0.35) {
-          insights.add('整体情绪偏积极，继续保持当前节奏。');
+          insights.add('状态轻盈积极');
         } else if (avg <= -0.35) {
-          insights.add('最近情绪偏低，建议先照顾好作息并多和可信任的人聊聊。');
+          insights.add('近期情绪偏低，记得多休息');
         } else {
-          insights.add('整体情绪较平稳，适合保持规律记录。');
+          insights.add('情绪平稳，继续保持');
         }
       }
     }

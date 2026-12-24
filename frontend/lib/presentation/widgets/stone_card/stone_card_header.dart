@@ -1,6 +1,7 @@
 // StoneCard头部组件
 
 import 'package:flutter/material.dart';
+import '../../../data/datasources/user_service.dart';
 import '../../../domain/entities/stone.dart';
 import '../../../utils/app_theme.dart';
 import '../../../utils/mood_colors.dart';
@@ -46,7 +47,13 @@ class StoneCardHeader extends StatelessWidget {
 
   Widget _buildAvatar(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    return Container(
+    final resolvedAvatar = (!stone.isAnonymous &&
+            stone.authorAvatar != null &&
+            stone.authorAvatar!.trim().isNotEmpty)
+        ? UserPayloadNormalizer.resolveMediaUrl(stone.authorAvatar)
+        : null;
+
+    final fallback = Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
@@ -68,11 +75,41 @@ class StoneCardHeader extends StatelessWidget {
       ),
       child: Icon(moodConfig.icon, color: Colors.white, size: 19),
     );
+
+    if (resolvedAvatar == null || resolvedAvatar.isEmpty) {
+      return fallback;
+    }
+
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.22)
+              : Colors.white,
+          width: 1.8,
+        ),
+      ),
+      child: ClipOval(
+        child: Image.network(
+          resolvedAvatar,
+          width: 38,
+          height: 38,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback,
+        ),
+      ),
+    );
   }
 
   Widget _buildAuthorInfo(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final accent = moodConfig.adaptiveAccentColor(brightness);
+    final displayName = stone.isAnonymous
+        ? (stone.authorNickname ?? '匿名旅人')
+        : (stone.authorNickname ?? '湖畔旅人');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -81,13 +118,13 @@ class StoneCardHeader extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                stone.authorNickname ?? '匿名旅人',
+                displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 14.5,
+                      fontSize: 15,
                     ),
               ),
             ),

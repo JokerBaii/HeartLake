@@ -140,9 +140,10 @@ class _LoginDevicesScreenState extends State<LoginDevicesScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.hantan),
           ),
           RefreshIndicator(
             onRefresh: () => _load(reset: true),

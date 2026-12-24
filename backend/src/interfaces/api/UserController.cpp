@@ -196,7 +196,8 @@ ValidationResult validateAvatarUrlOrMediaPath(const std::string &avatarUrl) {
   if (avatarUrl.empty()) {
     return ValidationResult::valid();
   }
-  if (avatarUrl.rfind("/api/media/", 0) == 0 ||
+  if (avatarUrl.rfind("/heartlake/api/media/", 0) == 0 ||
+      avatarUrl.rfind("/api/media/", 0) == 0 ||
       avatarUrl.rfind("api/media/", 0) == 0 ||
       avatarUrl.rfind("/media/", 0) == 0 ||
       avatarUrl.rfind("media/", 0) == 0) {
@@ -346,14 +347,14 @@ void UserController::anonymousLogin(
     // 同设备首次并发登录按事务串行，后到者复用已提交的账号并重新核验凭证。
     transaction->execSqlSync(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", device_id);
-    // 单条条件更新同时完成旧版随机 UUID 的首次绑定和后续校验。
+    // 单条条件更新同时完成旧版随机 UUID 的首次绑定和后续校验（支持硬件绑定账号卸载重装直登）。
     auto result = transaction->execSqlSync(
         "UPDATE users SET device_secret_hash = $2, status = 'active', deactivated_at = NULL, last_active_at = NOW() "
-        "WHERE device_id = $1 AND is_anonymous "
+        "WHERE device_id = $1 "
         "AND (status='active' OR (status='deactivated' AND deactivated_at > NOW() - INTERVAL '30 days')) "
-        "AND (device_secret_hash = $2 OR (device_secret_hash IS NULL AND "
+        "AND (device_secret_hash = $2 OR (is_anonymous AND device_secret_hash IS NULL AND "
         "device_id ~ '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$')) "
-        "RETURNING user_id, nickname, is_anonymous",
+        "RETURNING user_id, nickname, is_anonymous, avatar_url",
         device_id, secretHash);
 
     Json::Value responseData;
@@ -366,6 +367,9 @@ void UserController::anonymousLogin(
       responseData["user_id"] = user_id;
       responseData["nickname"] = row["nickname"].as<std::string>();
       responseData["is_anonymous"] = row["is_anonymous"].as<bool>();
+      if (!row["avatar_url"].isNull()) {
+        responseData["avatar_url"] = row["avatar_url"].as<std::string>();
+      }
       isNewUser = false;
     } else {
       auto expired = transaction->execSqlSync(

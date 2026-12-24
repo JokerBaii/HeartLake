@@ -10,7 +10,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
 class StorageOperationException implements Exception {
@@ -253,6 +255,7 @@ class StorageUtil {
   }
 
   static const _bindingKey = 'installation_binding_v1';
+  static const _deviceChannel = MethodChannel('heartlake/device');
   static Future<Map<String, String>>? _loadingBinding;
 
   static Map<String, String> newBinding([String? id]) {
@@ -261,6 +264,44 @@ class StorageUtil {
       'device_id': id ?? uuid.v4(),
       'device_secret': (uuid.v4() + uuid.v4()).replaceAll('-', ''),
     };
+  }
+
+  /// 读取 Android 硬件持久化标识（同签名卸载重装后保持不变），
+  /// 确定性派生 (device_id, device_secret)，实现卸载重装免密直接登录。
+  static Future<Map<String, String>?> hardwareDeviceBinding() async {
+    if (kIsWeb) return null;
+    try {
+      final rawId =
+          (await _deviceChannel.invokeMethod<String>('getHardwareId'))?.trim();
+      if (rawId == null || rawId.length < 8) return null;
+      final idHash = sha256
+          .convert(utf8.encode('heartlake:v1:device_id:$rawId'))
+          .toString();
+      final secretHash = sha256
+          .convert(utf8.encode('heartlake:v1:device_secret:$rawId'))
+          .toString();
+      return {
+        'device_id': 'hl_and_${idHash.substring(0, 32)}',
+        'device_secret': secretHash,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 当前本地保存的凭证是否已与本机硬件绑定
+  static Future<bool> isHardwareBound() async {
+    final hw = await hardwareDeviceBinding();
+    if (hw == null) return false;
+    final stored = await _secureRead(_bindingKey);
+    if (stored == null) return false;
+    try {
+      final parsed = Map<String, String>.from(jsonDecode(stored) as Map);
+      return parsed['device_id'] == hw['device_id'] &&
+          parsed['device_secret'] == hw['device_secret'];
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> saveBinding(Map<String, String> binding) async {
@@ -272,7 +313,7 @@ class StorageUtil {
     }
   }
 
-  // 首次并发登录共享同一份凭证。旧版 UUID 迁移成功后才删除明文。
+  // 首次并发登录共享同一份凭证。全新安装/卸载重装优先使用硬件持久凭证。
   static Future<Map<String, String>> deviceBinding() => _loadingBinding ??=
       _loadBinding().whenComplete(() => _loadingBinding = null);
 
@@ -281,7 +322,14 @@ class StorageUtil {
     if (stored != null) {
       return Map<String, String>.from(jsonDecode(stored) as Map);
     }
-    final binding = newBinding((await _instance).getString(_deviceIdKey));
+    final legacyId = (await _instance).getString(_deviceIdKey);
+    if (legacyId != null && legacyId.isNotEmpty) {
+      final binding = newBinding(legacyId);
+      await saveBinding(binding);
+      return binding;
+    }
+    final hwBinding = await hardwareDeviceBinding();
+    final binding = hwBinding ?? newBinding();
     await saveBinding(binding);
     return binding;
   }

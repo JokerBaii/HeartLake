@@ -277,6 +277,7 @@ class _MyStonesScreenState extends State<MyStonesScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
             child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),

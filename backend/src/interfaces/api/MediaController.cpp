@@ -67,6 +67,16 @@ std::string inferCategory(const std::string &extension) {
   return "";
 }
 
+std::string detectImageExtension(std::string_view bytes) {
+  if (bytes.starts_with("\xff\xd8\xff")) return "jpg";
+  if (bytes.starts_with("\x89PNG\r\n\x1a\n")) return "png";
+  if (bytes.size() >= 12 && bytes.starts_with("RIFF") &&
+      bytes.substr(8, 4) == "WEBP")
+    return "webp";
+  if (bytes.starts_with("GIF87a") || bytes.starts_with("GIF89a")) return "gif";
+  return "";
+}
+
 // 只检查容器签名，不在 HTTP 线程解码整个视频。
 bool matchesContainer(std::string_view bytes, const std::string &ext) {
   if (ext == "png") return bytes.starts_with("\x89PNG\r\n\x1a\n");
@@ -173,17 +183,22 @@ void MediaController::upload(
       return;
     }
 
-    const std::vector<std::string> allowedExtensions = {
-        "jpg", "jpeg", "png", "webp", "gif", "mp3", "wav", "aac", "m4a", "mp4"};
-    const auto extensionValidation =
-        Validator::fileExtension(originalName, allowedExtensions, "上传文件");
-    if (!extensionValidation) {
-      callback(ResponseUtil::badRequest(extensionValidation.errorMessage));
-      return;
+    const auto detectedImageExt = detectImageExtension(file.fileContent());
+    auto extension = extractFileExtension(originalName);
+    auto category = inferCategory(extension);
+    if (!detectedImageExt.empty()) {
+      extension = detectedImageExt;
+      category = "images";
+    } else {
+      const std::vector<std::string> allowedExtensions = {
+          "jpg", "jpeg", "png", "webp", "gif", "mp3", "wav", "aac", "m4a", "mp4"};
+      const auto extensionValidation =
+          Validator::fileExtension(originalName, allowedExtensions, "上传文件");
+      if (!extensionValidation) {
+        callback(ResponseUtil::badRequest(extensionValidation.errorMessage));
+        return;
+      }
     }
-
-    const auto extension = extractFileExtension(originalName);
-    const auto category = inferCategory(extension);
     if (category.empty()) {
       callback(ResponseUtil::badRequest("暂不支持该文件类型"));
       return;

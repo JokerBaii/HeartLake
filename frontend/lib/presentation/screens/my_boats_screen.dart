@@ -612,9 +612,10 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
           ),
           RefreshIndicator(
             onRefresh: _loadMyBoats,

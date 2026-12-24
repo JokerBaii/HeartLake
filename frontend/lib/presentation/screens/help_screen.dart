@@ -200,9 +200,10 @@ class HelpScreen extends StatelessWidget {
         showBack: true,
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.xiaowu),
           ),
           ListView(
             padding: EdgeInsets.fromLTRB(

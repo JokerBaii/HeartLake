@@ -488,9 +488,10 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.liushui),
           ),
           RefreshIndicator(
             onRefresh: _loadReceivedBoats,

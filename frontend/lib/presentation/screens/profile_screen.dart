@@ -6,9 +6,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../utils/app_error.dart';
 import '../providers/theme_provider.dart';
@@ -39,6 +41,7 @@ import 'emotion_trends_screen.dart';
 import 'emotion_heatmap_screen.dart';
 import 'received_boats_screen.dart';
 import 'consultation_screen.dart';
+import 'login_devices_screen.dart';
 
 /// 个人中心页面
 ///
@@ -77,6 +80,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _hasLight = false; // 灯是否点亮
   int? _vipDaysLeft;
   String? _currentUserId;
+  bool _deviceBound = false;
+  bool _bindingDevice = false;
+  bool _publicIdentityDefault = true;
   final ImagePicker _picker = ImagePicker();
 
   static const _statsEvents = [
@@ -91,7 +97,85 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadUserStats();
     _loadFullProfile();
     _loadVIPStatus();
+    _loadIdentityAndDeviceState();
     _setupWebSocketListeners();
+  }
+
+  Future<void> _loadIdentityAndDeviceState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final defaultAnonymous = prefs.getBool('publish_default_anonymous') ?? false;
+      final bound = await StorageUtil.isHardwareBound();
+      if (mounted) {
+        setState(() {
+          _publicIdentityDefault = !defaultAnonymous;
+          _deviceBound = bound;
+        });
+      }
+      // 未绑定且支持硬件标识时，静默尝试绑定（不覆盖他人账号）
+      if (!bound) {
+        final hw = await StorageUtil.hardwareDeviceBinding();
+        if (hw != null) {
+          final res = await _accountService.bindCurrentDevice(force: false);
+          if (mounted && res['success'] == true) {
+            setState(() => _deviceBound = true);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _togglePublicIdentityDefault(bool value) async {
+    setState(() => _publicIdentityDefault = value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('publish_default_anonymous', !value);
+    } catch (_) {}
+  }
+
+  Future<void> _bindThisDevice() async {
+    if (_bindingDevice) return;
+    setState(() => _bindingDevice = true);
+    try {
+      var res = await _accountService.bindCurrentDevice(force: false);
+      if (!mounted) return;
+      if (res['success'] != true &&
+          (res['status_code'] == 409 ||
+              (res['message']?.toString().contains('已绑定其他') ?? false))) {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('换绑当前设备'),
+            content: const Text('这台设备之前绑定过另一个账号，是否改为绑定当前账号？绑定后卸载重装将直接登录当前账号。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('确认绑定'),
+              ),
+            ],
+          ),
+        );
+        if (confirm != true || !mounted) return;
+        res = await _accountService.bindCurrentDevice(force: true);
+      }
+      if (!mounted) return;
+      if (res['success'] == true) {
+        setState(() => _deviceBound = true);
+        _showMessage('已绑定本机，卸载重装可直接登录');
+      } else {
+        _showMessage(res['message']?.toString() ?? '绑定设备失败，请稍后重试');
+      }
+    } catch (error) {
+      if (mounted) {
+        _showMessage(_extractErrorMessage(error, '绑定设备失败，请稍后重试'));
+      }
+    } finally {
+      if (mounted) setState(() => _bindingDevice = false);
+    }
   }
 
   final _vipService = sl<VIPService>();
@@ -116,12 +200,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String _extractErrorMessage(Object error, String fallback) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map) {
+        final msg = data['message']?.toString().trim();
+        if (msg != null && msg.isNotEmpty) return msg;
+      }
+      return fallback;
+    }
     final raw = error
         .toString()
         .replaceFirst(RegExp(r'^Bad state:\s*'), '')
-        .replaceFirst(RegExp(r'^Exception:\s*'), '');
-    final message = raw.trim();
-    return message.isEmpty ? fallback : message;
+        .replaceFirst(RegExp(r'^Exception:\s*'), '')
+        .trim();
+    if (raw.isEmpty ||
+        raw.contains('DioException') ||
+        raw.contains('SocketException') ||
+        raw.contains('HttpException') ||
+        raw.contains('FormatException')) {
+      return fallback;
+    }
+    return raw;
   }
 
   int? _extractIntField(String key) {
@@ -469,11 +568,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  /// 从相册选取图片并上传为头像，成功后同步到 UserProvider
+  /// 弹出头像来源选择（相册 / 拍照）并上传更新
   Future<void> _pickAndUploadAvatar() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+        final titleColor = AppTheme.adaptiveTitleColor(sheetCtx);
+        final accent =
+            isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+        return Container(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(sheetCtx).padding.bottom + 18,
+          ),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF101C30) : const Color(0xFFFAFBFD),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.photo_library_outlined, color: accent),
+                title: Text('从相册选择头像', style: TextStyle(color: titleColor)),
+                onTap: () => Navigator.pop(sheetCtx, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: Icon(Icons.photo_camera_outlined, color: accent),
+                title: Text('拍照更换头像', style: TextStyle(color: titleColor)),
+                onTap: () => Navigator.pop(sheetCtx, ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (source == null || !mounted) return;
+
     try {
       final XFile? image = await _picker.pickImage(
-        source: ImageSource.gallery,
+        source: source,
         maxWidth: 800,
         maxHeight: 800,
         imageQuality: 85,
@@ -482,9 +620,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (image == null) return;
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('正在上传头像...')),
-      );
+      _showMessage('正在上传头像…');
 
       final file = File(image.path);
       final fileSize = await file.length();
@@ -636,10 +772,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           // 全景开放湖面背景（无卡片倒影空间）
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, horizonRatio: 0.255),
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.255, scene: LakeBackdropStyle.xiaowu),
           ),
 
           // 内容区域
@@ -777,40 +914,67 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      GestureDetector(
-                        onTap: _showEditNicknameDialog,
-                        child: Row(
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF0B172A).withValues(alpha: 0.68)
+                              : const Color(0xFFFAFBFD).withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isDark
+                                ? const Color(0xFFA8CCF0)
+                                    .withValues(alpha: 0.18)
+                                : Colors.white.withValues(alpha: 0.72),
+                            width: 0.85,
+                          ),
+                        ),
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              displayName,
-                              style: TextStyle(
-                                fontSize: 20.5,
-                                fontWeight: FontWeight.w700,
-                                color: titleColor,
-                                letterSpacing: 0.3,
+                            GestureDetector(
+                              onTap: _showEditNicknameDialog,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    displayName,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: titleColor,
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(Icons.edit_outlined,
+                                      size: 14.5, color: subtitleColor),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Icon(Icons.edit_outlined,
-                                size: 15, color: subtitleColor),
+                            const SizedBox(height: 4),
+                            GestureDetector(
+                              onTap: _showEditBioDialog,
+                              child: Text(
+                                bioText,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: subtitleColor,
+                                  fontStyle: _bio == null
+                                      ? FontStyle.italic
+                                      : FontStyle.normal,
+                                ),
+                              ),
+                            ),
                           ],
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      GestureDetector(
-                        onTap: _showEditBioDialog,
-                        child: Text(
-                          bioText,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: subtitleColor,
-                            fontStyle: _bio == null
-                                ? FontStyle.italic
-                                : FontStyle.normal,
-                          ),
                         ),
                       ),
                     ],
@@ -822,8 +986,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   decoration: BoxDecoration(
                     color: isDark
-                        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                        : const Color(0xFFFAFBFD).withValues(alpha: 0.66),
+                        ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                        : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: isDark
@@ -1030,6 +1194,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Row(
                         children: [
                           _buildRowIconBadge(
+                            Icons.person_outline_rounded,
+                            colorScheme.primary,
+                            isDark,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '投石公开网名与头像',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                                color: titleColor,
+                              ),
+                            ),
+                          ),
+                          Switch.adaptive(
+                            value: _publicIdentityDefault,
+                            activeTrackColor: colorScheme.primary,
+                            onChanged: _togglePublicIdentityDefault,
+                          ),
+                        ],
+                      ),
+                    ),
+                    _buildMenuRow(
+                      context,
+                      icon: _deviceBound
+                          ? Icons.verified_user_outlined
+                          : Icons.phonelink_lock_outlined,
+                      iconColor: _deviceBound
+                          ? AppTheme.successColor
+                          : colorScheme.primary,
+                      title: '本机设备绑定',
+                      trailingText: _bindingDevice
+                          ? '绑定中…'
+                          : (_deviceBound ? '已绑定 · 重装直登' : '点击绑定'),
+                      onTap: _bindThisDevice,
+                    ),
+                    _buildMenuRow(
+                      context,
+                      icon: Icons.devices_outlined,
+                      iconColor: colorScheme.primary,
+                      title: '登录设备管理',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const LoginDevicesScreen()),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
+                      child: Row(
+                        children: [
+                          _buildRowIconBadge(
                             isDark
                                 ? Icons.dark_mode_outlined
                                 : Icons.light_mode_outlined,
@@ -1151,18 +1369,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final sheetBg =
             isDark ? const Color(0xFF101C30) : const Color(0xFFFAFBFD);
         final borderColor = isDark
-            ? const Color(0xFF9AC5F0).withValues(alpha: 0.14)
+            ? const Color(0xFF9AC5F0).withValues(alpha: 0.16)
             : const Color(0xFFD5E1ED);
         final current = sheetContext.watch<ThemeProvider>().backdropStyle;
+        final maxSheetHeight = MediaQuery.of(sheetContext).size.height * 0.78;
+        final galleryStyles = LakeBackdropStyle.values
+            .where((s) => s != LakeBackdropStyle.auto)
+            .toList();
 
         return SizedBox(
           width: double.infinity,
           child: Container(
+            constraints: BoxConstraints(maxHeight: maxSheetHeight),
             padding: EdgeInsets.fromLTRB(
               20,
               12,
               20,
-              MediaQuery.of(sheetContext).padding.bottom + 24,
+              MediaQuery.of(sheetContext).padding.bottom + 20,
             ),
             decoration: BoxDecoration(
               color: sheetBg,
@@ -1184,93 +1407,119 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  '选择湖景画卷',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: titleColor,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '四幅宋韵水墨湖景，可随页面流转或固定一境',
-                  style: TextStyle(fontSize: 12.5, color: subtitleColor),
-                ),
                 const SizedBox(height: 16),
-                ...LakeBackdropStyle.values.map((style) {
-                  final selected = current == style;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        themeProvider.setBackdropStyle(style);
+                Row(
+                  children: [
+                    Text(
+                      '湖景画卷 · 十六境',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () {
+                        themeProvider.setBackdropStyle(LakeBackdropStyle.auto);
                         Navigator.pop(sheetContext);
                       },
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? accent.withValues(alpha: isDark ? 0.16 : 0.10)
-                              : (isDark
-                                  ? Colors.white.withValues(alpha: 0.04)
-                                  : const Color(0xFFF0F4F9)),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: selected ? accent : borderColor,
-                            width: selected ? 1.3 : 0.8,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: SizedBox(
-                                width: 46,
-                                height: 46,
-                                child: Image.asset(
-                                  style.assetPath,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) =>
-                                      Container(color: accent),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    style.label,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      color: titleColor,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    style.subtitle,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: subtitleColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (selected)
-                              Icon(Icons.check_circle_rounded,
-                                  size: 20, color: accent),
-                          ],
+                      child: Text(
+                        current == LakeBackdropStyle.auto ? '已随境流转' : '随境流转',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
                         ),
                       ),
                     ),
-                  );
-                }),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 1.48,
+                    ),
+                    itemCount: galleryStyles.length,
+                    itemBuilder: (_, index) {
+                      final style = galleryStyles[index];
+                      final selected = current == style;
+                      return GestureDetector(
+                        onTap: () {
+                          themeProvider.setBackdropStyle(style);
+                          Navigator.pop(sheetContext);
+                        },
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(
+                                style.assetPath,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    Container(color: accent),
+                              ),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.56),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: selected
+                                        ? accent
+                                        : Colors.white.withValues(alpha: 0.35),
+                                    width: selected ? 2.2 : 0.8,
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 10,
+                                right: 10,
+                                bottom: 8,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        style.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    if (selected)
+                                      const Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -1280,18 +1529,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSectionHeader(BuildContext context, String label) {
-    final titleColor = AppTheme.adaptiveTitleColor(context);
-    return Padding(
-      padding: const EdgeInsets.only(left: 6, bottom: 8),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          color: titleColor.withValues(alpha: 0.82),
-          letterSpacing: 1.0,
-        ),
-      ),
+    return AppTheme.sectionLabelPill(
+      context,
+      label,
+      margin: const EdgeInsets.only(bottom: 10),
     );
   }
 
@@ -1310,8 +1551,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark
-            ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-            : const Color(0xFFFAFBFD).withValues(alpha: 0.66),
+            ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+            : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor, width: 0.85),
       ),

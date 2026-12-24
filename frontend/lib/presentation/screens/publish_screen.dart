@@ -4,6 +4,8 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../utils/app_error.dart';
 import '../widgets/water_background.dart';
 import '../widgets/lake_top_dock.dart';
@@ -50,7 +52,34 @@ class _PublishScreenState extends State<PublishScreen> {
   String _selectedType = 'medium';
   String _selectedColor = '#ADA59E';
   MoodType _selectedMood = MoodType.neutral; // 新增：选中的心情
+  bool _isAnonymous = false; // 默认公开网名与头像，可随时一键切回匿名漂流
   bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadIdentityPreference();
+  }
+
+  Future<void> _loadIdentityPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool('publish_default_anonymous');
+      if (mounted && saved != null) {
+        setState(() => _isAnonymous = saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleAnonymousMode() async {
+    HapticFeedback.selectionClick();
+    final next = !_isAnonymous;
+    setState(() => _isAnonymous = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('publish_default_anonymous', next);
+    } catch (_) {}
+  }
   Map<String, double>? _emotionResult;
   String? _topEmotion;
   Timer? _debounceTimer;
@@ -95,8 +124,8 @@ class _PublishScreenState extends State<PublishScreen> {
     final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     final selectedMoodConfig = MoodColors.getConfig(_selectedMood);
     final paperBg = isDark
-        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+        ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
     final paperBorder = isDark
         ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.58);
@@ -168,7 +197,7 @@ class _PublishScreenState extends State<PublishScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                '匿名手笺',
+                                _isAnonymous ? '匿名手笺' : '署名手笺',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -264,17 +293,55 @@ class _PublishScreenState extends State<PublishScreen> {
                                 ),
                               ),
                               const Spacer(),
-                              Icon(
-                                Icons.shield_outlined,
-                                size: 13.5,
-                                color: subtitleColor.withValues(alpha: 0.72),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '匿名漂流',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: subtitleColor.withValues(alpha: 0.78),
+                              GestureDetector(
+                                onTap: _toggleAnonymousMode,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _isAnonymous
+                                        ? (isDark
+                                            ? Colors.white
+                                                .withValues(alpha: 0.08)
+                                            : const Color(0xFFE7EEF6))
+                                        : accent.withValues(
+                                            alpha: isDark ? 0.22 : 0.12),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: _isAnonymous
+                                          ? paperBorder
+                                          : accent.withValues(alpha: 0.35),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _isAnonymous
+                                            ? Icons.shield_outlined
+                                            : Icons.person_outline_rounded,
+                                        size: 13.5,
+                                        color: _isAnonymous
+                                            ? subtitleColor
+                                            : accent,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _isAnonymous ? '匿名漂流' : '公开网名',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: _isAnonymous
+                                              ? subtitleColor
+                                              : accent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -427,18 +494,10 @@ class _PublishScreenState extends State<PublishScreen> {
   }
 
   Widget _buildSectionLabel(BuildContext context, String label) {
-    final titleColor = AppTheme.adaptiveTitleColor(context);
-    return Padding(
-      padding: const EdgeInsets.only(left: 2),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.0,
-          color: titleColor.withValues(alpha: 0.82),
-        ),
-      ),
+    return AppTheme.sectionLabelPill(
+      context,
+      label,
+      margin: EdgeInsets.zero,
     );
   }
 
@@ -635,7 +694,7 @@ class _PublishScreenState extends State<PublishScreen> {
         stoneType: _selectedType,
         stoneColor: _selectedColor,
         moodType: _selectedMood.name,
-        isAnonymous: true,
+        isAnonymous: _isAnonymous,
       );
 
       if (!mounted) return;
@@ -711,8 +770,8 @@ class _PublishScreenState extends State<PublishScreen> {
     final moods = MoodColors.allMoods;
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final paperBg = isDark
-        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+        ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
     final paperBorder = isDark
         ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.58);

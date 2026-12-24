@@ -568,9 +568,10 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         showBack: true,
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songfeng),
           ),
           _isLoading
               ? Center(

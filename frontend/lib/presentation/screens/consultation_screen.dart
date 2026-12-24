@@ -128,9 +128,10 @@ class _ConsultationScreenState extends State<ConsultationScreen>
         showBack: true,
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: <Widget>[
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.yuxie),
           ),
           Column(
             children: <Widget>[
@@ -188,8 +189,8 @@ class _GlassSegmentedSwitcher extends StatelessWidget {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: isDark
-                ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+                ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: borderColor, width: 1),
           ),
@@ -422,8 +423,8 @@ class _DemoBookingTabState extends State<_DemoBookingTab> {
           child: Container(
               decoration: BoxDecoration(
                 color: isDark
-                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                    : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+                    ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: isDark
@@ -556,7 +557,7 @@ class _CounselorOpenRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
             color: isSelected
                 ? (isDark
-                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
+                    ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
                     : Colors.white.withValues(alpha: 0.48))
                 : Colors.transparent,
             border: Border.all(
@@ -681,8 +682,8 @@ class _GlassOptionPill extends StatelessWidget {
             color: selected
                 ? accent
                 : (isDark
-                    ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                    : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
+                    ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                    : const Color(0xFFFAFBFD).withValues(alpha: 0.76)),
             border: Border.all(
               color: selected
                   ? accent
@@ -1023,9 +1024,10 @@ class _DemoConsultationChatScreenState
         ),
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: <Widget>[
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.yuxie),
           ),
           ListView.builder(
             controller: _scrollController,
@@ -1226,8 +1228,8 @@ class _ChatBubble extends StatelessWidget {
                             ? AppTheme.primaryColor.withValues(alpha: 0.92)
                             : AppTheme.primaryColor)
                         : (isDark
-                            ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-                            : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
+                            ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                            : const Color(0xFFFAFBFD).withValues(alpha: 0.76)),
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(20),
                       topRight: const Radius.circular(20),
@@ -1336,8 +1338,8 @@ Widget _buildGlassBadge({
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: isDark
-              ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-              : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+              ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+              : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: isDark

@@ -41,8 +41,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _backgroundsPrecached = true;
       for (final asset in const [
         'assets/images/bg_qinglan.jpg',
-        'assets/images/bg_songyan.jpg',
+        'assets/images/bg_zhuying.jpg',
         'assets/images/bg_muxia.jpg',
+        'assets/images/bg_songyan.jpg',
+        'assets/images/bg_xiaowu.jpg',
         'assets/images/bg_yueying.jpg',
       ]) {
         precacheImage(AssetImage(asset), context);

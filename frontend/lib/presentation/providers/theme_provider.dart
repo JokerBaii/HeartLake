@@ -1,19 +1,30 @@
-// 主题状态管理
+// 主题与十六境宋韵湖景画卷状态管理
 //
-// 持久化用户的亮/暗色偏好到 SharedPreferences，
+// 持久化用户的亮/暗色偏好与湖景画卷选择到 SharedPreferences，
 // 初始化时自动恢复上次选择，切换后立即写入本地存储。
-// 无外部依赖，仅依赖 [SharedPreferences] 做本地持久化。
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 宋韵湖景画卷预设（供各页面随境切换或全局指定）
+/// 十六境宋韵湖景画卷预设（供各页面随境映照，也可全局自选）
 enum LakeBackdropStyle {
-  auto('auto', '随境流转', '按页面氛围自动映照四时湖景'),
+  auto('auto', '随境流转', '按页面自动映照十六境湖景'),
   qinglan('qinglan', '青岚黛山', '远山叠翠，一叶纸舟'),
   songyan('songyan', '烟波竹岸', '竹影垂柳，烟水沙洲'),
   muxia('muxia', '暮岚亭影', '苍松古亭，暮霞沉碧'),
-  yueying('yueying', '霜月墨湖', '星月沉潭，普鲁士墨蓝');
+  yueying('yueying', '霜月墨湖', '星月沉潭，墨蓝夜湖'),
+  zhuying('zhuying', '竹露清晓', '修竹疏柳，晨峰远影'),
+  tingyue('tingyue', '月照孤亭', '星夜孤亭，松影寒波'),
+  liushui('liushui', '烟柳春波', '碧柳含烟，春水初平'),
+  songfeng('songfeng', '苍松听涛', '苍松临岸，靛岚云涛'),
+  qiushui('qiushui', '秋水霜岚', '暖霞秋峰，静水浮舟'),
+  hantan('hantan', '寒潭墨翠', '深竹寒潭，翠墨微雨'),
+  xiaowu('xiaowu', '晓雾远峰', '高云晓雾，晴蓝远岫'),
+  canyang('canyang', '残阳渡口', '暮霞紫岚，松亭晚渡'),
+  yuxie('yuxie', '雨歇青苔', '雨后松亭，翠竹清波'),
+  yunhe('yunhe', '云壑孤亭', '云海叠峦，烟波孤亭'),
+  xinghe('xinghe', '碧落星河', '碧月星河，静夜青潭'),
+  daishan('daishan', '黛山听雨', '黛紫远峰，疏竹细雨');
 
   const LakeBackdropStyle(this.storageKey, this.label, this.subtitle);
 
@@ -21,18 +32,17 @@ enum LakeBackdropStyle {
   final String label;
   final String subtitle;
 
+  /// 是否属于夜境深色画卷
+  bool get isNocturnal =>
+      this == LakeBackdropStyle.yueying ||
+      this == LakeBackdropStyle.tingyue ||
+      this == LakeBackdropStyle.xinghe;
+
   String get assetPath {
-    switch (this) {
-      case LakeBackdropStyle.songyan:
-        return 'assets/images/bg_songyan.jpg';
-      case LakeBackdropStyle.muxia:
-        return 'assets/images/bg_muxia.jpg';
-      case LakeBackdropStyle.yueying:
-        return 'assets/images/bg_yueying.jpg';
-      case LakeBackdropStyle.auto:
-      case LakeBackdropStyle.qinglan:
-        return 'assets/images/bg_qinglan.jpg';
+    if (this == LakeBackdropStyle.auto) {
+      return 'assets/images/bg_qinglan.jpg';
     }
+    return 'assets/images/bg_$storageKey.jpg';
   }
 
   static LakeBackdropStyle fromKey(String? key) {
@@ -43,9 +53,9 @@ enum LakeBackdropStyle {
   }
 }
 
-/// 主题模式与湖景画卷状态管理器，持久化用户的亮/暗色与背景偏好
+/// 主题模式与湖景画卷状态管理器
 class ThemeProvider with ChangeNotifier {
-  ThemeMode _themeMode = ThemeMode.light; // 默认浅色模式
+  ThemeMode _themeMode = ThemeMode.light;
   LakeBackdropStyle _backdropStyle = LakeBackdropStyle.auto;
 
   ThemeMode get themeMode => _themeMode;
@@ -55,7 +65,6 @@ class ThemeProvider with ChangeNotifier {
     _loadThemeMode();
   }
 
-  /// 兼容读取 bool 值
   bool _readBoolCompat(SharedPreferences prefs, String key,
       {bool fallback = false}) {
     final value = prefs.get(key);
@@ -68,7 +77,6 @@ class ThemeProvider with ChangeNotifier {
     return fallback;
   }
 
-  /// 从本地存储加载主题与画卷偏好
   Future<void> _loadThemeMode() async {
     final prefs = await SharedPreferences.getInstance();
     final isDark = _readBoolCompat(prefs, 'isDarkMode');
@@ -78,18 +86,14 @@ class ThemeProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// 切换亮/暗色主题并持久化到本地存储
   Future<void> toggleTheme() async {
     _themeMode =
         _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
-
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isDarkMode', _themeMode == ThemeMode.dark);
-
     notifyListeners();
   }
 
-  /// 切换湖景画卷背景并持久化
   Future<void> setBackdropStyle(LakeBackdropStyle style) async {
     if (_backdropStyle == style) return;
     _backdropStyle = style;

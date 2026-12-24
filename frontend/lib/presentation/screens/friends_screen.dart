@@ -92,6 +92,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       extendBodyBehindAppBar: true,
       appBar: const LakeTopDock(title: '好友'),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
             child: WaterBackground(
@@ -322,36 +323,52 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (friends.isEmpty) {
       return _buildEmptyState(
         icon: Icons.sailing_outlined,
-        title: '湖畔暂未有常伴好友',
-        subtitle: '通过纸船和私聊互动，会在这里渐渐熟络',
+        title: '暂无好友',
+        subtitle: '纸船与私聊会在这里沉淀',
         accent: accent,
         titleColor: titleColor,
         subtitleColor: subtitleColor,
       );
     }
 
-    return Column(
-      children: friends.map((friend) {
-        final canChat = friend['can_chat'] == true;
-        final nickname =
-            (friend['nickname'] ?? friend['nick_name'] ?? '未知旅人').toString();
-        final avatarUrl = friend['avatar_url']?.toString();
-        final lastMsgRaw = friend['last_message']?.toString().trim() ??
-            friend['last_message_content']?.toString().trim() ??
-            '';
-        final intimacyLabel = friend['intimacy_label']?.toString() ?? '温暖连接';
-        final intimacyScore = friend['intimacy_score'];
-        final subtitleText = lastMsgRaw.isNotEmpty
-            ? ChatMediaCodec.previewText(lastMsgRaw)
-            : (intimacyScore is num
-                ? '$intimacyLabel · ${intimacyScore.toStringAsFixed(1)}'
-                : intimacyLabel);
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+            : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFFA8CCF0).withValues(alpha: 0.18)
+              : Colors.white.withValues(alpha: 0.68),
+          width: 0.85,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: friends.asMap().entries.map((entry) {
+          final isLast = entry.key == friends.length - 1;
+          final friend = entry.value;
+          final canChat = friend['can_chat'] == true;
+          final nickname =
+              (friend['nickname'] ?? friend['nick_name'] ?? '未知旅人').toString();
+          final avatarUrl = friend['avatar_url']?.toString();
+          final lastMsgRaw = friend['last_message']?.toString().trim() ??
+              friend['last_message_content']?.toString().trim() ??
+              '';
+          final intimacyLabel = friend['intimacy_label']?.toString() ?? '温暖连接';
+          final intimacyScore = friend['intimacy_score'];
+          final subtitleText = lastMsgRaw.isNotEmpty
+              ? ChatMediaCodec.previewText(lastMsgRaw)
+              : (intimacyScore is num
+                  ? '$intimacyLabel · ${intimacyScore.toStringAsFixed(1)}'
+                  : intimacyLabel);
 
-        return Column(
-          children: [
-            ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          return Column(
+            children: [
+              ListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               leading: _buildAvatar(
                 avatarUrl: avatarUrl,
                 nickname: nickname,
@@ -453,10 +470,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 },
               ),
             ),
-            _buildHairline(isDark, accent),
+            if (!isLast) _buildHairline(isDark, accent),
           ],
         );
       }).toList(),
+      ),
     );
   }
 
@@ -470,76 +488,93 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (tempFriends.isEmpty) {
       return _buildEmptyState(
         icon: Icons.water_drop_outlined,
-        title: '暂无互动相遇的旅人',
-        subtitle: '通过纸船和评论结识的人会暂留在这里',
+        title: '暂无互动相遇',
+        subtitle: '纸船与评论结识的人会暂留于此',
         accent: accent,
         titleColor: titleColor,
         subtitleColor: subtitleColor,
       );
     }
 
-    return Column(
-      children: tempFriends.map((friend) {
-        final name = friend['friend_nickname']?.toString() ?? '匿名旅人';
-        final avatarUrl = friend['avatar_url']?.toString();
-        final friendId = friend['friend_id']?.toString() ?? '';
-        final tempId = friend['temp_friend_id']?.toString() ?? '';
-        return Column(
-          children: [
-            ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-              leading: _buildAvatar(
-                avatarUrl: avatarUrl,
-                nickname: name,
-                isDark: isDark,
-                accent: accent,
-              ),
-              title: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w600,
-                  color: titleColor,
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+            : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFFA8CCF0).withValues(alpha: 0.18)
+              : Colors.white.withValues(alpha: 0.68),
+          width: 0.85,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: tempFriends.asMap().entries.map((entry) {
+          final isLast = entry.key == tempFriends.length - 1;
+          final friend = entry.value;
+          final name = friend['friend_nickname']?.toString() ?? '匿名旅人';
+          final avatarUrl = friend['avatar_url']?.toString();
+          final friendId = friend['friend_id']?.toString() ?? '';
+          final tempId = friend['temp_friend_id']?.toString() ?? '';
+          return Column(
+            children: [
+              ListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                leading: _buildAvatar(
+                  avatarUrl: avatarUrl,
+                  nickname: name,
+                  isDark: isDark,
+                  accent: accent,
                 ),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(
-                  _sourceLabel(friend['source']?.toString()),
-                  style: TextStyle(fontSize: 12.5, color: subtitleColor),
+                title: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
                 ),
-              ),
-              onTap: friendId.isEmpty
-                  ? null
-                  : () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => FriendChatScreen(
-                            friendId: friendId,
-                            friendName: name,
-                            friendAvatar: avatarUrl,
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    _sourceLabel(friend['source']?.toString()),
+                    style: TextStyle(fontSize: 12.5, color: subtitleColor),
+                  ),
+                ),
+                onTap: friendId.isEmpty
+                    ? null
+                    : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => FriendChatScreen(
+                              friendId: friendId,
+                              friendName: name,
+                              friendAvatar: avatarUrl,
+                            ),
                           ),
                         ),
-                      ),
-              trailing: IconButton(
-                tooltip: '移除',
-                icon: Icon(
-                  Icons.person_remove_outlined,
-                  size: 20,
-                  color: subtitleColor,
+                trailing: IconButton(
+                  tooltip: '移除',
+                  icon: Icon(
+                    Icons.person_remove_outlined,
+                    size: 20,
+                    color: subtitleColor,
+                  ),
+                  onPressed: tempId.isEmpty
+                      ? null
+                      : () => _confirmRemoveTempFriend(tempId, name),
                 ),
-                onPressed: tempId.isEmpty
-                    ? null
-                    : () => _confirmRemoveTempFriend(tempId, name),
               ),
-            ),
-            _buildHairline(isDark, accent),
-          ],
-        );
-      }).toList(),
+              if (!isLast) _buildHairline(isDark, accent),
+            ],
+          );
+        }).toList(),
+      ),
     );
   }
 

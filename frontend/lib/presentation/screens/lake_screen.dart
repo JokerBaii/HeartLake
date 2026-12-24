@@ -20,6 +20,7 @@ import 'notification_screen.dart';
 import 'lake_god_chat_screen.dart';
 import '../providers/notification_provider.dart';
 import '../providers/stone_provider.dart';
+import '../providers/theme_provider.dart';
 
 /// 观湖主页面 - 心湖的核心浏览界面
 class LakeScreen extends StatefulWidget {
@@ -186,13 +187,13 @@ class LakeScreenState extends State<LakeScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           Positioned.fill(
             child: WaterBackground(
               showHorizon: true,
               horizonRatio: 0.26,
-              moodTint: activeFilterConfig?.primary,
-            ),
+              moodTint: activeFilterConfig?.primary, scene: LakeBackdropStyle.qinglan),
           ),
           _buildContent(),
           if (_showMoodFilter)

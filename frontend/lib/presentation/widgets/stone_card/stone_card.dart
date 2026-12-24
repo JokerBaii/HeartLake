@@ -281,12 +281,12 @@ class _StoneCardState extends State<StoneCard>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             color: isDark
-                ? const Color(0xFF0E1D33).withValues(alpha: 0.56)
-                : const Color(0xFFFAFBFD).withValues(alpha: 0.62),
+                ? const Color(0xFF0D1B30).withValues(alpha: 0.68)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
             border: Border.all(
               color: isDark
-                  ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.56),
+                  ? const Color(0xFFA8CCF0).withValues(alpha: 0.18)
+                  : Colors.white.withValues(alpha: 0.68),
               width: 0.85,
             ),
           ),

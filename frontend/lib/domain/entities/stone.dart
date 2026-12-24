@@ -22,6 +22,7 @@ class Stone {
   final List<String> tags;
   final DateTime createdAt;
   final String? authorNickname;
+  final String? authorAvatar;
 
   // AI 分析相关字段
   final String?
@@ -57,6 +58,7 @@ class Stone {
     this.tags = const [],
     required this.createdAt,
     this.authorNickname,
+    this.authorAvatar,
     this.moodType,
     this.sentimentScore,
     this.aiTags,
@@ -139,6 +141,10 @@ class Stone {
         authorNickname: _optionalNonEmptyString(authorMap?['nickname']) ??
             _optionalNonEmptyString(normalized['author_name']) ??
             _optionalNonEmptyString(normalized['nickname']),
+        authorAvatar: _optionalNonEmptyString(authorMap?['avatar_url']) ??
+            _optionalNonEmptyString(authorMap?['avatarUrl']) ??
+            _optionalNonEmptyString(normalized['author_avatar']) ??
+            _optionalNonEmptyString(normalized['avatar_url']),
         // AI 分析字段 - 兼容 emotion_score 和 sentiment_score
         moodType: _optionalNonEmptyString(normalized['mood_type']),
         sentimentScore: _parseOptionalDouble(

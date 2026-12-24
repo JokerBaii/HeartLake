@@ -65,9 +65,10 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
         showBack: true,
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, horizonRatio: 0.24, scene: LakeBackdropStyle.qinglan),
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.24, scene: LakeBackdropStyle.yunhe),
           ),
           _isLoading
               ? Center(

@@ -41,6 +41,23 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         voice = VoiceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heartlake/device")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getHardwareId" -> {
+                        try {
+                            val androidId = Settings.Secure.getString(
+                                contentResolver,
+                                Settings.Secure.ANDROID_ID
+                            )
+                            result.success(androidId ?: "")
+                        } catch (e: Exception) {
+                            result.success("")
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heartlake/updates")
             .setMethodCallHandler { call, result ->
                 try {

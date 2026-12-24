@@ -150,9 +150,10 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.yuxie),
           ),
           RefreshIndicator(
             onRefresh: _loadTempFriends,

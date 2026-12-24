@@ -245,8 +245,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
     required Color subtitleColor,
   }) {
     final bg = isDark
-        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-        : const Color(0xFFFAFBFD).withValues(alpha: 0.66);
+        ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
     final border = isDark
         ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.58);
@@ -305,8 +305,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final titleColor = AppTheme.adaptiveTitleColor(context);
     final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final cardBg = isDark
-        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+        ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
     final borderColor = isDark
         ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.58);
@@ -350,10 +350,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
           const SizedBox(height: 6),
           Text(
             errorMessage != null
-                ? '稍后再试，或下拉刷新看看'
-                : (_selectedCategory == 0
-                    ? '有新的涟漪、纸船或好友消息时，会轻声提醒你'
-                    : '这一分类下暂时还没有新消息'),
+                ? '下拉重试'
+                : (_selectedCategory == 0 ? '暂无新消息' : '该分类暂无消息'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -536,8 +534,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final errorMessage = notificationState.errorMessage;
 
     final sheetBg = isDark
-        ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-        : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+        ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+        : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
     final sheetBorder = isDark
         ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.58);
@@ -566,12 +564,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
             child: WaterBackground(
               showHorizon: true,
               horizonRatio: 0.17,
-              scene: LakeBackdropStyle.songyan,
+              scene: LakeBackdropStyle.liushui,
             ),
           ),
           RefreshIndicator(
@@ -598,30 +597,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 ),
                 const SizedBox(height: 14),
                 if (unreadCount > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 10),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 6.5,
-                          height: 6.5,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.sealVermilion,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          '有 $unreadCount 条未读回响',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.adaptiveTitleColor(context)
-                                .withValues(alpha: 0.84),
-                          ),
-                        ),
-                      ],
-                    ),
+                  AppTheme.sectionLabelPill(
+                    context,
+                    '未读 $unreadCount 条',
+                    icon: Icons.circle,
+                    accentColor: AppTheme.sealVermilion,
+                    margin: const EdgeInsets.only(bottom: 10),
                   ),
                 if (isLoading && allNotifications.isEmpty)
                   Padding(

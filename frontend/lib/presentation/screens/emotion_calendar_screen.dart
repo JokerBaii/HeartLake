@@ -255,8 +255,8 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+      ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
@@ -412,9 +412,10 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qiushui),
           ),
           RefreshIndicator(
             onRefresh: _loadEmotionData,
@@ -1298,7 +1299,7 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '从年度视角回看四季心绪节律',
+                      '年度情绪热力图',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: subtitleColor,

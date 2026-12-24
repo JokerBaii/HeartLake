@@ -197,8 +197,8 @@ class _VIPScreenState extends State<VIPScreen>
       isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
 
   Color _glassFill(bool isDark) => isDark
-      ? const Color(0xFF0E1D33).withValues(alpha: 0.58)
-      : const Color(0xFFFAFBFD).withValues(alpha: 0.68);
+      ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+      : const Color(0xFFFAFBFD).withValues(alpha: 0.76);
 
   Color _glassBorder(bool isDark) => isDark
       ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
@@ -257,9 +257,10 @@ class _VIPScreenState extends State<VIPScreen>
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.muxia),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.xinghe),
           ),
           if (_isLoading)
             Center(

@@ -38,6 +38,7 @@ public:
 
   // 设备管理
   ADD_METHOD_TO(AccountController::getLoginDevices, "/api/account/devices", drogon::Get, "heartlake::filters::SecurityAuditFilter");
+  ADD_METHOD_TO(AccountController::bindDevice, "/api/account/bind-device", drogon::Post, "heartlake::filters::SecurityAuditFilter");
   ADD_METHOD_TO(AccountController::removeDevice, "/api/account/devices/{1}", drogon::Delete, "heartlake::filters::SecurityAuditFilter");
   ADD_METHOD_TO(AccountController::getLoginLogs, "/api/account/login-logs", drogon::Get, "heartlake::filters::SecurityAuditFilter");
   ADD_METHOD_TO(AccountController::getSecurityEvents, "/api/account/security-events", drogon::Get, "heartlake::filters::SecurityAuditFilter");
@@ -82,6 +83,10 @@ public:
   /// GET /api/account/devices - 获取当前活跃的登录设备列表
   void getLoginDevices(const HttpRequestPtr &req,
                        std::function<void(const HttpResponsePtr &)> &&callback);
+
+  /// POST /api/account/bind-device - 将当前账号绑定到持久硬件设备凭证（卸载重装可直接登录）
+  void bindDevice(const HttpRequestPtr &req,
+                  std::function<void(const HttpResponsePtr &)> &&callback);
 
   /// DELETE /api/account/devices/{sessionId} - 移除指定登录设备
   void removeDevice(const HttpRequestPtr &req,

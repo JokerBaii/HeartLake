@@ -6,9 +6,14 @@
 // 所有写入操作均通过InputValidator做前置校验，确保只有白名单内的字段
 // 才能提交到后端，防止非法字段注入和XSS攻击。
 
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
+
 import '../../utils/input_validator.dart';
 import '../../utils/app_config.dart';
 import '../../utils/payload_contract.dart';
+import '../../utils/storage_util.dart';
 import 'base_service.dart';
 import 'social_payload_normalizer.dart';
 
@@ -551,19 +556,48 @@ class AccountService extends BaseService {
     };
   }
 
+  String? _detectImageExtension(List<int> bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return 'jpg';
+    }
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'webp';
+    }
+    return null;
+  }
+
+  String _extractDioMessage(DioException e, String fallback) {
+    final data = e.response?.data;
+    if (data is Map) {
+      final msg = data['message']?.toString().trim();
+      if (msg != null && msg.isNotEmpty) return msg;
+    }
+    return fallback;
+  }
+
   /// 上传头像
   ///
-  /// 支持jpg/jpeg/png/webp格式，最大5MB。
-  ///
-  /// [avatarData] 头像数据，可以是File、Uint8List或MultipartFile
-  /// [filename] 文件名，用于格式校验
-  /// [fileSize] 文件大小，用于大小校验
+  /// 支持jpg/jpeg/png/webp格式，最大5MB。自动按文件头魔数校正扩展名，避免手机相册格式不匹配报错。
   Future<Map<String, dynamic>> uploadAvatar(dynamic avatarData,
       {String? filename, int? fileSize}) async {
-    if (filename != null) {
-      InputValidator.validateFileType(
-          filename, const ['jpg', 'jpeg', 'png', 'webp']);
-    }
     if (fileSize != null) {
       InputValidator.validateFileSize(fileSize, maxMB: 5);
     }
@@ -578,8 +612,43 @@ class AccountService extends BaseService {
       );
     }
 
-    final uploadResponse = await client.uploadFile('/media/upload',
-        file: avatarData, filename: filename);
+    var resolvedName = filename?.trim().isNotEmpty == true
+        ? filename!.trim()
+        : 'avatar.jpg';
+    try {
+      List<int>? head;
+      if (avatarData is File) {
+        final raf = await avatarData.open();
+        try {
+          head = await raf.read(16);
+        } finally {
+          await raf.close();
+        }
+      } else if (avatarData is Uint8List) {
+        head = avatarData.length > 16 ? avatarData.sublist(0, 16) : avatarData;
+      }
+      if (head != null) {
+        final detected = _detectImageExtension(head);
+        if (detected != null) {
+          resolvedName = 'avatar.$detected';
+        }
+      }
+    } catch (_) {}
+
+    InputValidator.validateFileType(
+        resolvedName, const ['jpg', 'jpeg', 'png', 'webp']);
+
+    Response uploadResponse;
+    try {
+      uploadResponse = await client.uploadFile(
+        '/media/upload',
+        file: avatarData,
+        filename: resolvedName,
+      );
+    } on DioException catch (e) {
+      throw StateError(_extractDioMessage(e, '头像上传失败，请换一张图片重试'));
+    }
+
     final uploadPayload = uploadResponse.data;
     final avatarUrl = _extractUploadedUrl(uploadPayload);
     final success = uploadResponse.statusCode == 200 &&
@@ -602,6 +671,34 @@ class AccountService extends BaseService {
       '更新头像',
       requiredKeys: const ['avatar_url'],
     );
+  }
+
+  /// 将当前登录账号绑定到本机持久化硬件标识（Android 同签名卸载重装可直接登录）
+  Future<Map<String, dynamic>> bindCurrentDevice({bool force = false}) async {
+    final hw = await StorageUtil.hardwareDeviceBinding();
+    if (hw == null) {
+      return {'success': false, 'message': '当前设备暂不支持硬件自动绑定'};
+    }
+    final response = await post('/account/bind-device', data: {
+      'device_id': hw['device_id'],
+      'device_secret': hw['device_secret'],
+      'force': force,
+    });
+    if (!response.success) {
+      return {
+        'success': false,
+        'status_code': response.code,
+        'message': response.message?.trim().isNotEmpty == true
+            ? response.message
+            : '绑定设备失败，请稍后重试',
+      };
+    }
+    await StorageUtil.saveBinding(hw);
+    return {
+      'success': true,
+      'message': response.message ?? '已绑定当前设备，卸载重装后可直接登录',
+      'data': response.data,
+    };
   }
 
   /// 更新个人资料

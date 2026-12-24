@@ -130,7 +130,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, horizonRatio: 0.34, scene: LakeBackdropStyle.muxia),
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.34, scene: LakeBackdropStyle.canyang),
           ),
           SafeArea(
             child: Column(

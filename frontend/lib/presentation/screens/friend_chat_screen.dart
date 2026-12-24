@@ -678,6 +678,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           return Scaffold(
             backgroundColor: Colors.transparent,
             body: Stack(
+              fit: StackFit.expand,
               children: [
                 GestureDetector(
                   onTap: () => Navigator.pop(context),
@@ -780,9 +781,10 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.songyan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.hantan),
           ),
           Column(
             children: [
@@ -894,7 +896,7 @@ class _FriendChatScreenState extends State<FriendChatScreen>
         decoration: BoxDecoration(
           color: isDark
               ? const Color(0xFF15253B).withValues(alpha: 0.94)
-              : const Color(0xFFFAFBFD).withValues(alpha: 0.68),
+              : const Color(0xFFFAFBFD).withValues(alpha: 0.76),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isDark
@@ -1513,8 +1515,8 @@ class _FriendChatScreenState extends State<FriendChatScreen>
           color: isMe
               ? null
               : (isDark
-                  ? const Color(0xFF0E1D33).withValues(alpha: 0.60)
-                  : const Color(0xFFFAFBFD).withValues(alpha: 0.68)),
+                  ? const Color(0xFF0D1B30).withValues(alpha: 0.70)
+                  : const Color(0xFFFAFBFD).withValues(alpha: 0.76)),
           border: isMe
               ? null
               : Border.all(

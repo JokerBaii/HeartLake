@@ -202,9 +202,10 @@ class _LakeFeedScreenState extends State<LakeFeedScreen> {
         ],
       ),
       body: Stack(
+        fit: StackFit.expand,
         children: [
           const Positioned.fill(
-            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.qinglan),
+            child: WaterBackground(showHorizon: true, scene: LakeBackdropStyle.daishan),
           ),
           stoneProvider.isLoading && stones.isEmpty
               ? Center(

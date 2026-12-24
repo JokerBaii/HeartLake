@@ -25,14 +25,14 @@ class AppTheme {
   static const Color warningColor = Color(0xFFB3762D);
   static const Color errorColor = Color(0xFFB84747);
 
-  // 文本色（亮色：深松烟墨色，半透宣纸叠于深青山水上仍满足 WCAG AA >= 4.5:1）
-  static const Color textPrimary = Color(0xFF132233);
-  static const Color textSecondary = Color(0xFF3E556E);
-  static const Color textTertiary = Color(0xFF5A7088);
+  // 文本色（亮色：高区分度深松烟墨阶，半透宣纸上确保主次层级分明且绝不融入背景）
+  static const Color textPrimary = Color(0xFF0C1A29);
+  static const Color textSecondary = Color(0xFF344B63);
+  static const Color textTertiary = Color(0xFF526B84);
 
-  // 文本色（暗色：清澈月光宣白）
-  static const Color darkTextPrimary = Color(0xFFF0F6FD);
-  static const Color darkTextSecondary = Color(0xFFA6BBD6);
+  // 文本色（暗色：清澈月光宣白，主次灰度拉开层次）
+  static const Color darkTextPrimary = Color(0xFFF4F8FE);
+  static const Color darkTextSecondary = Color(0xFFB3C8E0);
 
   // 湖面业务色
   static const Color lakeSurface = Color(0xFF8BB2D6);
@@ -115,19 +115,71 @@ class AppTheme {
         : textSecondary;
   }
 
-  /// 辅助方法：根据当前主题获取半透宣纸卡片底色（让深邃宋画山水柔和透现）
-  static Color adaptiveCardColor(BuildContext context, {double opacity = 0.68}) {
+  /// 辅助方法：根据当前主题获取半透宣纸卡片底色（兼顾深邃山水透现与高文字对比度）
+  static Color adaptiveCardColor(BuildContext context, {double opacity = 0.76}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final resolvedOpacity = isDark ? (opacity * 0.86).clamp(0.45, 0.88) : opacity;
-    return (isDark ? const Color(0xFF0E1D33) : const Color(0xFFFAFBFD))
+    final resolvedOpacity = isDark ? (opacity * 0.90).clamp(0.54, 0.88) : opacity;
+    return (isDark ? const Color(0xFF0D1B30) : const Color(0xFFFAFBFD))
         .withValues(alpha: resolvedOpacity);
   }
 
   /// 辅助方法：根据当前主题获取精致亮边描边色
   static Color adaptiveBorderColor(BuildContext context) {
     return Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFFA8CCF0).withValues(alpha: 0.16)
-        : Colors.white.withValues(alpha: 0.58);
+        ? const Color(0xFFA8CCF0).withValues(alpha: 0.18)
+        : Colors.white.withValues(alpha: 0.68);
+  }
+
+  /// 辅助方法：给直接浮于水墨背景上的文字提供柔和可读衬底徽章，彻底杜绝文字融入山峰/湖水
+  static Widget sectionLabelPill(
+    BuildContext context,
+    String text, {
+    IconData? icon,
+    Color? accentColor,
+    EdgeInsetsGeometry margin = const EdgeInsets.only(bottom: 10),
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent =
+        accentColor ?? (isDark ? primaryLightColor : primaryColor);
+    return Padding(
+      padding: margin,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4.5),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF0B172A).withValues(alpha: 0.74)
+                : const Color(0xFFFAFBFD).withValues(alpha: 0.80),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFA8CCF0).withValues(alpha: 0.18)
+                  : Colors.white.withValues(alpha: 0.74),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 13.5, color: accent),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                text,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.9,
+                  color: isDark ? darkTextPrimary : textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// 辅助方法：统一明暗双模式立体湖光阴影（亮色双层澄蓝软影，暗色沉静深影）
