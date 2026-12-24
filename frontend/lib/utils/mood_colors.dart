@@ -64,6 +64,27 @@ class MoodColorConfig {
     required this.description,
     required this.icon,
   });
+
+  /// 明暗模式自适应正文/标题色，确保暗色背景下不出现低对比度深色字
+  Color adaptiveTextColor(Brightness brightness) {
+    if (brightness == Brightness.dark) {
+      return const Color(0xFFE6F1F5);
+    }
+    return textColor;
+  }
+
+  /// 明暗模式自适应强调色（暗色下略提亮，亮色下保持沉稳可读）
+  Color adaptiveAccentColor(Brightness brightness) {
+    if (brightness == Brightness.dark) {
+      return Color.lerp(primary, Colors.white, 0.25) ?? primary;
+    }
+    return iconColor;
+  }
+
+  /// 明暗模式自适应柔光底色（用于标签和情绪提示条）
+  Color adaptiveTintColor(Brightness brightness) {
+    return primary.withValues(alpha: brightness == Brightness.dark ? 0.18 : 0.11);
+  }
 }
 
 /// 情绪色彩管理器
@@ -80,126 +101,126 @@ class MoodColors {
 
   MoodColors._();
 
-  /// 情绪色彩映射表
+  /// 情绪色彩映射表（澄澈湖蓝系和谐低饱和色板）
   static const Map<MoodType, MoodColorConfig> _colorConfigs = {
-    // 开心 - 暖橙色系，充满阳光与活力
+    // 开心 - 暖阳杏橙
     MoodType.happy: MoodColorConfig(
-      primary: Color(0xFFFF8A65),
-      gradientStart: Color(0xFFFFF8E1),
-      gradientEnd: Color(0xFFFFE0B2),
-      lakeColor: Color(0xFFFFCC80),
-      rippleColor: Color(0xFFFFAB40),
-      textColor: Color(0xFF5D4037),
-      iconColor: Color(0xFFFF6D00),
-      cardColor: Color(0xFFFFF3E0),
+      primary: Color(0xFFE8925A),
+      gradientStart: Color(0xFFFFF8F2),
+      gradientEnd: Color(0xFFFCE8D8),
+      lakeColor: Color(0xFFF2BE98),
+      rippleColor: Color(0xFFE8925A),
+      textColor: Color(0xFF4A3123),
+      iconColor: Color(0xFFCC723A),
+      cardColor: Color(0xFFFFF7F0),
       name: '开心',
       description: '阳光灿烂的心情',
-      icon: Icons.sentiment_very_satisfied,
+      icon: Icons.wb_sunny_outlined,
     ),
 
-    // 平静 - 淡蓝绿色系，宁静祥和
+    // 平静 - 澄澈湖蓝
     MoodType.calm: MoodColorConfig(
-      primary: Color(0xFF26A69A),
-      gradientStart: Color(0xFFE0F7FA),
-      gradientEnd: Color(0xFFB2DFDB),
-      lakeColor: Color(0xFF80CBC4),
-      rippleColor: Color(0xFF4DB6AC),
-      textColor: Color(0xFF004D40),
-      iconColor: Color(0xFF00897B),
-      cardColor: Color(0xFFE0F2F1),
+      primary: Color(0xFF3B82D6),
+      gradientStart: Color(0xFFF2F7FE),
+      gradientEnd: Color(0xFFDCEBFC),
+      lakeColor: Color(0xFF83B3EE),
+      rippleColor: Color(0xFF3B82D6),
+      textColor: Color(0xFF17365C),
+      iconColor: Color(0xFF2868BA),
+      cardColor: Color(0xFFF0F6FE),
       name: '平静',
       description: '内心安宁',
-      icon: Icons.spa,
+      icon: Icons.water_outlined,
     ),
 
-    // 悲伤 - 深蓝灰色系，静谧沉思
+    // 悲伤 - 雾霭深蓝
     MoodType.sad: MoodColorConfig(
-      primary: Color(0xFF78909C),
-      gradientStart: Color(0xFFCFD8DC),
-      gradientEnd: Color(0xFF90A4AE),
-      lakeColor: Color(0xFF607D8B),
-      rippleColor: Color(0xFF546E7A),
-      textColor: Color(0xFF37474F),
-      iconColor: Color(0xFF455A64),
-      cardColor: Color(0xFFECEFF1),
+      primary: Color(0xFF5B7399),
+      gradientStart: Color(0xFFF1F4F9),
+      gradientEnd: Color(0xFFDDE5F0),
+      lakeColor: Color(0xFF889EBF),
+      rippleColor: Color(0xFF5B7399),
+      textColor: Color(0xFF223148),
+      iconColor: Color(0xFF475F85),
+      cardColor: Color(0xFFF2F5FA),
       name: '悲伤',
       description: '需要温暖的陪伴',
-      icon: Icons.sentiment_dissatisfied,
+      icon: Icons.water_drop_outlined,
     ),
 
-    // 焦虑 - 浅紫色系，带有不安感
+    // 焦虑 - 静谧淡紫
     MoodType.anxious: MoodColorConfig(
-      primary: Color(0xFFBA68C8),
-      gradientStart: Color(0xFFF3E5F5),
-      gradientEnd: Color(0xFFE1BEE7),
-      lakeColor: Color(0xFFCE93D8),
-      rippleColor: Color(0xFFAB47BC),
-      textColor: Color(0xFF4A148C),
-      iconColor: Color(0xFF8E24AA),
-      cardColor: Color(0xFFFCE4EC),
+      primary: Color(0xFF8B7CC8),
+      gradientStart: Color(0xFFF6F4FC),
+      gradientEnd: Color(0xFFE6E1F7),
+      lakeColor: Color(0xFFB0A4E0),
+      rippleColor: Color(0xFF8B7CC8),
+      textColor: Color(0xFF32275C),
+      iconColor: Color(0xFF7060B0),
+      cardColor: Color(0xFFF6F4FC),
       name: '焦虑',
       description: '心中有些许不安',
-      icon: Icons.psychology,
+      icon: Icons.air_rounded,
     ),
 
-    // 愤怒 - 暗红色系，压抑的火焰
+    // 愤怒 - 柔珊瑚红
     MoodType.angry: MoodColorConfig(
-      primary: Color(0xFFE57373),
-      gradientStart: Color(0xFFFFEBEE),
-      gradientEnd: Color(0xFFFFCDD2),
-      lakeColor: Color(0xFFEF9A9A),
-      rippleColor: Color(0xFFEF5350),
-      textColor: Color(0xFFB71C1C),
-      iconColor: Color(0xFFD32F2F),
-      cardColor: Color(0xFFFFF5F5),
+      primary: Color(0xFFD46A6A),
+      gradientStart: Color(0xFFFDF4F4),
+      gradientEnd: Color(0xFFF6DEDE),
+      lakeColor: Color(0xFFE39999),
+      rippleColor: Color(0xFFD46A6A),
+      textColor: Color(0xFF592222),
+      iconColor: Color(0xFFB84E4E),
+      cardColor: Color(0xFFFDF4F4),
       name: '愤怒',
       description: '需要释放的情绪',
-      icon: Icons.sentiment_very_dissatisfied,
+      icon: Icons.local_fire_department_outlined,
     ),
 
-    // 惊喜 - 金黄色系，闪耀的光芒
+    // 惊喜 - 晨光暖金
     MoodType.surprised: MoodColorConfig(
-      primary: Color(0xFFFFD54F),
-      gradientStart: Color(0xFFFFFDE7),
-      gradientEnd: Color(0xFFFFF9C4),
-      lakeColor: Color(0xFFFFEB3B),
-      rippleColor: Color(0xFFFFC107),
-      textColor: Color(0xFFF57F17),
-      iconColor: Color(0xFFFFB300),
-      cardColor: Color(0xFFFFFBE8),
+      primary: Color(0xFFDFA442),
+      gradientStart: Color(0xFFFFFAF0),
+      gradientEnd: Color(0xFFF9ECCC),
+      lakeColor: Color(0xFFECC57A),
+      rippleColor: Color(0xFFDFA442),
+      textColor: Color(0xFF523C10),
+      iconColor: Color(0xFFC08624),
+      cardColor: Color(0xFFFFFAF0),
       name: '惊喜',
       description: '意外的喜悦',
-      icon: Icons.celebration,
+      icon: Icons.auto_awesome_outlined,
     ),
 
-    // 迷茫 - 淡紫蓝色系，朦胧的雾气
+    // 迷茫 - 浅靛蓝
     MoodType.confused: MoodColorConfig(
-      primary: Color(0xFF9FA8DA),
-      gradientStart: Color(0xFFE8EAF6),
-      gradientEnd: Color(0xFFC5CAE9),
-      lakeColor: Color(0xFF7986CB),
-      rippleColor: Color(0xFF5C6BC0),
-      textColor: Color(0xFF283593),
-      iconColor: Color(0xFF3949AB),
-      cardColor: Color(0xFFF0F1F8),
+      primary: Color(0xFF6C82B5),
+      gradientStart: Color(0xFFF3F5FA),
+      gradientEnd: Color(0xFFE0E6F3),
+      lakeColor: Color(0xFF94A7D1),
+      rippleColor: Color(0xFF6C82B5),
+      textColor: Color(0xFF243154),
+      iconColor: Color(0xFF53699E),
+      cardColor: Color(0xFFF3F5FA),
       name: '迷茫',
       description: '寻找方向中',
-      icon: Icons.help_outline,
+      icon: Icons.cloud_outlined,
     ),
 
-    // 中性 - 标准蓝色系
+    // 中性 - 晴空浅蓝
     MoodType.neutral: MoodColorConfig(
-      primary: Color(0xFF64B5F6),
-      gradientStart: Color(0xFFFFFDF5),
-      gradientEnd: Color(0xFFE3F2FD),
-      lakeColor: Color(0xFF42A5F5),
-      rippleColor: Color(0xFF2196F3),
-      textColor: Color(0xFF1565C0),
-      iconColor: Color(0xFF1976D2),
-      cardColor: Color(0xFFF5F9FF),
+      primary: Color(0xFF5694E8),
+      gradientStart: Color(0xFFF5F8FC),
+      gradientEnd: Color(0xFFE4EFFC),
+      lakeColor: Color(0xFF8AB8F2),
+      rippleColor: Color(0xFF5694E8),
+      textColor: Color(0xFF1D3961),
+      iconColor: Color(0xFF3A79CC),
+      cardColor: Color(0xFFF2F7FE),
       name: '中性',
       description: '平常的一天',
-      icon: Icons.sentiment_neutral,
+      icon: Icons.blur_circular_rounded,
     ),
   };
 

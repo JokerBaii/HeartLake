@@ -77,6 +77,15 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
       return widget.child;
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final resolvedBase = widget.baseColor == const Color(0xFFE0E0E0) && isDark
+        ? const Color(0xFF1C3346)
+        : widget.baseColor;
+    final resolvedHighlight =
+        widget.highlightColor == const Color(0xFFF5F5F5) && isDark
+            ? const Color(0xFF28465E)
+            : widget.highlightColor;
+
     return AnimatedBuilder(
       animation: _animation,
       builder: (context, child) {
@@ -86,9 +95,9 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
               colors: [
-                widget.baseColor,
-                widget.highlightColor,
-                widget.baseColor,
+                resolvedBase,
+                resolvedHighlight,
+                resolvedBase,
               ],
               stops: [
                 math.max(0.0, _animation.value - 0.3),
@@ -120,19 +129,16 @@ class StoneCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final placeholderColor =
+        isDark ? const Color(0xFF243D52) : const Color(0xFFE1ECEC);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.adaptiveCardColor(context, opacity: 0.90),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
       ),
       child: ShimmerLoading(
         child: Column(
@@ -146,8 +152,8 @@ class StoneCardSkeleton extends StatelessWidget {
                   Container(
                     width: 40,
                     height: 40,
-                    decoration: const BoxDecoration(
-                      color: Colors.grey,
+                    decoration: BoxDecoration(
+                      color: placeholderColor,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -161,7 +167,7 @@ class StoneCardSkeleton extends StatelessWidget {
                           width: 100,
                           height: 14,
                           decoration: BoxDecoration(
-                            color: Colors.grey,
+                            color: placeholderColor,
                             borderRadius: BorderRadius.circular(7),
                           ),
                         ),
@@ -170,7 +176,7 @@ class StoneCardSkeleton extends StatelessWidget {
                           width: 60,
                           height: 12,
                           decoration: BoxDecoration(
-                            color: Colors.grey,
+                            color: placeholderColor,
                             borderRadius: BorderRadius.circular(6),
                           ),
                         ),
@@ -182,7 +188,7 @@ class StoneCardSkeleton extends StatelessWidget {
                     width: 60,
                     height: 24,
                     decoration: BoxDecoration(
-                      color: Colors.grey,
+                      color: placeholderColor,
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
@@ -197,7 +203,7 @@ class StoneCardSkeleton extends StatelessWidget {
                 width: double.infinity,
                 height: 16,
                 decoration: BoxDecoration(
-                  color: Colors.grey,
+                  color: placeholderColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
@@ -206,7 +212,7 @@ class StoneCardSkeleton extends StatelessWidget {
                 width: MediaQuery.of(context).size.width * 0.7,
                 height: 16,
                 decoration: BoxDecoration(
-                  color: Colors.grey,
+                  color: placeholderColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
@@ -215,7 +221,7 @@ class StoneCardSkeleton extends StatelessWidget {
                 width: MediaQuery.of(context).size.width * 0.5,
                 height: 16,
                 decoration: BoxDecoration(
-                  color: Colors.grey,
+                  color: placeholderColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
@@ -232,7 +238,7 @@ class StoneCardSkeleton extends StatelessWidget {
                     width: 80,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: Colors.grey,
+                      color: placeholderColor,
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
@@ -242,7 +248,7 @@ class StoneCardSkeleton extends StatelessWidget {
                     width: 80,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: Colors.grey,
+                      color: placeholderColor,
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
@@ -251,8 +257,8 @@ class StoneCardSkeleton extends StatelessWidget {
                   Container(
                     width: 32,
                     height: 32,
-                    decoration: const BoxDecoration(
-                      color: Colors.grey,
+                    decoration: BoxDecoration(
+                      color: placeholderColor,
                       shape: BoxShape.circle,
                     ),
                   ),

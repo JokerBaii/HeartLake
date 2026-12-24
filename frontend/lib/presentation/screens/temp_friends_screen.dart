@@ -1,8 +1,13 @@
+// 互动联系人界面
+//
+// 展示通过纸船、评论或私聊认识的临时互动联系人，采用开放水面与液态玻璃顶栏设计。
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../providers/friend_provider.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
 
@@ -15,6 +20,7 @@ class TempFriendsScreen extends StatefulWidget {
 
 class _TempFriendsScreenState extends State<TempFriendsScreen> {
   bool _isLoading = true;
+
   @override
   void initState() {
     super.initState();
@@ -33,9 +39,7 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
       if (!mounted) return;
 
       setState(() => _isLoading = false);
-      if (result['success'] == true) {
-        return;
-      }
+      if (result['success'] == true) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -52,13 +56,12 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
     }
   }
 
-  /// 确认后移除互动联系人关系
   Future<void> _deleteTempFriend(String tempFriendId, String friendName) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('移除互动联系人'),
-        content: Text('确定要移除互动联系人 $friendName 吗？'),
+        content: Text('确定要移除 $friendName 吗？'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -81,8 +84,12 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(result['success'] ? '移除成功' : result['message']),
-              backgroundColor: result['success']
+              content: Text(
+                result['success'] == true
+                    ? '已移除'
+                    : (result['message']?.toString() ?? '操作失败'),
+              ),
+              backgroundColor: result['success'] == true
                   ? AppTheme.successColor
                   : AppTheme.errorColor,
             ),
@@ -97,8 +104,9 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('操作失败，请稍后再试'),
-                backgroundColor: AppTheme.errorColor),
+              content: Text('操作失败，请稍后再试'),
+              backgroundColor: AppTheme.errorColor,
+            ),
           );
         }
       }
@@ -108,27 +116,26 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     final tempFriends = context.watch<FriendProvider>().tempFriends;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('互动联系人',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Colors.white,
+      appBar: LakeTopDock(
+        title: '互动联系人',
+        showBack: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.info_outline),
+          LakeDockActionButton(
+            icon: Icons.info_outline_rounded,
+            tooltip: '说明',
             onPressed: () {
               showDialog(
                 context: context,
                 builder: (context) => AlertDialog(
-                  title: const Text('关于互动联系人'),
-                  content: const Text(
-                    '通过纸船认识的人会保留在这里。点头像聊天，点右侧按钮移除。',
-                  ),
+                  title: const Text('互动联系人'),
+                  content: const Text('通过纸船与涟漪相遇的人会暂留在这里，点击即可私聊。'),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
@@ -143,18 +150,19 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
       ),
       body: Stack(
         children: [
-          // 动态水面背景
-          const Positioned.fill(child: WaterBackground()),
-
-          // 内容区域
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
           RefreshIndicator(
             onRefresh: _loadTempFriends,
-            color: isDark ? AppTheme.primaryLightColor : Colors.blue[900],
+            color: accent,
             backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
             child: ListView.builder(
               padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + kToolbarHeight + 16,
-                bottom: 20,
+                top: MediaQuery.of(context).padding.top +
+                    kLakeTopDockHeight +
+                    14,
+                bottom: 32,
                 left: 16,
                 right: 16,
               ),
@@ -162,70 +170,132 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
               itemCount:
                   _isLoading || tempFriends.isEmpty ? 1 : tempFriends.length,
               itemBuilder: (context, index) {
-                // 加载中状态
                 if (_isLoading) {
-                  return const Center(
+                  return Center(
                     child: Padding(
-                      padding: EdgeInsets.all(40),
-                      child: CircularProgressIndicator(color: Colors.white),
+                      padding: const EdgeInsets.only(top: 100),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: accent,
+                      ),
                     ),
                   );
                 }
 
-                // 空状态
                 if (tempFriends.isEmpty) {
                   return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const SizedBox(height: 40),
-                        Icon(
-                          Icons.people_outline,
-                          size: 80,
-                          color: Colors.white.withValues(alpha: 0.5),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          '还没有互动联系人',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.white.withValues(alpha: 0.9),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 110),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.sailing_outlined,
+                            size: 46,
+                            color: accent.withValues(alpha: 0.65),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '通过纸船认识的人会出现在这里',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.white.withValues(alpha: 0.7),
+                          const SizedBox(height: 14),
+                          Text(
+                            '还没有互动联系人',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: titleColor,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          Text(
+                            '通过纸船相遇的旅人会留在这里',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: subtitleColor,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 }
 
                 final friend = tempFriends[index];
-                final name = friend['friend_nickname']?.toString() ?? '匿名用户';
-                return Card(
-                    child: ListTile(
-                  leading:
-                      const CircleAvatar(child: Icon(Icons.person_outline)),
-                  title:
-                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(_getSourceText(friend['source'])),
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
+                final name = friend['friend_nickname']?.toString() ?? '匿名旅人';
+                final initial =
+                    name.isNotEmpty ? name.substring(0, 1) : '湖';
+                return Column(
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 8),
+                      leading: CircleAvatar(
+                        radius: 22,
+                        backgroundColor: accent.withValues(
+                            alpha: isDark ? 0.22 : 0.14),
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          _getSourceText(friend['source']?.toString()),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: subtitleColor,
+                          ),
+                        ),
+                      ),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
                           builder: (_) => FriendChatScreen(
-                              friendId: friend['friend_id'],
-                              friendName: name))),
-                  trailing: IconButton(
-                      tooltip: '移除联系人',
-                      icon: const Icon(Icons.person_remove_outlined),
-                      onPressed: () =>
-                          _deleteTempFriend(friend['temp_friend_id'], name)),
-                ));
+                            friendId: friend['friend_id'].toString(),
+                            friendName: name,
+                          ),
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: '移除联系人',
+                        icon: Icon(
+                          Icons.person_remove_outlined,
+                          color: subtitleColor,
+                          size: 20,
+                        ),
+                        onPressed: () => _deleteTempFriend(
+                          friend['temp_friend_id'].toString(),
+                          name,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.transparent,
+                            accent.withValues(alpha: isDark ? 0.16 : 0.14),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
               },
             ),
           ),
@@ -234,7 +304,6 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
     );
   }
 
-  /// 将互动来源标识转为中文显示文本
   String _getSourceText(String? source) {
     switch (source) {
       case 'comment':
@@ -242,9 +311,9 @@ class _TempFriendsScreenState extends State<TempFriendsScreen> {
       case 'boat':
         return '纸船互动';
       case 'chat':
-        return '聊天';
+        return '私聊相识';
       default:
-        return '未知';
+        return '湖畔相遇';
     }
   }
 }

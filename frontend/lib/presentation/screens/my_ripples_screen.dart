@@ -7,7 +7,9 @@
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/stone_card/stone_card.dart';
+import '../widgets/water_background.dart';
 import '../../data/datasources/interaction_service.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
@@ -228,157 +230,272 @@ class _MyRipplesScreenState extends State<MyRipplesScreen> {
     }
   }
 
+  Widget _buildEmptyState(
+    BuildContext context, {
+    required bool isDark,
+    required double topPadding,
+    required double bottomPadding,
+  }) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(24, topPadding, 24, bottomPadding),
+      children: [
+        SizedBox(
+          height: MediaQuery.of(context).size.height * 0.62,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: glassFill,
+                    border: Border.all(color: glassBorder, width: 1),
+                  ),
+                  child: Icon(
+                    Icons.waves_rounded,
+                    size: 32,
+                    color: accent.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '尚无涟漪',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '为共鸣的心石泛起第一圈水波',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: subtitleColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final mediaPadding = MediaQuery.of(context).padding;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
+    final bottomClearance = mediaPadding.bottom + 24;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('我的涟漪'),
-        centerTitle: true,
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '我的涟漪',
+        showBack: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新',
             onPressed: _loadMyRipples,
           ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              isDark ? AppTheme.nightDeep : const Color(0xFFF0F8FF),
-              isDark ? AppTheme.nightSurface : const Color(0xFFE8F0FA)
-            ],
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
           ),
-        ),
-        child: RefreshIndicator(
-          onRefresh: _loadMyRipples,
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : _ripples.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.7,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.waves,
-                                  size: 80,
-                                  color: isDark
-                                      ? Colors.white24
-                                      : Colors.grey[300],
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  '还没有涟漪，你的声音会被听见',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: isDark
-                                        ? AppTheme.darkTextSecondary
-                                        : Colors.grey[600],
-                                  ),
-                                ),
-                              ],
+          RefreshIndicator(
+            onRefresh: _loadMyRipples,
+            edgeOffset: mediaPadding.top + kLakeTopDockHeight,
+            color: accent,
+            backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
+            child: _isLoading && _ripples.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: topClearance * 0.5),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: accent,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '正在寻回湖面的涟漪...',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: subtitleColor,
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _ripples.isEmpty
+                    ? _buildEmptyState(
+                        context,
+                        isDark: isDark,
+                        topPadding: topClearance,
+                        bottomPadding: bottomClearance,
+                      )
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          topClearance,
+                          16,
+                          bottomClearance,
                         ),
-                      ],
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _ripples.length,
-                      itemBuilder: (context, index) {
-                        final rippleId =
-                            _ripplesData[index]['ripple_id']?.toString() ?? '';
-                        return Dismissible(
-                          key: Key(rippleId),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            decoration: BoxDecoration(
-                              color: Colors.red,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: const Icon(Icons.undo, color: Colors.white),
-                          ),
-                          confirmDismiss: (direction) async {
-                            return await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('取消涟漪'),
-                                content: const Text('确定要取消这个涟漪吗？'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('取消'),
+                        itemCount: _ripples.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                              child: Text(
+                                '共 ${_ripples.length} 次共鸣 · 左滑可取消涟漪',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: subtitleColor,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            );
+                          }
+                          final itemIndex = index - 1;
+                          final rippleId = _ripplesData[itemIndex]['ripple_id']
+                                  ?.toString() ??
+                              '';
+                          return Dismissible(
+                            key: Key(rippleId),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 20),
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppTheme.errorColor.withValues(
+                                  alpha: isDark ? 0.28 : 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.undo_rounded,
+                                    color: isDark
+                                        ? const Color(0xFFFCA5A5)
+                                        : AppTheme.errorColor,
+                                    size: 20,
                                   ),
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    style: TextButton.styleFrom(
-                                        foregroundColor: Colors.red),
-                                    child: const Text('确定'),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '取消',
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? const Color(0xFFFCA5A5)
+                                          : AppTheme.errorColor,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13.5,
+                                    ),
                                   ),
                                 ],
                               ),
-                            );
-                          },
-                          onDismissed: (direction) async {
-                            // 保存备份用于回滚
-                            final removedData =
-                                Map<String, dynamic>.from(_ripplesData[index]);
-                            final removedStone = _ripples[index];
-                            final removedIndex = index;
-                            setState(() {
-                              _removeRippleById(rippleId);
-                            });
-                            try {
-                              final result =
-                                  await _interactionService.deleteRipple(
-                                rippleId,
+                            ),
+                            confirmDismiss: (direction) async {
+                              return await showDialog<bool>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: const Text('取消涟漪'),
+                                  content: const Text('确定要取消这个涟漪吗？'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(context, false),
+                                      child: const Text('取消'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(context, true),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppTheme.errorColor,
+                                      ),
+                                      child: const Text('确定'),
+                                    ),
+                                  ],
+                                ),
                               );
-                              if (!context.mounted) return;
-                              if (result['success'] != true) {
-                                throw Exception(result['message'] ?? '删除失败');
-                              }
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('涟漪已取消')),
+                            },
+                            onDismissed: (direction) async {
+                              // 保存备份用于回滚
+                              final removedData = Map<String, dynamic>.from(
+                                _ripplesData[itemIndex],
                               );
-                            } catch (e) {
-                              // API 失败时回滚
-                              reportAppError(
-                                e,
-                                StackTrace.current,
-                                'MyRipplesScreen.deleteRipple',
-                              );
-                              if (!context.mounted) return;
+                              final removedStone = _ripples[itemIndex];
+                              final removedIndex = itemIndex;
                               setState(() {
-                                _insertRippleAt(
-                                  removedIndex,
-                                  removedData,
-                                  removedStone,
-                                );
+                                _removeRippleById(rippleId);
                               });
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('删除失败，请重试')),
-                              );
-                            }
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: StoneCard(stone: _ripples[index]),
-                          ),
-                        );
-                      },
-                    ),
-        ),
+                              try {
+                                final result =
+                                    await _interactionService.deleteRipple(
+                                  rippleId,
+                                );
+                                if (!context.mounted) return;
+                                if (result['success'] != true) {
+                                  throw Exception(
+                                    result['message'] ?? '删除失败',
+                                  );
+                                }
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('涟漪已取消')),
+                                );
+                              } catch (e) {
+                                // API 失败时回滚
+                                reportAppError(
+                                  e,
+                                  StackTrace.current,
+                                  'MyRipplesScreen.deleteRipple',
+                                );
+                                if (!context.mounted) return;
+                                setState(() {
+                                  _insertRippleAt(
+                                    removedIndex,
+                                    removedData,
+                                    removedStone,
+                                  );
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('删除失败，请重试')),
+                                );
+                              }
+                            },
+                            child: StoneCard(stone: _ripples[itemIndex]),
+                          );
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }

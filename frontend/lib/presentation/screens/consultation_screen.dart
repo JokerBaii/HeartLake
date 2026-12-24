@@ -1,10 +1,15 @@
-// 心理咨询预约演示页
+// 心理咨询预约与陪伴演示页
 //
-// 该页面仅用于前端展示与联调，不连接真实预约或咨询链路。
+// 采用「澄澈湖蓝 + Apple HIG Liquid Glass + 无卡片开放水面」设计语言。
+// 该页面仅用于本地展示与交互体验，不连接真实预约或后台链路。
+
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../../utils/app_theme.dart';
-import '../widgets/atmospheric_background.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 
 const List<String> _demoSlots = <String>[
   '09:30',
@@ -15,34 +20,31 @@ const List<String> _demoSlots = <String>[
 ];
 
 const List<String> _autoReplies = <String>[
-  '我已经收到你的预约意向了。正式接入前，这里先用演示回复帮你确认页面状态。',
-  '你可以继续补充近况、作息或触发情绪的场景，这些内容目前只会停留在本地预览。',
-  '如果后续需要恢复真实链路，这个版面可以直接替换成正式的预约与咨询流程。',
+  '已收到你的预约意向。当前为本地预览模式，你的文字只停留在当前页面。',
+  '可以慢慢补充最近的作息、压力来源，或此刻最想放下的念头。',
+  '这里保留了完整的对话节奏，后续接入真实服务时可直接无缝衔接。',
 ];
 
 const List<_DemoCounselor> _demoCounselors = <_DemoCounselor>[
   _DemoCounselor(
     name: '林雾',
     title: '情绪减压顾问',
-    focus: '适合最近疲惫、失眠、节奏被打乱的人',
+    focus: '适合疲惫、失眠、生活节奏被打乱的时刻',
     shift: '上午与夜间',
-    accent: Color(0xFF73B7FF),
-    icon: Icons.air,
+    icon: Icons.air_rounded,
   ),
   _DemoCounselor(
     name: '安屿',
     title: '关系沟通陪伴师',
-    focus: '适合关系拉扯、表达困难、反复内耗的人',
+    focus: '适合关系拉扯、难以表达或反复内耗的时刻',
     shift: '下午与晚间',
-    accent: Color(0xFF5FD3BC),
-    icon: Icons.waves,
+    icon: Icons.waves_rounded,
   ),
   _DemoCounselor(
     name: '知夏',
-    title: '学业与压力支持',
-    focus: '适合学业压力、工作焦虑、目标失衡的人',
+    title: '压力与节奏支持',
+    focus: '适合学业工作压力、焦虑或目标失衡的时刻',
     shift: '工作日晚间',
-    accent: Color(0xFFFFB26B),
     icon: Icons.wb_sunny_outlined,
   ),
 ];
@@ -99,7 +101,7 @@ class _ConsultationScreenState extends State<ConsultationScreen>
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(content: Text('演示预约已保存到本地预览，不会提交到后台')),
+        const SnackBar(content: Text('预约已保存在本地预览，不会提交至后台')),
       );
   }
 
@@ -114,49 +116,132 @@ class _ConsultationScreenState extends State<ConsultationScreen>
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text(
-          '心理咨询',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: Colors.white,
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          tabs: const <Widget>[
-            Tab(text: '预约演示'),
-            Tab(text: '会话预览'),
-          ],
-        ),
+      backgroundColor: Colors.transparent,
+      appBar: const LakeTopDock(
+        title: '心理咨询',
+        showBack: true,
       ),
       body: Stack(
         children: <Widget>[
           const Positioned.fill(
-            child: AtmosphericBackground(
-              enableParticles: true,
-              particleCount: 14,
-              child: SizedBox.expand(),
-            ),
+            child: WaterBackground(showHorizon: false),
           ),
-          TabBarView(
-            controller: _tabController,
+          Column(
             children: <Widget>[
-              _DemoBookingTab(onCreateSession: _savePreviewSession),
-              _DemoSessionTab(
-                sessions: _sessions,
-                onOpenSession: _openSession,
+              SizedBox(height: topInset),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _GlassSegmentedSwitcher(
+                  controller: _tabController,
+                  labels: const <String>['预约咨询', '我的预约'],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: <Widget>[
+                    _DemoBookingTab(onCreateSession: _savePreviewSession),
+                    _DemoSessionTab(
+                      sessions: _sessions,
+                      onOpenSession: _openSession,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 悬浮感液态玻璃分段切换胶囊
+class _GlassSegmentedSwitcher extends StatelessWidget {
+  const _GlassSegmentedSwitcher({
+    required this.controller,
+    required this.labels,
+  });
+
+  final TabController controller;
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final borderColor = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                : Colors.white.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: TabBar(
+            controller: controller,
+            dividerColor: Colors.transparent,
+            indicatorSize: TabBarIndicatorSize.tab,
+            splashBorderRadius: BorderRadius.circular(18),
+            indicator: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isDark
+                    ? <Color>[
+                        AppTheme.primaryLightColor.withValues(alpha: 0.28),
+                        AppTheme.primaryColor.withValues(alpha: 0.40),
+                      ]
+                    : const <Color>[
+                        Color(0xFF3B82E0),
+                        AppTheme.primaryColor,
+                      ],
+              ),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark
+                    ? AppTheme.primaryLightColor.withValues(alpha: 0.32)
+                    : Colors.white.withValues(alpha: 0.28),
+                width: 0.8,
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: (isDark ? Colors.black : AppTheme.primaryColor)
+                      .withValues(alpha: isDark ? 0.28 : 0.22),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            labelColor: isDark ? AppTheme.darkTextPrimary : Colors.white,
+            unselectedLabelColor: subtitleColor,
+            labelStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+            tabs: labels.map((String label) => Tab(text: label)).toList(),
+          ),
+        ),
       ),
     );
   }
@@ -193,7 +278,7 @@ class _DemoBookingTabState extends State<_DemoBookingTab> {
       counselor: counselor,
       scheduledAt: _demoDayAt(_selectedDayOffset, _selectedSlot),
       statusLabel: '待确认',
-      preview: note.isEmpty ? '想先预约一个时段，聊聊${counselor.focus}。' : note,
+      preview: note.isEmpty ? '想先预约一个时段，聊聊最近的状态。' : note,
       sourceLabel: '本地草稿',
     );
     widget.onCreateSession(session);
@@ -202,330 +287,427 @@ class _DemoBookingTabState extends State<_DemoBookingTab> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final topPadding = MediaQuery.of(context).padding.top + kToolbarHeight + 60;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final selectedCounselor = _demoCounselors[_selectedCounselorIndex];
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return ListView(
-      padding: EdgeInsets.only(
-        top: topPadding,
-        left: 16,
-        right: 16,
-        bottom: 24,
-      ),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 28),
       children: <Widget>[
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
-              colors: <Color>[
-                Color(0xFF25557D),
-                Color(0xFF184062),
-                Color(0xFF102D46),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+        // 开放水面标题区
+        Row(
+          children: <Widget>[
+            _buildGlassBadge(
+              context: context,
+              icon: Icons.spa_outlined,
+              label: '本地预览 · 隐私仅存本机',
             ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 28,
-                offset: const Offset(0, 18),
-              ),
-            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '放慢呼吸，预约一段安静倾听',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: titleColor,
+            height: 1.3,
+            letterSpacing: 0.3,
           ),
-          child: Column(
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '选择贴近此刻状态的陪伴方向与时段，随时体验预约与对话节奏。',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.55,
+            color: subtitleColor,
+          ),
+        ),
+        const SizedBox(height: 20),
+        _buildWaterHairline(isDark),
+        const SizedBox(height: 20),
+
+        // 陪伴师选择（无卡片开放行）
+        _buildEditorialSectionHeader(
+          context: context,
+          icon: Icons.water_drop_outlined,
+          title: '选择陪伴方向',
+        ),
+        const SizedBox(height: 10),
+        ...List<Widget>.generate(_demoCounselors.length, (int index) {
+          final counselor = _demoCounselors[index];
+          final isSelected = index == _selectedCounselorIndex;
+          return Column(
+            children: <Widget>[
+              _CounselorOpenRow(
+                counselor: counselor,
+                isSelected: isSelected,
+                onTap: () {
+                  setState(() {
+                    _selectedCounselorIndex = index;
+                  });
+                },
+              ),
+              if (index < _demoCounselors.length - 1)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: _buildWaterHairline(isDark),
+                ),
+            ],
+          );
+        }),
+        const SizedBox(height: 22),
+        _buildWaterHairline(isDark),
+        const SizedBox(height: 20),
+
+        // 日期与时段选择
+        _buildEditorialSectionHeader(
+          context: context,
+          icon: Icons.schedule_rounded,
+          title: '预约时段',
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 44,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: 5,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (BuildContext context, int index) {
+              final offset = index + 1;
+              final isSelected = offset == _selectedDayOffset;
+              return _GlassOptionPill(
+                label: _formatDayChip(offset),
+                selected: isSelected,
+                onTap: () {
+                  setState(() {
+                    _selectedDayOffset = offset;
+                  });
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _demoSlots.map((String slot) {
+            return _GlassOptionPill(
+              label: slot,
+              selected: slot == _selectedSlot,
+              onTap: () {
+                setState(() {
+                  _selectedSlot = slot;
+                });
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 22),
+        _buildWaterHairline(isDark),
+        const SizedBox(height: 20),
+
+        // 留言输入
+        _buildEditorialSectionHeader(
+          context: context,
+          icon: Icons.edit_note_rounded,
+          title: '想先说的话',
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                    : Colors.white.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.72),
+                  width: 1,
+                ),
+              ),
+              child: TextField(
+                controller: _noteController,
+                maxLines: 4,
+                minLines: 3,
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 14.5,
+                  height: 1.6,
+                ),
+                decoration: InputDecoration(
+                  hintText: '写下此刻最想被认真接住的感受（选填）',
+                  hintStyle: TextStyle(
+                    color: subtitleColor.withValues(alpha: 0.8),
+                    fontSize: 14,
+                  ),
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.all(16),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        _buildWaterHairline(isDark),
+        const SizedBox(height: 18),
+
+        // 简洁确认摘要 + 主按钮
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '${selectedCounselor.name} · ${selectedCounselor.title}',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatDateTime(_demoDayAt(_selectedDayOffset, _selectedSlot)),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: accent,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '仅存本机',
+              style: TextStyle(
+                fontSize: 12,
+                color: subtitleColor,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: FilledButton(
+            onPressed: _submitPreview,
+            style: FilledButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor:
+                  isDark ? const Color(0xFF0A192F) : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(25),
+              ),
+              elevation: 0,
+            ),
+            child: const Text(
+              '保存预约演示',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CounselorOpenRow extends StatelessWidget {
+  const _CounselorOpenRow({
+    required this.counselor,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final _DemoCounselor counselor;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: isSelected
+                ? (isDark
+                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                    : Colors.white.withValues(alpha: 0.48))
+                : Colors.transparent,
+            border: Border.all(
+              color: isSelected
+                  ? accent.withValues(alpha: isDark ? 0.45 : 0.36)
+                  : Colors.transparent,
+              width: 1,
+            ),
+          ),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Text(
-                  '演示模式',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                  shape: BoxShape.circle,
+                  color: accent.withValues(alpha: isDark ? 0.16 : 0.12),
+                  border: Border.all(
+                    color: accent.withValues(alpha: isDark ? 0.28 : 0.22),
+                    width: 0.9,
                   ),
                 ),
+                child: Icon(counselor.icon, color: accent, size: 21),
               ),
-              const SizedBox(height: 14),
-              const Text(
-                '先把预约体验和页面节奏做顺，真实链路先不接。',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  height: 1.25,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '这里的咨询师、时段、对话反馈都只在当前界面里预览，不会创建真实订单，也不会向后端发送内容。',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.82),
-                  fontSize: 13,
-                  height: 1.6,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        _buildSectionCard(
-          isDark: isDark,
-          title: '选择陪伴方向',
-          subtitle: '先选一个更贴近当前状态的咨询风格',
-          child: SizedBox(
-            height: 176,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _demoCounselors.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (BuildContext context, int index) {
-                final counselor = _demoCounselors[index];
-                final isSelected = index == _selectedCounselorIndex;
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _selectedCounselorIndex = index;
-                    });
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 220,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? counselor.accent.withValues(alpha: 0.18)
-                          : (isDark
-                              ? const Color(0xFF16213E).withValues(alpha: 0.86)
-                              : Colors.white.withValues(alpha: 0.9)),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: isSelected
-                            ? counselor.accent.withValues(alpha: 0.7)
-                            : Colors.white.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
                       children: <Widget>[
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor:
-                              counselor.accent.withValues(alpha: 0.2),
-                          child: Icon(counselor.icon, color: counselor.accent),
-                        ),
-                        const SizedBox(height: 14),
                         Text(
                           counselor.name,
                           style: TextStyle(
-                            fontSize: 17,
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white : AppTheme.textPrimary,
+                            color: titleColor,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(width: 8),
                         Text(
                           counselor.title,
                           style: TextStyle(
-                            fontSize: 12,
-                            color: counselor.accent,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          counselor.focus,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.55,
-                            color: isDark
-                                ? Colors.white70
-                                : AppTheme.textSecondary,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '可预览时段 · ${counselor.shift}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color:
-                                isDark ? Colors.white54 : AppTheme.textTertiary,
+                            color: accent,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _buildSectionCard(
-          isDark: isDark,
-          title: '预约时间草稿',
-          subtitle: '做一个完整交互，但只保存在当前设备内存里',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: List<Widget>.generate(5, (int index) {
-                  final offset = index + 1;
-                  final isSelected = offset == _selectedDayOffset;
-                  return ChoiceChip(
-                    label: Text(_formatDayChip(offset)),
-                    selected: isSelected,
-                    labelStyle: TextStyle(
-                      color: isSelected
-                          ? Colors.white
-                          : (isDark ? Colors.white70 : AppTheme.textPrimary),
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                    selectedColor:
-                        selectedCounselor.accent.withValues(alpha: 0.88),
-                    backgroundColor: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : const Color(0xFFF1F5F9),
-                    onSelected: (_) {
-                      setState(() {
-                        _selectedDayOffset = offset;
-                      });
-                    },
-                  );
-                }),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: _demoSlots.map((String slot) {
-                  final isSelected = slot == _selectedSlot;
-                  return InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedSlot = slot;
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        color: isSelected
-                            ? selectedCounselor.accent.withValues(alpha: 0.14)
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: isSelected
-                              ? selectedCounselor.accent
-                              : (isDark
-                                  ? Colors.white.withValues(alpha: 0.12)
-                                  : const Color(0xFFD7E0EA)),
-                        ),
-                      ),
-                      child: Text(
-                        slot,
-                        style: TextStyle(
-                          color: isSelected
-                              ? selectedCounselor.accent
-                              : (isDark
-                                  ? Colors.white70
-                                  : AppTheme.textSecondary),
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                        ),
+                    const SizedBox(height: 5),
+                    Text(
+                      counselor.focus,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: subtitleColor,
                       ),
                     ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _buildSectionCard(
-          isDark: isDark,
-          title: '想先聊什么',
-          subtitle: '留一句你此刻最想被认真接住的话',
-          child: TextField(
-            controller: _noteController,
-            maxLines: 5,
-            decoration: InputDecoration(
-              hintText: '例如：最近总觉得自己很绷着，白天正常，晚上情绪会一起涌上来。',
-              hintStyle: TextStyle(
-                color: isDark ? Colors.white38 : AppTheme.textTertiary,
-              ),
-              filled: true,
-              fillColor: isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : const Color(0xFFF7FAFD),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.all(16),
-            ),
-            style: TextStyle(
-              color: isDark ? Colors.white : AppTheme.textPrimary,
-              height: 1.55,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _buildSectionCard(
-          isDark: isDark,
-          title: '本次预览摘要',
-          subtitle: '给你一个最终确认感',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              _buildSummaryRow(
-                '咨询方向',
-                '${selectedCounselor.name} · ${selectedCounselor.title}',
-              ),
-              const SizedBox(height: 10),
-              _buildSummaryRow(
-                '演示时段',
-                _formatDateTime(_demoDayAt(_selectedDayOffset, _selectedSlot)),
-              ),
-              const SizedBox(height: 10),
-              _buildSummaryRow('状态', '只做前端联调，不创建真实预约'),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _submitPreview,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: selectedCounselor.accent,
-                    foregroundColor: Colors.black87,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                    const SizedBox(height: 6),
+                    Text(
+                      '常见时段 · ${counselor.shift}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: subtitleColor.withValues(alpha: 0.78),
+                      ),
                     ),
-                  ),
-                  child: const Text(
-                    '保存预约演示',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Icon(
+                  isSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 21,
+                  color: isSelected
+                      ? accent
+                      : subtitleColor.withValues(alpha: 0.45),
                 ),
               ),
             ],
           ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _GlassOptionPill extends StatelessWidget {
+  const _GlassOptionPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            color: selected
+                ? accent
+                : (isDark
+                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                    : Colors.white.withValues(alpha: 0.45)),
+            border: Border.all(
+              color: selected
+                  ? accent
+                  : (isDark
+                      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.72)),
+              width: 1,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected
+                  ? (isDark ? const Color(0xFF0A192F) : Colors.white)
+                  : titleColor,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -542,179 +724,171 @@ class _DemoSessionTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final topPadding = MediaQuery.of(context).padding.top + kToolbarHeight + 60;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return ListView(
-      padding: EdgeInsets.only(
-        top: topPadding,
-        left: 16,
-        right: 16,
-        bottom: 24,
-      ),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 28),
       children: <Widget>[
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF16213E).withValues(alpha: 0.88)
-                : Colors.white.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.visibility_outlined,
-                  color: AppTheme.primaryColor,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '这里展示的是会话预览卡片。点进去可以测试聊天界面、输入状态和自动回复，但所有内容都不会离开当前页面。',
-                  style: TextStyle(
-                    color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                    height: 1.6,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        ...sessions.map((session) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: InkWell(
-              onTap: () => onOpenSession(session),
-              borderRadius: BorderRadius.circular(22),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF16213E).withValues(alpha: 0.9)
-                      : Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: session.counselor.accent.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor:
-                              session.counselor.accent.withValues(alpha: 0.2),
-                          child: Icon(
-                            session.counselor.icon,
-                            color: session.counselor.accent,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                session.counselor.name,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark
-                                      ? Colors.white
-                                      : AppTheme.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                session.counselor.title,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: session.counselor.accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: session.counselor.accent
-                                .withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            session.statusLabel,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: session.counselor.accent,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      session.preview,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.6,
-                        color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.schedule_outlined,
-                          size: 15,
-                          color:
-                              isDark ? Colors.white54 : AppTheme.textTertiary,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _formatDateTime(session.scheduledAt),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color:
-                                isDark ? Colors.white54 : AppTheme.textTertiary,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          session.sourceLabel,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color:
-                                isDark ? Colors.white38 : AppTheme.textTertiary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.chevron_right,
-                          color: AppTheme.textTertiary,
-                        ),
-                      ],
-                    ),
-                  ],
+        Row(
+          children: <Widget>[
+            Icon(Icons.shield_outlined, size: 16, color: accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '轻点任一预约，进入本地对话预览。',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: subtitleColor,
                 ),
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _buildWaterHairline(isDark),
+        ...List<Widget>.generate(sessions.length, (int index) {
+          final session = sessions[index];
+          return Column(
+            children: <Widget>[
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => onOpenSession(session),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 18,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: accent.withValues(
+                                  alpha: isDark ? 0.16 : 0.12,
+                                ),
+                                border: Border.all(
+                                  color: accent.withValues(
+                                    alpha: isDark ? 0.28 : 0.22,
+                                  ),
+                                ),
+                              ),
+                              child: Icon(
+                                session.counselor.icon,
+                                color: accent,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    session.counselor.name,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: titleColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    session.counselor.title,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: accent,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(
+                                  alpha: isDark ? 0.18 : 0.11,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: accent.withValues(alpha: 0.24),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Text(
+                                session.statusLabel,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          session.preview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.55,
+                            color: titleColor.withValues(alpha: 0.88),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 14,
+                              color: subtitleColor,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _formatDateTime(session.scheduledAt),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: subtitleColor,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              session.sourceLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: subtitleColor.withValues(alpha: 0.8),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: subtitleColor,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (index < sessions.length - 1) _buildWaterHairline(isDark),
+            ],
           );
         }),
       ],
@@ -746,7 +920,7 @@ class _DemoConsultationChatScreenState
     super.initState();
     _messages = <_DemoMessage>[
       _DemoMessage(
-        text: '这里是演示会话，你现在看到的是 ${widget.session.counselor.name} 的本地预览页，不连接后台。',
+        text: '你好，这里是 ${widget.session.counselor.name} 的本地演示对话，内容不会上传。',
         isMine: false,
         timeLabel: _formatClock(widget.session.scheduledAt),
       ),
@@ -756,7 +930,7 @@ class _DemoConsultationChatScreenState
         timeLabel: _formatClock(widget.session.scheduledAt),
       ),
       _DemoMessage(
-        text: '我先帮你保留这个时段。正式接入之前，你可以继续拿这里调输入和阅读体验。',
+        text: '我已记下这个时段。你也可以继续写下此刻的想法。',
         isMine: false,
         timeLabel: _formatClock(widget.session.scheduledAt),
       ),
@@ -815,153 +989,180 @@ class _DemoConsultationChatScreenState
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final topInset = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: Column(
+      backgroundColor: Colors.transparent,
+      appBar: LakeTopDock(
+        title: widget.session.counselor.name,
+        showBack: true,
+        titleWidget: Column(
+          mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
               widget.session.counselor.name,
-              style: const TextStyle(
-                color: Colors.white,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
-                fontSize: 17,
+                color: titleColor,
+                letterSpacing: 0.8,
               ),
             ),
             Text(
-              '演示对话 · 不连接后台',
+              '本地演示对话',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.78),
                 fontSize: 11,
+                color: subtitleColor,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
         ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: Colors.white,
       ),
       body: Stack(
         children: <Widget>[
           const Positioned.fill(
-            child: AtmosphericBackground(
-              enableParticles: true,
-              particleCount: 10,
-              child: SizedBox.expand(),
-            ),
+            child: WaterBackground(showHorizon: false),
           ),
-          Column(
-            children: <Widget>[
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.only(
-                  top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
-                  bottom: 10,
-                ),
-                alignment: Alignment.center,
+          ListView.builder(
+            controller: _scrollController,
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset,
+              18,
+              bottomInset + 96,
+            ),
+            itemCount: _messages.length + 1,
+            itemBuilder: (BuildContext context, int index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Center(
+                    child: _buildGlassBadge(
+                      context: context,
+                      icon: Icons.shield_outlined,
+                      label: '本地预览 · 不连接后台',
+                    ),
+                  ),
+                );
+              }
+              final message = _messages[index - 1];
+              return _ChatBubble(
+                message: message,
+                counselor: widget.session.counselor,
+              );
+            },
+          ),
+          // 悬浮液态玻璃底部输入栏
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: bottomInset + 10,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
                   decoration: BoxDecoration(
-                    color:
-                        widget.session.counselor.accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '消息仅用于本地预览，便于联调布局和交互',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: widget.session.counselor.accent,
-                      fontWeight: FontWeight.w600,
+                    borderRadius: BorderRadius.circular(28),
+                    color: isDark
+                        ? const Color(0xFF16253D).withValues(alpha: 0.72)
+                        : Colors.white.withValues(alpha: 0.66),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
+                          : Colors.white.withValues(alpha: 0.82),
+                      width: 1,
                     ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: (isDark ? Colors.black : const Color(0xFF1B52A8))
+                            .withValues(alpha: isDark ? 0.36 : 0.12),
+                        blurRadius: 20,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  itemCount: _messages.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final message = _messages[index];
-                    return _ChatBubble(
-                      message: message,
-                      counselor: widget.session.counselor,
-                    );
-                  },
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF16213E).withValues(alpha: 0.94)
-                      : Colors.white.withValues(alpha: 0.94),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 10,
-                      offset: const Offset(0, -3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        minLines: 1,
-                        maxLines: 4,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendMessage(),
-                        decoration: InputDecoration(
-                          hintText: '继续输入演示消息...',
-                          filled: true,
-                          fillColor: isDark
-                              ? Colors.white.withValues(alpha: 0.06)
-                              : const Color(0xFFF5F8FC),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide: BorderSide.none,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          minLines: 1,
+                          maxLines: 4,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _sendMessage(),
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: 15,
+                            height: 1.4,
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                          decoration: InputDecoration(
+                            hintText: '写下此刻想说的话...',
+                            hintStyle: TextStyle(
+                              color: subtitleColor.withValues(alpha: 0.8),
+                              fontSize: 14.5,
+                            ),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 11,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      onTap: _sendMessage,
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: widget.session.counselor.accent,
-                          borderRadius: BorderRadius.circular(16),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _isReplying ? null : _sendMessage,
+                          customBorder: const CircleBorder(),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: accent,
+                            ),
+                            child: Center(
+                              child: _isReplying
+                                  ? SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: isDark
+                                            ? const Color(0xFF0A192F)
+                                            : Colors.white,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.arrow_upward_rounded,
+                                      size: 21,
+                                      color: isDark
+                                          ? const Color(0xFF0A192F)
+                                          : Colors.white,
+                                    ),
+                            ),
+                          ),
                         ),
-                        child: _isReplying
-                            ? const Padding(
-                                padding: EdgeInsets.all(14),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.send_rounded,
-                                color: Colors.white),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -981,62 +1182,100 @@ class _ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final isMine = message.isMine;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment:
             isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (!isMine) ...<Widget>[
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: counselor.accent.withValues(alpha: 0.22),
-              child: Icon(counselor.icon, size: 16, color: counselor.accent),
-            ),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            Container(
+              width: 34,
+              height: 34,
+              margin: const EdgeInsets.only(top: 2),
               decoration: BoxDecoration(
-                color: isMine
-                    ? counselor.accent
-                    : (isDark
-                        ? const Color(0xFF16213E).withValues(alpha: 0.9)
-                        : Colors.white.withValues(alpha: 0.92)),
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(18),
-                  topRight: const Radius.circular(18),
-                  bottomLeft: Radius.circular(isMine ? 18 : 6),
-                  bottomRight: Radius.circular(isMine ? 6 : 18),
+                shape: BoxShape.circle,
+                color: accent.withValues(alpha: isDark ? 0.16 : 0.12),
+                border: Border.all(
+                  color: accent.withValues(alpha: 0.24),
+                  width: 0.8,
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    message.text,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.5,
+              child: Icon(counselor.icon, size: 17, color: accent),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+            child: ClipRRect(
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(20),
+                topRight: const Radius.circular(20),
+                bottomLeft: Radius.circular(isMine ? 20 : 6),
+                bottomRight: Radius.circular(isMine ? 6 : 20),
+              ),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: isMine ? 0 : 16,
+                  sigmaY: isMine ? 0 : 16,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isMine
+                        ? (isDark
+                            ? AppTheme.primaryColor.withValues(alpha: 0.92)
+                            : AppTheme.primaryColor)
+                        : (isDark
+                            ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                            : Colors.white.withValues(alpha: 0.45)),
+                    borderRadius: BorderRadius.only(
+                      topLeft: const Radius.circular(20),
+                      topRight: const Radius.circular(20),
+                      bottomLeft: Radius.circular(isMine ? 20 : 6),
+                      bottomRight: Radius.circular(isMine ? 6 : 20),
+                    ),
+                    border: Border.all(
                       color: isMine
-                          ? Colors.white
-                          : (isDark ? Colors.white : AppTheme.textPrimary),
+                          ? Colors.white.withValues(alpha: isDark ? 0.16 : 0.20)
+                          : (isDark
+                              ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+                              : Colors.white.withValues(alpha: 0.72)),
+                      width: 1,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    message.timeLabel,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: isMine
-                          ? Colors.white.withValues(alpha: 0.72)
-                          : AppTheme.textTertiary,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        message.text,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.55,
+                          color: isMine ? Colors.white : titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        message.timeLabel,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: isMine
+                              ? Colors.white.withValues(alpha: 0.72)
+                              : subtitleColor.withValues(alpha: 0.78),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1052,7 +1291,6 @@ class _DemoCounselor {
     required this.title,
     required this.focus,
     required this.shift,
-    required this.accent,
     required this.icon,
   });
 
@@ -1060,7 +1298,6 @@ class _DemoCounselor {
   final String title;
   final String focus;
   final String shift;
-  final Color accent;
   final IconData icon;
 }
 
@@ -1094,73 +1331,92 @@ class _DemoMessage {
   final String timeLabel;
 }
 
-Widget _buildSectionCard({
-  required bool isDark,
-  required String title,
-  required String subtitle,
-  required Widget child,
+Widget _buildGlassBadge({
+  required BuildContext context,
+  required IconData icon,
+  required String label,
 }) {
-  return Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: isDark
-          ? const Color(0xFF16213E).withValues(alpha: 0.88)
-          : Colors.white.withValues(alpha: 0.92),
-      borderRadius: BorderRadius.circular(22),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : AppTheme.textPrimary,
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+  final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(999),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isDark
+              ? const Color(0xFF16253D).withValues(alpha: 0.56)
+              : Colors.white.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.72),
+            width: 0.9,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.5,
-            color: isDark ? Colors.white60 : AppTheme.textSecondary,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, size: 14, color: accent),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: subtitleColor,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
-        child,
-      ],
+      ),
     ),
   );
 }
 
-Widget _buildSummaryRow(String label, String value) {
+Widget _buildEditorialSectionHeader({
+  required BuildContext context,
+  required IconData icon,
+  required String title,
+}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+  final titleColor = AppTheme.adaptiveTitleColor(context);
+
   return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
     children: <Widget>[
-      SizedBox(
-        width: 74,
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppTheme.textTertiary,
-          ),
-        ),
-      ),
+      Icon(icon, size: 18, color: accent),
       const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          value,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            height: 1.45,
-          ),
+      Text(
+        title,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: titleColor,
+          letterSpacing: 0.3,
         ),
       ),
     ],
+  );
+}
+
+Widget _buildWaterHairline(bool isDark) {
+  return Container(
+    height: 0.8,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: <Color>[
+          Colors.transparent,
+          (isDark ? const Color(0xFFBFDBFE) : AppTheme.primaryColor)
+              .withValues(alpha: isDark ? 0.16 : 0.13),
+          Colors.transparent,
+        ],
+      ),
+    ),
   );
 }
 
@@ -1180,7 +1436,7 @@ DateTime _demoDayAt(int dayOffset, String slot) {
 
 String _formatDayChip(int dayOffset) {
   final date = _demoDayAt(dayOffset, '09:00');
-  final weekdays = <String>['一', '二', '三', '四', '五', '六', '日'];
+  const weekdays = <String>['一', '二', '三', '四', '五', '六', '日'];
   final weekdayLabel = weekdays[date.weekday - 1];
   final month = date.month.toString().padLeft(2, '0');
   final day = date.day.toString().padLeft(2, '0');

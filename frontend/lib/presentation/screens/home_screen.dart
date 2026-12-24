@@ -1,7 +1,8 @@
 // 主页框架
 //
-// 底部导航栏和页面切换容器，管理观湖、发现、个人中心等Tab页。
+// 底部导航栏和页面切换容器，管理观湖、发现、投石、好友、个人中心等Tab页。
 
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'lake_screen.dart';
 import 'discover_screen.dart';
@@ -11,10 +12,9 @@ import 'profile_screen.dart';
 
 /// 应用主页框架
 ///
-/// 底部五个 Tab：观湖、共鸣、投石、好友、我的。
+/// 底部五个 Tab：观湖、共鸣、投石、好友、倒影。
 /// 采用懒加载策略：Tab 首次访问时才创建页面实例，
 /// 创建后缓存在 [_cachedTabs] 中避免重复构建。
-/// 切换回观湖 Tab 时自动刷新石头列表。
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -46,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   int _selectedIndex = 0;
+
   /// 通过 GlobalKey 持有 LakeScreenState 引用，用于跨 Tab 触发刷新
   final GlobalKey<LakeScreenState> _lakeScreenKey =
       GlobalKey<LakeScreenState>();
@@ -55,9 +56,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // 缓存已创建的 Tab 页面实例，避免重复构建
   final Map<int, Widget> _cachedTabs = {};
 
-  /// Tab 切换回调，切换到观湖页面时自动刷新石头列表
+  /// Tab 切换回调，切换到观湖页面时静默刷新石头列表
   void _onTabTapped(int index) {
-    // 切换到观湖页面时，刷新石头列表
     if (index == 0 && _selectedIndex != 0) {
       _lakeScreenKey.currentState?.refreshStones();
     }
@@ -98,7 +98,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
+      extendBody: true,
       body: IndexedStack(
         index: _selectedIndex,
         children: List.generate(5, (index) {
@@ -108,35 +110,106 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           return const SizedBox.shrink();
         }),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: _onTabTapped,
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF303134)
-            : const Color(0xFFF5F9FC),
-        indicatorColor: const Color(0xFF4285F4).withAlpha(30),
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.water_outlined),
-              selectedIcon: Icon(Icons.water),
-              label: '观湖'),
-          NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              selectedIcon: Icon(Icons.explore),
-              label: '共鸣'),
-          NavigationDestination(
-              icon: Icon(Icons.add_circle_outline),
-              selectedIcon: Icon(Icons.add_circle),
-              label: '投石'),
-          NavigationDestination(
-              icon: Icon(Icons.people_outline),
-              selectedIcon: Icon(Icons.people),
-              label: '好友'),
-          NavigationDestination(
-              icon: Icon(Icons.blur_on_outlined),
-              selectedIcon: Icon(Icons.blur_on),
-              label: '倒影'),
-        ],
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: isDark
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.48),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFF60A5FA).withValues(alpha: 0.08),
+                      blurRadius: 12,
+                      offset: const Offset(0, -1),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF1B52A8).withValues(alpha: 0.14),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFF0F294A).withValues(alpha: 0.05),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: isDark
+                        ? [
+                            const Color(0xFF1E304F).withValues(alpha: 0.80),
+                            const Color(0xFF111C30).withValues(alpha: 0.74),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: 0.68),
+                            const Color(0xFFEAF3FF).withValues(alpha: 0.48),
+                          ],
+                  ),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
+                        : Colors.white.withValues(alpha: 0.82),
+                    width: 1.0,
+                  ),
+                ),
+                child: NavigationBarTheme(
+                  data: Theme.of(context).navigationBarTheme.copyWith(
+                        backgroundColor: Colors.transparent,
+                        height: 64,
+                      ),
+                  child: NavigationBar(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: _onTabTapped,
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.water_outlined),
+                        selectedIcon: Icon(Icons.water),
+                        label: '观湖',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.explore_outlined),
+                        selectedIcon: Icon(Icons.explore),
+                        label: '共鸣',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.add_circle_outline_rounded),
+                        selectedIcon: Icon(Icons.add_circle_rounded),
+                        label: '投石',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.people_outline_rounded),
+                        selectedIcon: Icon(Icons.people_rounded),
+                        label: '好友',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.person_outline_rounded),
+                        selectedIcon: Icon(Icons.person_rounded),
+                        label: '倒影',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

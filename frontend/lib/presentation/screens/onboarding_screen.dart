@@ -120,20 +120,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
     return Scaffold(
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          const Positioned.fill(child: WaterBackground()),
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.34),
+          ),
           SafeArea(
             child: Column(
               children: [
                 Align(
                   alignment: Alignment.topRight,
-                  child: TextButton(
-                    onPressed: _isNavigating ? null : _completeOnboarding,
-                    child: Text('跳过',
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 12, top: 6),
+                    child: TextButton(
+                      onPressed: _isNavigating ? null : _completeOnboarding,
+                      child: Text(
+                        '跳过',
                         style: TextStyle(
-                            color: isDark ? Colors.white70 : Colors.white)),
+                          color: subtitleColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 Expanded(
@@ -141,34 +156,46 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     controller: _controller,
                     onPageChanged: (i) => setState(() => _currentPage = i),
                     itemCount: _pages.length,
-                    itemBuilder: (_, i) => _buildPage(_pages[i], isDark),
+                    itemBuilder: (_, i) =>
+                        _buildPage(_pages[i], isDark, titleColor, subtitleColor),
                   ),
                 ),
-                _buildIndicator(),
+                _buildIndicator(isDark, accent),
                 Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.fromLTRB(28, 22, 28, 24),
                   child: SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton(
+                    height: 52,
+                    child: FilledButton(
                       onPressed: _buildPrimaryAction(),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _pages[_currentPage].color,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor:
+                            isDark ? const Color(0xFF081426) : Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(26),
+                        ),
                       ),
                       child: Text(
-                          _currentPage == _pages.length - 1 ? '开始同行' : '继续'),
+                        _currentPage == _pages.length - 1 ? '步入心湖' : '继续',
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 if (_persistError != null)
                   Padding(
                     padding:
-                        const EdgeInsets.only(left: 24, right: 24, bottom: 24),
+                        const EdgeInsets.only(left: 24, right: 24, bottom: 20),
                     child: Text(
                       _persistError!,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.errorColor,
                         fontSize: 13,
                       ),
                     ),
@@ -181,64 +208,90 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  /// 构建单个引导页内容（图标、标题、描述文字）
-  Widget _buildPage(_PageData data, bool isDark) {
+  /// 构建单个引导页内容（克制图标徽章 + 清晰双模式排版）
+  Widget _buildPage(
+    _PageData data,
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final badgeAccent = isDark
+        ? Color.lerp(data.color, Colors.white, 0.25)!
+        : data.color;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 34),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          const SizedBox(height: 48),
           Container(
-            width: 120,
-            height: 120,
+            width: 72,
+            height: 72,
             decoration: BoxDecoration(
-              color: data.color.withValues(alpha: 0.2),
+              color: data.color.withValues(alpha: isDark ? 0.16 : 0.12),
               shape: BoxShape.circle,
               border: Border.all(
-                  color: data.color.withValues(alpha: 0.5), width: 2),
+                color: badgeAccent.withValues(alpha: 0.34),
+                width: 1,
+              ),
             ),
-            child: Icon(data.icon, size: 56, color: Colors.white),
+            child: Icon(data.icon, size: 32, color: badgeAccent),
           ),
-          const SizedBox(height: 40),
-          Text(data.title,
-              style: const TextStyle(
-                  fontSize: 36,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white)),
-          const SizedBox(height: 8),
-          Text(data.subtitle,
-              style: TextStyle(
-                  fontSize: 18, color: Colors.white.withValues(alpha: 0.8))),
-          const SizedBox(height: 24),
-          Text(data.description,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.white.withValues(alpha: 0.7),
-                  height: 1.6)),
+          const SizedBox(height: 30),
+          Text(
+            data.title,
+            style: TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w300,
+              color: titleColor,
+              letterSpacing: 4,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            data.subtitle,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: badgeAccent,
+              letterSpacing: 1.0,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            data.description,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14.5,
+              color: subtitleColor,
+              height: 1.75,
+            ),
+          ),
         ],
       ),
     );
   }
 
   /// 底部页面指示器，当前页高亮并拉宽
-  Widget _buildIndicator() {
+  Widget _buildIndicator(bool isDark, Color accent) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(
-          _pages.length,
-          (i) => AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                width: _currentPage == i ? 24 : 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: _currentPage == i
-                      ? _pages[i].color
-                      : Colors.white.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              )),
+        _pages.length,
+        (i) => AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          width: _currentPage == i ? 22 : 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: _currentPage == i
+                ? accent
+                : (isDark ? Colors.white : const Color(0xFF2563C4))
+                    .withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      ),
     );
   }
 }

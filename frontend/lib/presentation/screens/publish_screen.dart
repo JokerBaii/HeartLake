@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
 import '../widgets/water_background.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/psych_support_dialog.dart';
 import '../widgets/ai_content_preview.dart';
 import '../../utils/app_theme.dart';
@@ -88,125 +89,137 @@ class _PublishScreenState extends State<PublishScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final selectedMoodConfig = MoodColors.getConfig(_selectedMood);
+
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         extendBodyBehindAppBar: true,
         backgroundColor:
-            isDark ? const Color(0xFF0D1B2A) : const Color(0xFFF5F5F5),
-        appBar: AppBar(
-          title: const Text('投石',
-              style:
-                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          centerTitle: true,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          foregroundColor: Colors.white,
-        ),
+            isDark ? AppTheme.nightDeep : AppTheme.backgroundColor,
+        appBar: const LakeTopDock(title: '投石'),
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const Positioned.fill(child: WaterBackground()),
+            Positioned.fill(
+              child: WaterBackground(
+                showHorizon: true,
+                horizonRatio: 0.21,
+                moodTint: selectedMoodConfig.primary,
+              ),
+            ),
             SingleChildScrollView(
               padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + kToolbarHeight + 20,
-                left: 24,
-                right: 24,
-                bottom: 24,
+                top: MediaQuery.of(context).padding.top +
+                    kLakeTopDockHeight +
+                    22,
+                left: 18,
+                right: 18,
+                bottom: 104,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '向湖中投入你的石头',
-                    style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        shadows: [
-                          Shadow(
-                              color: AppTheme.heavyStone.withValues(alpha: 0.4),
-                              offset: const Offset(0, 2),
-                              blurRadius: 4)
-                        ]),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '这里是你的安全空间',
+                  // 无卡片开放写作区：直接悬浮于湖水之上的半透水玻璃输入框
+                  TextField(
+                    controller: _contentController,
+                    maxLines: 6,
+                    maxLength: 500,
+                    onChanged: _onContentChanged,
+                    decoration: InputDecoration(
+                      hintText: '写下此刻想说的话…',
+                      counterText: '',
+                      filled: true,
+                      fillColor: isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.white.withValues(alpha: 0.56),
+                      contentPadding: const EdgeInsets.all(18),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : Colors.white.withValues(alpha: 0.82),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide(
+                          color: selectedMoodConfig.primary,
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.white70,
+                      height: 1.65,
+                      color: colorScheme.onSurface,
                     ),
                   ),
-                  const SizedBox(height: 32),
-
-                  // 输入区域容器
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: MoodColors.getConfig(_selectedMood).primary,
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.skyBlue.withValues(alpha: 0.15),
-                          blurRadius: 20,
-                          offset: const Offset(0, 10),
-                        )
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextField(
-                          controller: _contentController,
-                          maxLines: 6,
-                          maxLength: 500,
-                          onChanged: _onContentChanged,
-                          decoration: const InputDecoration(
-                            hintText: '说说你的心情吧...',
-                            counterText: '',
-                            border: InputBorder.none,
-                          ),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            height: 1.5,
-                          ),
+                  const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.shield_outlined,
+                                  size: 13.5,
+                                  color: colorScheme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '匿名',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: subtitleColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              '${_contentController.text.length}/500',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: subtitleColor,
+                              ),
+                            ),
+                          ],
                         ),
 
                         if (_emotionResult != null) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
+                                horizontal: 12, vertical: 7),
                             decoration: BoxDecoration(
-                              color:
-                                  AppTheme.primaryColor.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(20),
+                              color: colorScheme.primaryContainer
+                                  .withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
-                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.psychology,
-                                    size: 16, color: AppTheme.primaryColor),
-                                const SizedBox(width: 4),
-                                Text(
-                                  _buildAIHintText(),
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.primaryColor),
-                                ),
-                                const SizedBox(width: 8),
-                                const Icon(Icons.shield,
-                                    size: 14, color: AppTheme.successColor),
-                                const Text(' 差分隐私保护',
+                                Icon(Icons.psychology_outlined,
+                                    size: 15, color: colorScheme.primary),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _buildAIHintText(),
                                     style: TextStyle(
-                                        fontSize: 10,
-                                        color: AppTheme.textTertiary)),
+                                      fontSize: 12,
+                                      color: colorScheme.onPrimaryContainer,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -223,54 +236,41 @@ class _PublishScreenState extends State<PublishScreen> {
                           ),
                         ],
 
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 18),
 
-                        // 心情选择器（新增）
+                        // 心情选择器
                         Text(
-                          '选择心情',
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                          '心情',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: subtitleColor,
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _buildMoodSelector(),
 
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
 
                         // 石头类型选择
                         Text(
-                          '选择石头类型',
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                          '分量',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: subtitleColor,
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Row(
                           children: _stoneTypes.entries.map((entry) {
                             final isSelected = _selectedType == entry.key;
-                            // 根据心情和石头类型动态计算颜色
-                            final moodConfig =
-                                MoodColors.getConfig(_selectedMood);
-                            Color activeColor;
-                            if (entry.key == 'light') {
-                              activeColor =
-                                  moodConfig.primary.withValues(alpha: 0.3);
-                            } else if (entry.key == 'medium') {
-                              activeColor =
-                                  moodConfig.primary.withValues(alpha: 0.6);
-                            } else {
-                              activeColor =
-                                  moodConfig.primary.withValues(alpha: 0.9);
-                            }
 
                             return Expanded(
                               child: GestureDetector(
                                 onTap: () {
                                   setState(() {
                                     _selectedType = entry.key;
-                                    // 根据心情更新颜色
                                     _updateStoneColor();
                                   });
                                 },
@@ -282,14 +282,24 @@ class _PublishScreenState extends State<PublishScreen> {
                                       const EdgeInsets.symmetric(vertical: 12),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? activeColor
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(12),
+                                        ? (isDark
+                                            ? AppTheme.primaryLightColor
+                                            : AppTheme.primaryColor)
+                                        : (isDark
+                                            ? Colors.white
+                                                .withValues(alpha: 0.07)
+                                            : Colors.white
+                                                .withValues(alpha: 0.54)),
+                                    borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
                                       color: isSelected
-                                          ? moodConfig.primary
-                                          : Colors.grey.shade300,
-                                      width: isSelected ? 2 : 1,
+                                          ? Colors.transparent
+                                          : (isDark
+                                              ? Colors.white
+                                                  .withValues(alpha: 0.12)
+                                              : Colors.white
+                                                  .withValues(alpha: 0.80)),
+                                      width: 1,
                                     ),
                                   ),
                                   child: Text(
@@ -297,9 +307,12 @@ class _PublishScreenState extends State<PublishScreen> {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: isSelected
-                                          ? Colors.white
-                                          : Colors.grey.shade600,
-                                      fontWeight: FontWeight.w500,
+                                          ? (isDark
+                                              ? const Color(0xFF0A192F)
+                                              : Colors.white)
+                                          : titleColor,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
                                     ),
                                   ),
                                 ),
@@ -308,17 +321,14 @@ class _PublishScreenState extends State<PublishScreen> {
                           }).toList(),
                         ),
 
-                        const SizedBox(height: 32),
+                        const SizedBox(height: 24),
 
                         // 发布按钮
                         _PublishButton(
                           isSubmitting: _isSubmitting,
                           onPressed: _submitStone,
-                          moodConfig: MoodColors.getConfig(_selectedMood),
+                          moodConfig: selectedMoodConfig,
                         ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -396,21 +406,17 @@ class _PublishScreenState extends State<PublishScreen> {
     });
   }
 
-  /// 构建 AI 情绪分析提示文本，包含置信度和联动状态
+  /// 构建 AI 情绪分析提示文本
   String _buildAIHintText() {
     if (_provider.usedLocalFallback && _provider.lastRemoteWarning != null) {
-      return '湖神参考：远端分析暂不可用，当前结果来自本地判断，请以你的真实感受为准';
+      return '本地情绪识别';
     }
-    if (_topEmotion == null || _emotionResult == null) return '湖神参考：分析中';
+    if (_topEmotion == null || _emotionResult == null) return '情绪识别中…';
     final confidence = _emotionResult![_topEmotion!] ?? 0.0;
     if (confidence < 0.45) {
-      return '湖神参考：情绪不确定，请以你的真实感受为准';
+      return '情绪较平和';
     }
-    final linked = _aiSuggestedMood != null &&
-        _selectedMood == _aiSuggestedMood &&
-        !_manualMoodLocked;
-    final suffix = linked ? '，已联动心情' : '';
-    return '湖神参考: ${_provider.getEmotionLabel(_topEmotion!)} ${(confidence * 100).toStringAsFixed(0)}%$suffix（仅供参考）';
+    return 'AI 识别：${_provider.getEmotionLabel(_topEmotion!)} ${(confidence * 100).toStringAsFixed(0)}%';
   }
 
   /// 尝试将 AI 建议的心情应用到选择器
@@ -609,6 +615,13 @@ class _PublishScreenState extends State<PublishScreen> {
         final isSuggested = _aiSuggestedMood == mood;
         final isPulsing = _aiPulseMood == mood;
 
+        final chipAccent =
+            config.adaptiveAccentColor(Theme.of(context).brightness);
+        final selectedBg = isDark ? chipAccent : config.primary;
+        final onSelected = selectedBg.computeLuminance() > 0.35
+            ? const Color(0xFF0A1525)
+            : Colors.white;
+
         return AnimatedScale(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutBack,
@@ -625,18 +638,24 @@ class _PublishScreenState extends State<PublishScreen> {
               duration: const Duration(milliseconds: 220),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: isSelected ? config.primary : Colors.transparent,
+                color: isSelected
+                    ? selectedBg
+                    : (isDark
+                        ? Colors.white.withValues(alpha: 0.07)
+                        : Colors.white.withValues(alpha: 0.56)),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: isSelected
-                      ? config.primary
-                      : (isDark ? Colors.white24 : Colors.grey.shade300),
-                  width: isSelected ? 2 : 1,
+                      ? selectedBg
+                      : (isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : Colors.white.withValues(alpha: 0.80)),
+                  width: 1,
                 ),
                 boxShadow: isSuggested
                     ? [
                         BoxShadow(
-                          color: config.primary.withValues(
+                          color: selectedBg.withValues(
                             alpha: isPulsing ? 0.42 : 0.26,
                           ),
                           blurRadius: isPulsing ? 16 : 10,
@@ -651,16 +670,16 @@ class _PublishScreenState extends State<PublishScreen> {
                   Icon(
                     config.icon,
                     size: 18,
-                    color: isSelected ? Colors.white : config.primary,
+                    color: isSelected ? onSelected : chipAccent,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     config.name,
                     style: TextStyle(
                       color: isSelected
-                          ? Colors.white
+                          ? onSelected
                           : (isDark
-                              ? const Color(0xFF9AA0A6)
+                              ? AppTheme.darkTextPrimary
                               : Colors.grey.shade700),
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w400,
@@ -766,6 +785,9 @@ class _PublishButtonState extends State<_PublishButton>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final fgColor = isDark ? const Color(0xFF0A192F) : Colors.white;
     return GestureDetector(
       onTapDown: widget.isSubmitting ? null : (_) => _controller.forward(),
       onTapUp: widget.isSubmitting
@@ -776,41 +798,44 @@ class _PublishButtonState extends State<_PublishButton>
             },
       onTapCancel: () => _controller.reverse(),
       child: AnimatedBuilder(
-        // 使用 AnimatedBuilder 做缩放过渡，避免点击动画期间重复构建子树
         animation: _scale,
         builder: (context, child) =>
             Transform.scale(scale: _scale.value, child: child),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 15),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                widget.moodConfig.primary,
-                widget.moodConfig.primary.withValues(alpha: 0.8)
-              ],
-            ),
+            gradient: isDark
+                ? null
+                : const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF367CE0), Color(0xFF1F58B8)],
+                  ),
+            color: isDark ? bgColor : null,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                  color: widget.moodConfig.primary.withValues(alpha: 0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4)),
+                color: bgColor.withValues(alpha: isDark ? 0.24 : 0.30),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
             ],
           ),
           child: Center(
             child: widget.isSubmitting
-                ? const SizedBox(
+                ? SizedBox(
                     height: 20,
                     width: 20,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white))
-                : const Text('投入湖中',
+                        strokeWidth: 2, color: fgColor))
+                : Text('投入湖中',
                     style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white)),
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.6,
+                        color: fgColor)),
           ),
         ),
       ),

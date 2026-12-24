@@ -5,7 +5,7 @@ import '../../../domain/entities/stone.dart';
 import '../../../utils/app_theme.dart';
 import '../../../utils/mood_colors.dart';
 
-/// StoneCard 头部组件 - 显示作者信息和时间状态
+/// StoneCard 头部组件 - 显示作者信息、情绪徽章和时间状态
 class StoneCardHeader extends StatelessWidget {
   final Stone stone;
   final MoodColorConfig moodConfig;
@@ -22,17 +22,21 @@ class StoneCardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _buildAvatar(),
-        const SizedBox(width: 12),
-        _buildAuthorInfo(context),
-        const Spacer(),
-        _buildTimeStatus(),
-        IconButton.filledTonal(
-          icon: const Icon(Icons.more_horiz_rounded, size: 20),
+        _buildAvatar(context),
+        const SizedBox(width: 11),
+        Expanded(child: _buildAuthorInfo(context)),
+        _buildTimeStatus(context),
+        const SizedBox(width: 4),
+        IconButton(
+          icon: Icon(
+            Icons.more_horiz_rounded,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           onPressed: onMorePressed,
           tooltip: '更多操作',
           style: IconButton.styleFrom(
-            minimumSize: const Size(32, 32),
+            minimumSize: const Size(44, 44),
             padding: EdgeInsets.zero,
           ),
         ),
@@ -40,90 +44,101 @@ class StoneCardHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar() {
+  Widget _buildAvatar(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     return Container(
-      width: 36,
-      height: 36,
+      width: 38,
+      height: 38,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            moodConfig.primary.withValues(alpha: 0.7),
+            moodConfig.primary.withValues(alpha: 0.78),
             moodConfig.primary,
           ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: moodConfig.primary.withValues(alpha: 0.4),
-            blurRadius: 8,
-            offset: const Offset(2, 2),
-          ),
-        ],
-        border: Border.all(color: Colors.white, width: 2),
+        border: Border.all(
+          color: brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.16)
+              : Colors.white,
+          width: 1.8,
+        ),
       ),
-      child: Icon(moodConfig.icon, color: Colors.white, size: 20),
+      child: Icon(moodConfig.icon, color: Colors.white, size: 19),
     );
   }
 
   Widget _buildAuthorInfo(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final accent = moodConfig.adaptiveAccentColor(brightness);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          stone.authorNickname ?? '匿名旅人',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: moodConfig.textColor,
-                fontSize: 15,
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                stone.authorNickname ?? '匿名旅人',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 14.5,
+                    ),
               ),
+            ),
+            if (stone.moodType != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: moodConfig.adaptiveTintColor(brightness),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  moodConfig.name,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
-        if (stone.moodType != null)
-          Container(
-            margin: const EdgeInsets.only(top: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: moodConfig.primary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              moodConfig.name,
-              style: TextStyle(
-                fontSize: 10,
-                color: moodConfig.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
       ],
     );
   }
 
-  Widget _buildTimeStatus() {
+  Widget _buildTimeStatus(BuildContext context) {
     final difference = DateTime.now().difference(stone.createdAt);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     String text;
-    Color color = AppTheme.textSecondary;
-    FontWeight fontWeight = FontWeight.normal;
+    Color color =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.textTertiary;
+    FontWeight fontWeight = FontWeight.w400;
 
     if (difference.inMinutes < 60) {
       text = '刚刚';
-    } else if (difference.inHours >= 23) {
+    } else if (difference.inHours >= 23 && difference.inDays == 0) {
       text = '即将沉没';
-      color = Colors.red;
-      fontWeight = FontWeight.bold;
+      color = AppTheme.warningColor;
+      fontWeight = FontWeight.w600;
     } else if (difference.inDays > 0) {
       text = '${difference.inDays}天前';
     } else {
       text = '${difference.inHours}小时前';
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(right: 4.0),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontSize: 12, fontWeight: fontWeight),
-      ),
+    return Text(
+      text,
+      style: TextStyle(color: color, fontSize: 12, fontWeight: fontWeight),
     );
   }
 }

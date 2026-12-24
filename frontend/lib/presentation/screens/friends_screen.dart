@@ -2,15 +2,17 @@
 //
 // 展示正式好友和待处理好友请求列表。
 
-import 'dart:math';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/chat_media_codec.dart';
 import '../../utils/payload_contract.dart';
 import '../providers/friend_provider.dart';
 import '../widgets/water_background.dart';
+import '../widgets/lake_top_dock.dart';
 import 'temp_friends_screen.dart';
 import 'friend_chat_screen.dart';
 import 'user_detail_screen.dart';
@@ -35,24 +37,17 @@ class FriendsScreen extends StatefulWidget {
 /// 复用 [FriendProvider] 作为单一状态源，避免页面再维护第二套好友状态。
 /// 维护两个动画控制器：列表交错淡入动画和漂浮小船装饰动画。
 class _FriendsScreenState extends State<FriendsScreen>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   /// 列表项交错淡入动画控制器
   late AnimationController _listAnimController;
-
-  /// 右下角漂浮小船循环动画控制器
-  late AnimationController _boatAnimController;
 
   @override
   void initState() {
     super.initState();
     _listAnimController = AnimationController(
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 280),
       vsync: this,
     );
-    _boatAnimController = AnimationController(
-      duration: const Duration(seconds: 5),
-      vsync: this,
-    )..repeat();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _loadFriends();
@@ -63,7 +58,6 @@ class _FriendsScreenState extends State<FriendsScreen>
   @override
   void dispose() {
     _listAnimController.dispose();
-    _boatAnimController.dispose();
     super.dispose();
   }
 
@@ -102,124 +96,198 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
-  /// 构建好友列表主界面，包含水面背景、漂浮小船、互动联系人入口和好友列表
+  /// 构建好友列表主界面，包含水面背景、互动联系人入口和好友列表
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final friendProvider = context.watch<FriendProvider>();
     final friends = friendProvider.friends;
     final isLoading = friendProvider.isLoading;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('好友',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Colors.white,
-        actions: const [],
-      ),
+      appBar: const LakeTopDock(title: '好友'),
       body: Stack(
         children: [
-          // 动态水面背景
-          const Positioned.fill(child: WaterBackground()),
-
-          // 漂浮小船装饰
-          Positioned(
-            right: 20,
-            bottom: 100,
-            child: AnimatedBuilder(
-              animation: _boatAnimController,
-              builder: (context, child) {
-                final t = _boatAnimController.value * 2 * 3.14159;
-                return Transform.translate(
-                  offset: Offset(sin(t) * 8, cos(t) * 4),
-                  child: const Opacity(
-                    opacity: 0.6,
-                    child: Text('⛵', style: TextStyle(fontSize: 32)),
-                  ),
-                );
-              },
-            ),
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.19),
           ),
-
-          // 内容区域
           RefreshIndicator(
             onRefresh: _loadFriends,
-            color: Colors.blue[900],
-            backgroundColor: isDark ? const Color(0xFF16213E) : Colors.white,
+            color: colorScheme.primary,
+            backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
             child: ListView(
               padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + kToolbarHeight + 16,
-                bottom: 20,
+                top: MediaQuery.of(context).padding.top +
+                    kLakeTopDockHeight +
+                    22,
+                bottom: 104,
                 left: 16,
                 right: 16,
               ),
               children: [
-                // 互动联系人入口
-                Card(
-                  color: isDark
-                      ? const Color(0xFF16213E).withValues(alpha: 0.95)
-                      : Colors.white.withValues(alpha: 0.95),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: const BorderSide(color: Colors.orange, width: 1.5),
-                  ),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: Colors.orange,
-                      child: Icon(Icons.access_time, color: Colors.white),
-                    ),
-                    title: const Text('互动联系人'),
-                    subtitle: const Text('通过纸船认识的人'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const TempFriendsScreen(),
+                // 互动联系人悬浮水玻璃条（无卡片感，与全景湖面融为一体）
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: Material(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.white.withValues(alpha: 0.48),
+                      borderRadius: BorderRadius.circular(24),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const TempFriendsScreen(),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Colors.white
+                                  .withValues(alpha: isDark ? 0.16 : 0.78),
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: colorScheme.primary
+                                      .withValues(alpha: isDark ? 0.20 : 0.12),
+                                ),
+                                child: Icon(
+                                  Icons.sailing_rounded,
+                                  color: colorScheme.primary,
+                                  size: 21,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '互动联系人',
+                                      style: TextStyle(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: titleColor,
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '纸船与涟漪相遇的旅人',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: subtitleColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: subtitleColor,
+                                size: 22,
+                              ),
+                            ],
+                          ),
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
 
                 // 好友列表
                 if (isLoading)
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(40),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const CircularProgressIndicator(color: Colors.white),
-                        const SizedBox(height: 16),
-                        Text('正在寻找温暖的连接...',
-                            style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.8)))
-                      ]),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 20),
+                        decoration: BoxDecoration(
+                          color:
+                              AppTheme.adaptiveCardColor(context, opacity: 0.90),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                              color: AppTheme.adaptiveBorderColor(context)),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              '正在寻找温暖的连接...',
+                              style: TextStyle(
+                                color: subtitleColor,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   )
                 else if (friends.isEmpty)
-                  Center(
+                  Container(
+                    margin: const EdgeInsets.only(top: 16),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 34),
+                    decoration: BoxDecoration(
+                      color: AppTheme.adaptiveCardColor(context, opacity: 0.90),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                          color: AppTheme.adaptiveBorderColor(context)),
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const SizedBox(height: 40),
-                        Icon(
-                          Icons.people_outline,
-                          size: 80,
-                          color: Colors.white.withValues(alpha: 0.5),
+                        Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primaryContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.people_outline_rounded,
+                            size: 30,
+                            color: colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          '还没有好友，来寻找志同道合的人吧',
+                          '暂无好友',
                           style: TextStyle(
-                            fontSize: 16,
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.9)
-                                : const Color(0xFF16213E)
-                                    .withValues(alpha: 0.9),
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor,
                           ),
                         ),
                       ],
@@ -229,69 +297,138 @@ class _FriendsScreenState extends State<FriendsScreen>
                   ...friends.asMap().entries.map((entry) {
                     final index = entry.key;
                     final friend = entry.value;
+                    final canChat = friend['can_chat'] == true;
+                    final nickname =
+                        friend['nickname'] ?? friend['nick_name'] ?? '未知旅人';
+                    final initial = nickname.toString().isNotEmpty
+                        ? nickname.toString().substring(0, 1)
+                        : '?';
                     return AnimatedBuilder(
                       animation: _listAnimController,
                       builder: (context, child) {
-                        final delay = index * 0.1;
-                        final start = delay.clamp(0.0, 0.7);
+                        final delay = (index * 0.08).clamp(0.0, 0.5);
                         final anim =
                             Tween<double>(begin: 0.0, end: 1.0).animate(
                           CurvedAnimation(
                             parent: _listAnimController,
                             curve: Interval(
-                                start, (start + 0.3).clamp(0.0, 1.0),
+                                delay, (delay + 0.4).clamp(0.0, 1.0),
                                 curve: Curves.easeOut),
                           ),
                         );
                         return Opacity(
                           opacity: anim.value,
                           child: Transform.translate(
-                            offset: Offset(0, 20 * (1 - anim.value)),
+                            offset: Offset(0, 14 * (1 - anim.value)),
                             child: child,
                           ),
                         );
                       },
-                      child: Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        color: isDark
-                            ? const Color(0xFF16213E).withValues(alpha: 0.9)
-                            : Colors.white.withValues(alpha: 0.9),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor:
-                                AppTheme.skyBlue.withValues(alpha: 0.2),
-                            child: Text(
-                              (friend['nickname']?.toString().isNotEmpty ==
-                                      true)
-                                  ? friend['nickname']
-                                      .toString()
-                                      .substring(0, 1)
-                                  : '?',
-                              style: const TextStyle(
-                                color: AppTheme.skyBlue,
-                                fontWeight: FontWeight.bold,
+                      child: Column(
+                        children: [
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 8),
+                            leading: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    colorScheme.primary.withValues(alpha: 0.72),
+                                    AppTheme.tertiaryColor
+                                        .withValues(alpha: 0.55),
+                                  ],
+                                ),
+                              ),
+                              child: CircleAvatar(
+                                radius: 22,
+                                backgroundColor: isDark
+                                    ? AppTheme.nightSurfaceElevated
+                                    : Colors.white.withValues(alpha: 0.82),
+                                child: Text(
+                                  initial,
+                                  style: TextStyle(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                  ),
+                                ),
                               ),
                             ),
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  nickname.toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15.5,
+                                    color: titleColor,
+                                  ),
+                                ),
+                              ),
+                              if (canChat) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primary
+                                        .withValues(alpha: isDark ? 0.18 : 0.11),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '可私聊',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: colorScheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          title: Text(friend['nickname'] ??
-                              friend['nick_name'] ??
-                              '未知'),
                           subtitle: Builder(
                             builder: (_) {
+                              final lastMsgRaw = friend['last_message']?.toString().trim() ??
+                                  friend['last_message_content']?.toString().trim() ??
+                                  '';
+                              if (lastMsgRaw.isNotEmpty) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    ChatMediaCodec.previewText(lastMsgRaw),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: subtitleColor,
+                                    ),
+                                  ),
+                                );
+                              }
                               final intimacyLabel =
                                   friend['intimacy_label']?.toString() ??
                                       '温暖连接';
                               final intimacyScore = friend['intimacy_score'];
-                              final canChat = friend['can_chat'] == true;
                               final scoreText = intimacyScore is num
                                   ? intimacyScore.toStringAsFixed(1)
                                   : null;
-                              final statusText =
-                                  canChat ? '已开启私聊' : '继续互动可解锁私聊';
-                              return Text(
-                                scoreText == null
-                                    ? '$intimacyLabel · $statusText'
-                                    : '$intimacyLabel · 亲密分 $scoreText\n$statusText',
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  scoreText == null
+                                      ? intimacyLabel
+                                      : '$intimacyLabel · $scoreText',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: subtitleColor,
+                                  ),
+                                ),
                               );
                             },
                           ),
@@ -309,15 +446,13 @@ class _FriendsScreenState extends State<FriendsScreen>
                               MaterialPageRoute(
                                 builder: (context) => FriendChatScreen(
                                   friendId: friendId,
-                                  friendName: friend['nickname'] ??
-                                      friend['nick_name'] ??
-                                      '未知',
+                                  friendName: nickname.toString(),
                                 ),
                               ),
                             );
                           },
                           trailing: PopupMenuButton(
-                            icon: const Icon(Icons.more_vert),
+                            icon: Icon(Icons.more_vert, color: subtitleColor),
                             itemBuilder: (context) => [
                               const PopupMenuItem(
                                 value: 'copy_id',
@@ -365,7 +500,24 @@ class _FriendsScreenState extends State<FriendsScreen>
                               }
                             },
                           ),
-                        ),
+                          ),
+                          Container(
+                            height: 1,
+                            margin: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.transparent,
+                                  (isDark
+                                          ? const Color(0xFF93C5FD)
+                                          : const Color(0xFF2563C4))
+                                      .withValues(alpha: isDark ? 0.14 : 0.14),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     );
                   }),

@@ -1,24 +1,23 @@
 // 湖神聊天界面
 //
-// AI陪伴对话页面，集成EdgeAI情感分析与内容审核。
+// AI 陪伴对话页面，采用「澄澈湖蓝 + Apple HIG Liquid Glass + 开放水面」设计语言。
+
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
-import '../../utils/app_error.dart';
+
 import '../../data/datasources/edge_ai_service.dart';
 import '../../data/datasources/lake_god_service.dart';
 import '../../di/service_locator.dart';
+import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/mood_colors.dart';
-import '../widgets/atmospheric_background.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 
 /// 湖神聊天页面
 ///
-/// 用户与 AI 湖神的对话界面，提供温馨治愈风格的情感陪伴。
-/// 集成 EdgeAI 端侧能力：
-/// - 发送前进行情感分析，识别用户当前情绪状态
-/// - 内容审核过滤不当内容
-/// - 高风险情绪自动触发安全港引导
-///
-/// 对话历史通过 [LakeGodService] 与后端同步。
+/// 用户与 AI 湖神的对话界面，集成 EdgeAI 情绪脉搏感知与后端陪伴回复。
 class LakeGodChatScreen extends StatefulWidget {
   const LakeGodChatScreen({super.key});
 
@@ -26,10 +25,6 @@ class LakeGodChatScreen extends StatefulWidget {
   State<LakeGodChatScreen> createState() => _LakeGodChatScreenState();
 }
 
-/// 湖神聊天页面的状态管理
-///
-/// 管理消息列表、发送状态和情绪脉搏数据。
-/// 初始化时并行加载历史消息和情绪脉搏，无历史消息时展示欢迎语。
 class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
   final LakeGodService _service = sl<LakeGodService>();
   final EdgeAIService _edgeAIService = sl<EdgeAIService>();
@@ -57,7 +52,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
     super.dispose();
   }
 
-  /// 初始化会话：并行加载历史消息和情绪脉搏，历史加载失败时降级只加载脉搏
+  /// 初始化会话：并行加载历史消息和情绪脉搏
   Future<void> _initSession() async {
     final results = await Future.wait([
       _loadHistory(),
@@ -79,9 +74,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
           _historyError = result['message']?.toString() ?? '历史消息加载失败';
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_historyError!),
-          ),
+          SnackBar(content: Text(_historyError!)),
         );
         return false;
       }
@@ -161,7 +154,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
   void _addWelcome() {
     setState(() {
       _messages.add({
-        'content': '你好呀，我是湖神。有什么心事想和我聊聊吗？',
+        'content': '你好，我是湖神。此刻有什么心事，想放在湖边慢慢说吗？',
         'is_mine': false,
       });
     });
@@ -173,14 +166,14 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
         );
       }
     });
   }
 
-  /// 发送消息：直接发送给湖神（后端内部已有内容审核）-> 刷新脉搏
+  /// 发送消息给湖神并刷新情绪脉搏
   Future<void> _sendMessage() async {
     final content = _controller.text.trim();
     if (content.isEmpty || _isSending) return;
@@ -197,7 +190,7 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
           setState(() => _isSending = false);
           messenger.showSnackBar(
             SnackBar(
-              content: Text(result['message'] ?? '消息发送失败，请稍后再试'),
+              content: Text(result['message']?.toString() ?? '消息发送失败，请稍后再试'),
             ),
           );
           return;
@@ -268,15 +261,15 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
   String _trendLabel(String? trend) {
     const map = {
       'stable': '平稳',
-      'rising': '上升',
-      'falling': '下降',
+      'rising': '回暖',
+      'falling': '趋缓',
       'volatile': '波动',
     };
     if (trend == null) return '未知';
     return map[trend.toLowerCase()] ?? trend;
   }
 
-  /// 根据情绪趋势斜率判断趋势方向：上升 / 下降 / 平稳
+  /// 根据情绪趋势斜率判断趋势方向
   String _trendFromSlope(dynamic slopeRaw) {
     final slope = slopeRaw is num ? slopeRaw.toDouble() : 0.0;
     if (slope > 0.03) return 'rising';
@@ -294,348 +287,512 @@ class _LakeGodChatScreenState extends State<LakeGodChatScreen> {
     return ((raw.clamp(-1.0, 1.0) + 1.0) / 2.0).clamp(0.0, 1.0);
   }
 
-  /// 情绪对应颜色
-  Color _moodColor(String? mood) {
-    if (mood == null) return AppTheme.textTertiary;
+  /// 情绪对应自适应强调色
+  Color _moodColor(String? mood, Brightness brightness) {
+    if (mood == null) {
+      return brightness == Brightness.dark
+          ? AppTheme.primaryLightColor
+          : AppTheme.primaryColor;
+    }
     final normalized = MoodColors.fromString(mood);
-    return MoodColors.getConfig(normalized).primary;
+    return MoodColors.getConfig(normalized).adaptiveAccentColor(brightness);
+  }
+
+  /// 脉搏点色（纯正湖蓝系与暖琥珀，零青绿）
+  Color _pulseColor(bool isDark) {
+    if (_emotionPulse == null) {
+      return isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    }
+    final normalized = _normalizedPulseScore();
+    if (normalized >= 0.65) {
+      return isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    }
+    if (normalized >= 0.4) {
+      return isDark ? const Color(0xFF93C5FD) : AppTheme.secondaryColor;
+    }
+    return AppTheme.warmOrange;
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final topInset =
+        MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('湖神'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Colors.white,
+      backgroundColor: Colors.transparent,
+      appBar: LakeTopDock(
+        title: '湖神',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新对话与脉搏',
+            onPressed: _onRefresh,
+          ),
+        ],
       ),
       body: Stack(
         children: [
           const Positioned.fill(
-            child: SceneTransitionBackground(
-              scene: LakeScene.underwater,
-              child: SizedBox.expand(),
-            ),
+            child: WaterBackground(showHorizon: false),
           ),
-          SafeArea(
-            child: Column(
-              children: [
-                // AI情绪脉搏小组件
-                _buildEmotionPulseWidget(),
-                // 消息列表（支持下拉刷新）
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _onRefresh,
-                    color: AppTheme.primaryColor,
-                    child: _isLoadingHistory && _messages.isEmpty
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                              color: Colors.white70,
-                            ),
-                          )
-                        : _historyError != null && _messages.isEmpty
-                            ? ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                children: [
-                                  const SizedBox(height: 140),
-                                  Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 24),
-                                      child: Column(
-                                        children: [
-                                          Text(
-                                            _historyError!,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 14,
-                                            ),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                          const SizedBox(height: 12),
-                                          ElevatedButton(
-                                            onPressed: _loadHistory,
-                                            child: const Text('重试'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView.builder(
-                                controller: _scrollController,
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _messages.length,
-                                itemBuilder: (context, index) =>
-                                    _buildMessageBubble(_messages[index]),
+          Column(
+            children: [
+              SizedBox(height: topInset),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _buildEmotionPulsePill(context, isDark),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _onRefresh,
+                  color: accent,
+                  child: _isLoadingHistory && _messages.isEmpty
+                      ? Center(
+                          child: CircularProgressIndicator(
+                            color: accent,
+                            strokeWidth: 2.4,
+                          ),
+                        )
+                      : _historyError != null && _messages.isEmpty
+                          ? _buildHistoryErrorView(context, isDark)
+                          : ListView.separated(
+                              controller: _scrollController,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(
+                                18,
+                                8,
+                                18,
+                                bottomInset + 96,
                               ),
-                  ),
+                              itemCount: _messages.length,
+                              separatorBuilder: (_, __) => Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
+                                child: _buildWaterHairline(isDark),
+                              ),
+                              itemBuilder: (context, index) =>
+                                  _buildMessageBubble(_messages[index]),
+                            ),
                 ),
-                _buildInputBar(),
-              ],
-            ),
+              ),
+            ],
+          ),
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: bottomInset + 10,
+            child: _buildFloatingGlassComposer(context, isDark),
           ),
         ],
       ),
     );
   }
 
-  /// AI情绪脉搏小组件
-  Widget _buildEmotionPulseWidget() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.2),
-        ),
-      ),
-      child: _isPulseLoading
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildHistoryErrorView(BuildContext context, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        const SizedBox(height: 120),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
               children: [
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.5,
-                    color: Colors.white.withValues(alpha: 0.7),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Text(
-                  '正在感知情绪脉搏...',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: 12,
-                  ),
+                  _historyError!,
+                  style: TextStyle(color: titleColor, fontSize: 14.5),
+                  textAlign: TextAlign.center,
                 ),
-              ],
-            )
-          : Row(
-              children: [
-                // 脉搏图标
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _pulseColor.withValues(alpha: 0.25),
-                    shape: BoxShape.circle,
+                const SizedBox(height: 14),
+                FilledButton(
+                  onPressed: _loadHistory,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor:
+                        isDark ? const Color(0xFF0A192F) : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
                   ),
-                  child: Icon(
-                    Icons.favorite,
-                    size: 15,
-                    color: _pulseColor,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                // 脉搏信息
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '湖神情绪脉搏',
-                        style: TextStyle(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.9)
-                              : const Color(0xFF1B2838).withValues(alpha: 0.95),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _emotionPulse != null
-                            ? '情绪均值 ${_normalizedPulseScore().toStringAsFixed(2)}'
-                                '  ·  趋势${_trendLabel(_trendFromSlope(_emotionPulse!['trend_slope']))}'
-                                '  ·  ${_emotionPulse!['sample_count'] ?? 0}条样本'
-                            : '暂无数据',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.65),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // 刷新按钮
-                GestureDetector(
-                  onTap: _loadEmotionPulse,
-                  child: Icon(
-                    Icons.refresh,
-                    size: 16,
-                    color: Colors.white.withValues(alpha: 0.5),
-                  ),
+                  child: const Text('重试'),
                 ),
               ],
             ),
+          ),
+        ),
+      ],
     );
   }
 
-  /// 脉搏颜色：根据avgScore映射
-  Color get _pulseColor {
-    if (_emotionPulse == null) return Colors.white70;
-    final normalized = _normalizedPulseScore();
-    if (normalized >= 0.65) return const Color(0xFF66BB6A); // 积极
-    if (normalized >= 0.4) return const Color(0xFF26C6DA); // 平和
-    return const Color(0xFFFF7043); // 低落
+  /// 轻盈液态玻璃情绪脉搏胶囊
+  Widget _buildEmotionPulsePill(BuildContext context, bool isDark) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final pulseAccent = _pulseColor(isDark);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                : Colors.white.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+                  : Colors.white.withValues(alpha: 0.72),
+              width: 1,
+            ),
+          ),
+          child: _isPulseLoading
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: pulseAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '正在感知湖面脉搏...',
+                      style: TextStyle(
+                        color: subtitleColor,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: pulseAccent.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.water_drop_outlined,
+                        size: 16,
+                        color: pulseAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '湖面情绪脉搏',
+                            style: TextStyle(
+                              color: titleColor,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _emotionPulse != null
+                                ? '均值 ${_normalizedPulseScore().toStringAsFixed(2)}'
+                                    ' · 趋势${_trendLabel(_trendFromSlope(_emotionPulse!['trend_slope']))}'
+                                    ' · ${_emotionPulse!['sample_count'] ?? 0}条样本'
+                                : '暂无样本数据',
+                            style: TextStyle(
+                              color: subtitleColor,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: IconButton(
+                        onPressed: _loadEmotionPulse,
+                        tooltip: '刷新情绪脉搏',
+                        icon: Icon(
+                          Icons.sync_rounded,
+                          size: 18,
+                          color: subtitleColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
   }
 
-  /// 构建单条消息气泡，用户消息靠右、湖神消息靠左，用户消息下方附带情绪标签
+  /// 开放水面 + 轻盈毛玻璃消息气泡
   Widget _buildMessageBubble(Map<String, dynamic> message) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
     final isMe = message['is_mine'] == true;
     final mood = message['mood'] as String?;
     final moodText = _moodLabel(mood);
+    final moodAccent = _moodColor(mood, brightness);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment:
-            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          // 消息气泡
-          Align(
-            alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.of(context).size.width * 0.7,
-              ),
-              decoration: BoxDecoration(
-                color: isMe
-                    ? AppTheme.primaryColor
-                    : isDark
-                        ? const Color(0xFF1B2838).withValues(alpha: 0.95)
-                        : Colors.white.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(16),
-                  topRight: const Radius.circular(16),
-                  bottomLeft: Radius.circular(isMe ? 16 : 4),
-                  bottomRight: Radius.circular(isMe ? 4 : 16),
+    return Column(
+      crossAxisAlignment:
+          isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment:
+              isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!isMe) ...[
+              Container(
+                width: 32,
+                height: 32,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: accent.withValues(alpha: isDark ? 0.16 : 0.12),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.24),
+                    width: 0.8,
+                  ),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 16,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Flexible(
+              child: ClipRRect(
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(20),
+                  topRight: const Radius.circular(20),
+                  bottomLeft: Radius.circular(isMe ? 20 : 6),
+                  bottomRight: Radius.circular(isMe ? 6 : 20),
+                ),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(
+                    sigmaX: isMe ? 0 : 16,
+                    sigmaY: isMe ? 0 : 16,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 15,
+                      vertical: 11,
+                    ),
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.74,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isMe
+                          ? (isDark
+                              ? AppTheme.primaryColor.withValues(alpha: 0.92)
+                              : AppTheme.primaryColor)
+                          : (isDark
+                              ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                              : Colors.white.withValues(alpha: 0.45)),
+                      borderRadius: BorderRadius.only(
+                        topLeft: const Radius.circular(20),
+                        topRight: const Radius.circular(20),
+                        bottomLeft: Radius.circular(isMe ? 20 : 6),
+                        bottomRight: Radius.circular(isMe ? 6 : 20),
+                      ),
+                      border: Border.all(
+                        color: isMe
+                            ? Colors.white
+                                .withValues(alpha: isDark ? 0.16 : 0.20)
+                            : (isDark
+                                ? const Color(0xFFBFDBFE)
+                                    .withValues(alpha: 0.14)
+                                : Colors.white.withValues(alpha: 0.72)),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      message['content']?.toString() ?? '',
+                      style: TextStyle(
+                        color: isMe ? Colors.white : titleColor,
+                        fontSize: 15,
+                        height: 1.55,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (isMe && moodText.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, right: 4),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: moodAccent.withValues(alpha: isDark ? 0.18 : 0.12),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: moodAccent.withValues(alpha: 0.25),
+                  width: 0.8,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.spa_outlined, size: 11, color: moodAccent),
+                  const SizedBox(width: 4),
+                  Text(
+                    moodText,
+                    style: TextStyle(
+                      color: moodAccent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
-              ),
-              child: Text(
-                message['content'] ?? '',
-                style: TextStyle(
-                  color: isMe
-                      ? Colors.white
-                      : (isDark
-                          ? const Color(0xFFE8EAED)
-                          : AppTheme.textPrimary),
-                  fontSize: 15,
-                  height: 1.4,
-                ),
               ),
             ),
           ),
-          // 情绪标签（仅用户消息且有情绪数据时显示）
-          if (isMe && moodText.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 3, right: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _moodColor(mood).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
+      ],
+    );
+  }
+
+  /// 悬浮液态玻璃底部输入胶囊（44x44 触控热区）
+  Widget _buildFloatingGlassComposer(BuildContext context, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            color: isDark
+                ? const Color(0xFF16253D).withValues(alpha: 0.72)
+                : Colors.white.withValues(alpha: 0.66),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
+                  : Colors.white.withValues(alpha: 0.82),
+              width: 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (isDark ? Colors.black : const Color(0xFF1B52A8))
+                    .withValues(alpha: isDark ? 0.36 : 0.12),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  minLines: 1,
+                  maxLines: 4,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _sendMessage(),
+                  style: TextStyle(
+                    color: titleColor,
+                    fontSize: 15,
+                    height: 1.4,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: '和湖神说说心里话...',
+                    hintStyle: TextStyle(
+                      color: subtitleColor.withValues(alpha: 0.8),
+                      fontSize: 14.5,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.spa_outlined,
-                          size: 10,
-                          color: _moodColor(mood),
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          '情绪：$moodText',
-                          style: TextStyle(
-                            color: _moodColor(mood),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _isSending ? null : _sendMessage,
+                  customBorder: const CircleBorder(),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accent,
+                    ),
+                    child: Center(
+                      child: _isSending
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: isDark
+                                    ? const Color(0xFF0A192F)
+                                    : Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              Icons.arrow_upward_rounded,
+                              size: 21,
+                              color: isDark
+                                  ? const Color(0xFF0A192F)
+                                  : Colors.white,
+                            ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  /// 构建底部消息输入栏，包含文本输入框和发送按钮
-  Widget _buildInputBar() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildWaterHairline(bool isDark) {
     return Container(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 8,
-        top: 8,
-        bottom: MediaQuery.of(context).padding.bottom + 8,
-      ),
+      height: 0.7,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1B2838) : Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.transparent
-                : Colors.black.withValues(alpha: 0.05),
-            blurRadius: 4,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              decoration: const InputDecoration(
-                hintText: '和湖神说说心里话...',
-                border: InputBorder.none,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              maxLines: null,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _sendMessage(),
-            ),
-          ),
-          IconButton(
-            icon: _isSending
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.send, color: AppTheme.primaryColor),
-            onPressed: _isSending ? null : _sendMessage,
-          ),
-        ],
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            (isDark ? const Color(0xFFBFDBFE) : AppTheme.primaryColor)
+                .withValues(alpha: isDark ? 0.11 : 0.09),
+            Colors.transparent,
+          ],
+        ),
       ),
     );
   }

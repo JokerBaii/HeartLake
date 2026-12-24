@@ -68,3 +68,5 @@ curl -fsS https://121.41.195.165/heartlake/api/app/android.json
 1.0.2（构建号 3）合并并发登录与令牌刷新。只有服务端明确拒绝刷新时才触发失效处理。湖面在回到前台时重新加载，分页结果必须与当前刷新轮次一致。评论、聊天和石头列表绕过通用 GET 缓存。文本发送失败时，在同一会话页面重试相同草稿会复用消息编号。
 
 1.0.3（构建号 4）在启动页和登录页使用日夜动态湖面。客户端按主题加载 `assets/images/cover_art_day.jpg` 或 `cover_art_night.jpg`，由 Flutter 实时绘制动画。系统要求减少动态效果时展示静态画面。发布前运行 `flutter test test/lake_cover_test.dart`，并核对成品 APK 中的两张图片。
+
+1.0.4（构建号 5）完成全客户端 30 页澄澈湖蓝无卡片改版、全平台应用名统一为中文「心湖」及新版自适应图标；好友聊天接入图片、视频与 Android 原生 AAC（`.m4a`）录音/播放通道（`VoiceChannel.kt` + `RECORD_AUDIO`），所有 `MethodChannel.Result` 回调切回主线程，并兼容后端 `media_url` / `message_type` 附件消息结构。发布前需核对成品 APK 的签名、`application-label:'心湖'`、`RECORD_AUDIO` 权限、自适应图标及两张封面底图。

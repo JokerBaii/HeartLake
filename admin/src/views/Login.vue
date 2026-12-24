@@ -10,79 +10,123 @@
 
 <template>
   <div class="login-page">
-    <section class="login-card">
-      <div class="logo-area">
-        <img src="@/assets/logo.svg" alt="HeartLake" class="logo-icon" />
-        <h1 class="title">心湖管理后台</h1>
-      </div>
-      <el-alert
-        v-if="connectionWarning"
-        class="login-alert"
-        type="warning"
-        :closable="false"
-        show-icon
-        :title="connectionWarning"
-      />
+    <div class="ambient-ripples" aria-hidden="true">
+      <span class="ring ring-1" />
+      <span class="ring ring-2" />
+      <span class="ring ring-3" />
+    </div>
 
-      <el-alert
-        v-if="loginError"
-        class="login-alert"
-        type="error"
-        :closable="false"
-        show-icon
-        :title="loginError"
-      />
+    <section class="login-shell">
+      <aside class="login-aside">
+        <div class="brand-badge">
+          <img src="@/assets/logo.svg" alt="HeartLake" class="logo-icon" />
+          <span>HEARTLAKE CONSOLE</span>
+        </div>
+        <h2>心湖运营中枢</h2>
+        <p class="aside-desc">
+          面向匿名情绪社区的守护、审核与端云隐私计算管理平台，保持静谧、克制而高效的治理体验。
+        </p>
+        <ul class="aside-highlights">
+          <li><span>●</span> 实时情绪脉搏与社区共鸣态势</li>
+          <li><span>●</span> 端侧差分隐私与联邦学习监控</li>
+          <li><span>●</span> RBAC 权限隔离与全链路审计日志</li>
+        </ul>
+      </aside>
 
-      <el-alert
-        v-if="cooldownSeconds > 0"
-        class="login-alert"
-        type="warning"
-        :closable="false"
-        show-icon
-        :title="`连续登录失败过多，请 ${cooldownSeconds} 秒后再试`"
-      />
+      <div class="login-card">
+        <div class="card-head">
+          <div class="mobile-logo">
+            <img src="@/assets/logo.svg" alt="HeartLake" class="logo-icon" />
+          </div>
+          <h1 class="title">管理员登录</h1>
+          <p class="subtitle">请使用授权管理员凭证进入工作台</p>
+        </div>
 
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        class="login-form"
-        aria-label="管理员登录"
-      >
-        <el-form-item prop="username">
-          <el-input v-model="form.username" placeholder="用户名" size="large" aria-label="用户名" />
-        </el-form-item>
+        <el-alert
+          v-if="connectionWarning"
+          class="login-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="connectionWarning"
+        />
 
-        <el-form-item prop="password">
-          <el-input
-            v-model="form.password"
-            type="password"
-            placeholder="密码"
-            size="large"
-            show-password
-            aria-label="密码"
-            @keyup.enter="handleLogin"
-          />
-        </el-form-item>
+        <el-alert
+          v-if="loginError"
+          class="login-alert"
+          type="error"
+          :closable="false"
+          show-icon
+          :title="loginError"
+        />
 
-        <el-button
-          type="primary"
-          size="large"
-          class="login-btn"
-          :loading="loading"
-          aria-label="登录"
-          @click="handleLogin"
+        <el-alert
+          v-if="cooldownSeconds > 0"
+          class="login-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="`连续登录失败过多，请 ${cooldownSeconds} 秒后再试`"
+        />
+
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-position="top"
+          class="login-form"
+          aria-label="管理员登录"
         >
-          {{ loading ? '登录中...' : '登 录' }}
-        </el-button>
-      </el-form>
+          <el-form-item label="管理员账号" prop="username">
+            <el-input
+              v-model="form.username"
+              placeholder="请输入用户名"
+              size="large"
+              :prefix-icon="User"
+              aria-label="用户名"
+            />
+          </el-form-item>
+
+          <el-form-item label="登录密码" prop="password">
+            <el-input
+              v-model="form.password"
+              type="password"
+              placeholder="请输入密码"
+              size="large"
+              :prefix-icon="Lock"
+              show-password
+              aria-label="密码"
+              @keyup.enter="handleLogin"
+            />
+          </el-form-item>
+
+          <el-button
+            type="primary"
+            size="large"
+            class="login-btn"
+            :loading="loading"
+            :disabled="cooldownSeconds > 0"
+            aria-label="登录"
+            @click="handleLogin"
+          >
+            {{ loading ? '验证中...' : '进入管理后台' }}
+          </el-button>
+        </el-form>
+
+        <footer class="login-foot">
+          <span>PASETO 会话加密</span>
+          <span>·</span>
+          <span>安全审计已开启</span>
+        </footer>
+      </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { Lock, User } from '@element-plus/icons-vue'
 import api from '@/api'
 import { useAppStore } from '@/stores'
 import { getErrorMessage } from '@/utils/errorHelper'
@@ -115,10 +159,11 @@ let cooldownTimer: ReturnType<typeof setInterval> | null = null
 /** 启动冷却倒计时，每秒递减直到归零 */
 function startCooldown(seconds: number) {
   cooldownSeconds.value = seconds
+  if (cooldownTimer) clearInterval(cooldownTimer)
   cooldownTimer = setInterval(() => {
     cooldownSeconds.value--
     if (cooldownSeconds.value <= 0) {
-      clearInterval(cooldownTimer!)
+      if (cooldownTimer) clearInterval(cooldownTimer)
       cooldownTimer = null
     }
   }, 1000)
@@ -185,38 +230,212 @@ onMounted(() => {
       '当前不是 HTTPS 连接，登录凭证传输存在风险，请尽快切换到受信任的加密入口。'
   }
 })
+
+onUnmounted(() => {
+  if (cooldownTimer) clearInterval(cooldownTimer)
+})
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .login-page {
+  position: relative;
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  background: radial-gradient(ellipse at top, #d0f2eb, transparent 70%), #f6f8fc;
-  padding: 20px;
+  padding: 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 20% 10%, color-mix(in srgb, var(--hl-accent) 18%, transparent), transparent 56%),
+    radial-gradient(ellipse at 85% 90%, rgba(43, 122, 158, 0.14), transparent 52%),
+    var(--hl-paper);
 }
-.login-card {
+
+.ambient-ripples {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--hl-accent) 16%, transparent);
+  right: -120px;
+  top: -120px;
+}
+
+.ring-1 {
+  width: 360px;
+  height: 360px;
+}
+
+.ring-2 {
+  width: 560px;
+  height: 560px;
+  right: -220px;
+  top: -220px;
+}
+
+.ring-3 {
+  width: 760px;
+  height: 760px;
+  right: -320px;
+  top: -320px;
+}
+
+.login-shell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 410px);
+  width: min(100%, 840px);
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--hl-line);
   background: var(--hl-panel);
-  padding: 40px;
-  width: min(100%, 390px);
-  border-radius: 20px;
-  box-shadow: 0 16px 60px #27487714;
+  box-shadow: var(--hl-shadow-medium);
 }
-.logo-area {
-  text-align: center;
-  margin-bottom: 28px;
+
+.login-aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 44px 40px;
+  background: linear-gradient(145deg, #173664 0%, #2457a8 56%, #3474d6 100%);
+  color: #edf4ff;
 }
+
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1.6px;
+  color: #bed9ff;
+}
+
 .logo-icon {
-  width: 50px;
+  width: 38px;
+  height: 38px;
 }
+
+.login-aside h2 {
+  margin: 0 0 12px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #ffffff;
+}
+
+.aside-desc {
+  margin: 0 0 28px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: rgba(230, 251, 248, 0.84);
+}
+
+.aside-highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  font-size: 13.5px;
+  color: rgba(240, 253, 251, 0.92);
+}
+
+.aside-highlights li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aside-highlights span {
+  font-size: 9px;
+  color: #93c5fd;
+}
+
+.login-card {
+  padding: 40px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--hl-panel);
+}
+
+.mobile-logo {
+  display: none;
+  margin-bottom: 10px;
+}
+
+.card-head {
+  margin-bottom: 24px;
+}
+
 .title {
+  margin: 0;
   font-size: 22px;
-  margin: 12px 0;
+  font-weight: 700;
+  color: var(--hl-ink);
 }
+
+.subtitle {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--hl-ink-soft);
+}
+
+.login-alert {
+  margin-bottom: 16px;
+  border-radius: 12px;
+}
+
+.login-form {
+  display: grid;
+  gap: 4px;
+}
+
 .login-btn {
   width: 100%;
+  margin-top: 8px;
+  height: 44px;
+  font-size: 15px;
+  border-radius: 12px;
 }
-.login-alert {
-  margin-bottom: 18px;
+
+.login-foot {
+  margin-top: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--hl-ink-soft);
+}
+
+@media (max-width: 780px) {
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 420px;
+  }
+
+  .login-aside {
+    display: none;
+  }
+
+  .mobile-logo {
+    display: block;
+  }
+
+  .card-head {
+    text-align: center;
+  }
+
+  .login-card {
+    padding: 32px 24px;
+  }
 }
 </style>

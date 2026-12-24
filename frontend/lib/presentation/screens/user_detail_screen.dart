@@ -1,17 +1,16 @@
 // 用户详情界面
 //
-// 展示其他用户的个人信息和统计数据。
+// 开放水面澄澈湖蓝风格展示其他用户的公开资料与互动统计，提供私聊入口。
 
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../data/datasources/user_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 import 'friend_chat_screen.dart';
 
-/// 用户详情页面
-///
-/// 展示指定用户的公开信息（昵称、签名、统计数据等），
-/// 提供发起聊天、添加好友等操作入口。
 class UserDetailScreen extends StatefulWidget {
   final String userId;
   final String? nickname;
@@ -22,7 +21,6 @@ class UserDetailScreen extends StatefulWidget {
   State<UserDetailScreen> createState() => _UserDetailScreenState();
 }
 
-/// 用户详情页面状态管理
 class _UserDetailScreenState extends State<UserDetailScreen> {
   final UserService _userService = sl<UserService>();
   Map<String, dynamic>? _user;
@@ -35,7 +33,6 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
     _loadUserProfile();
   }
 
-  /// 加载目标用户的公开资料和好友关系状态
   Future<void> _loadUserProfile() async {
     try {
       final result = await _userService.getUserInfo(widget.userId);
@@ -45,8 +42,10 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
           _isFriend = _user?['is_friend'] == true;
           _isLoading = false;
         });
+      } else if (mounted) {
+        setState(() => _isLoading = false);
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -54,147 +53,239 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 28;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.nickname ?? '用户详情'),
-        centerTitle: true,
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: widget.nickname ?? '旅人资料',
+        showBack: true,
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              isDark
-                  ? AppTheme.nightDeep
-                  : AppTheme.skyBlue.withValues(alpha: 0.1),
-              isDark ? AppTheme.nightSurface : Colors.white
-            ],
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: true, horizonRatio: 0.24),
           ),
-        ),
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _user == null
-                ? const Center(child: Text('用户不存在'))
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Builder(builder: (context) {
-                          final avatarUrl = _user?['avatar_url']?.toString().trim();
-                          final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
-                          return CircleAvatar(
-                            radius: 50,
-                            backgroundColor:
-                                AppTheme.skyBlue.withValues(alpha: 0.2),
-                            backgroundImage:
-                                hasAvatar ? NetworkImage(avatarUrl) : null,
-                            child: !hasAvatar
-                                ? Text(
-                                    (_user?['nickname']?.isNotEmpty == true)
-                                        ? _user!['nickname'].substring(0, 1)
-                                        : '?',
-                                    style: const TextStyle(
-                                        fontSize: 36, color: AppTheme.skyBlue),
-                                  )
-                                : null,
-                          );
-                        }),
-                        const SizedBox(height: 16),
-                        Text(
-                          _user?['nickname'] ?? '匿名用户',
-                          style: const TextStyle(
-                              fontSize: 24, fontWeight: FontWeight.bold),
-                        ),
-                        if (_user?['bio'] != null) ...[
-                          const SizedBox(height: 8),
-                          Text(_user!['bio'],
-                              style: TextStyle(
-                                  color: isDark
-                                      ? AppTheme.darkTextSecondary
-                                      : Colors.grey[600])),
-                        ],
-                        const SizedBox(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _buildStat(
-                              '石头',
-                              _asInt(_user?['stones_count'] ??
-                                  _user?['stone_count']),
+          _isLoading
+              ? Center(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: accent,
+                  ),
+                )
+              : _user == null
+                  ? Center(
+                      child: Text(
+                        '未能找到这位旅人',
+                        style: TextStyle(color: subtitleColor, fontSize: 15),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(24, topPad, 24, 40),
+                      child: Column(
+                        children: [
+                          _buildAvatar(isDark, accent),
+                          const SizedBox(height: 18),
+                          Text(
+                            _user?['nickname']?.toString() ?? '匿名旅人',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
+                              color: titleColor,
+                              letterSpacing: 0.6,
                             ),
-                            const SizedBox(width: 32),
-                            _buildStat(
-                              '涟漪',
-                              _asInt(_user?['ripples_received'] ??
-                                  _user?['ripple_count']),
+                          ),
+                          if (_user?['bio'] != null &&
+                              _user!['bio'].toString().trim().isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _user!['bio'].toString(),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: subtitleColor,
+                              ),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: 32),
-                        if (_isFriend)
-                          ElevatedButton.icon(
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => FriendChatScreen(
-                                  friendId: widget.userId,
-                                  friendName: _user?['nickname'] ?? '好友',
+                          const SizedBox(height: 28),
+                          // 无卡片水玻璃统计横带
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 28, vertical: 18),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(24),
+                                  color: isDark
+                                      ? const Color(0xFF16253D)
+                                          .withValues(alpha: 0.54)
+                                      : Colors.white.withValues(alpha: 0.48),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.14)
+                                        : Colors.white.withValues(alpha: 0.82),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceEvenly,
+                                  children: [
+                                    _buildStat(
+                                      '心石',
+                                      _asInt(_user?['stones_count'] ??
+                                          _user?['stone_count']),
+                                      titleColor,
+                                      subtitleColor,
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 28,
+                                      color: accent.withValues(alpha: 0.20),
+                                    ),
+                                    _buildStat(
+                                      '涟漪',
+                                      _asInt(_user?['ripples_received'] ??
+                                          _user?['ripple_count']),
+                                      titleColor,
+                                      subtitleColor,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                            icon: const Icon(Icons.chat),
-                            label: const Text('发消息'),
-                            style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(200, 48),
-                            ),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.skyBlue.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: AppTheme.skyBlue.withValues(alpha: 0.2),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.favorite_border,
-                                    size: 18, color: AppTheme.skyBlue),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    _buildRelationshipHint(),
-                                    style: const TextStyle(
-                                      color: AppTheme.skyBlue,
-                                      fontSize: 14,
+                          ),
+                          const SizedBox(height: 32),
+                          if (_isFriend)
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: FilledButton.icon(
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => FriendChatScreen(
+                                      friendId: widget.userId,
+                                      friendName: _user?['nickname']?.toString() ??
+                                          '好友',
                                     ),
                                   ),
                                 ),
-                              ],
+                                icon: const Icon(Icons.chat_bubble_outline_rounded,
+                                    size: 19),
+                                label: const Text('发起对话'),
+                                style: FilledButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(24),
+                              child: BackdropFilter(
+                                filter:
+                                    ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 18, vertical: 13),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(24),
+                                    color: accent.withValues(
+                                        alpha: isDark ? 0.16 : 0.10),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: 0.24),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.water_drop_outlined,
+                                          size: 18, color: accent),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          _buildRelationshipHint(),
+                                          style: TextStyle(
+                                            color: titleColor,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
-                          )
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+        ],
       ),
     );
   }
 
-  /// 构建单项统计数据（石头数、涟漪数）
-  Widget _buildStat(String label, int count) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildAvatar(bool isDark, Color accent) {
+    final avatarUrl = _user?['avatar_url']?.toString().trim();
+    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
+    final nickname = _user?['nickname']?.toString() ?? '';
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: [
+            accent.withValues(alpha: 0.8),
+            AppTheme.tertiaryColor.withValues(alpha: 0.6),
+          ],
+        ),
+      ),
+      child: CircleAvatar(
+        radius: 46,
+        backgroundColor:
+            isDark ? AppTheme.nightSurfaceElevated : Colors.white.withValues(alpha: 0.9),
+        backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+        child: !hasAvatar
+            ? Text(
+                nickname.isNotEmpty ? nickname.substring(0, 1) : '湖',
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildStat(
+    String label,
+    int count,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
     return Column(
       children: [
-        Text('$count',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        Text(label,
-            style: TextStyle(
-                color: isDark ? AppTheme.darkTextSecondary : Colors.grey[600])),
+        Text(
+          '$count',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: titleColor,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: subtitleColor),
+        ),
       ],
     );
   }
@@ -203,9 +294,9 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
     final label = _user?['intimacy_label']?.toString();
     final score = _user?['intimacy_score'];
     if (label != null && label.isNotEmpty && score is num) {
-      return '$label · 亲密分 ${score.toStringAsFixed(1)}，继续互动可解锁私聊';
+      return '$label · 亲密分 ${score.toStringAsFixed(1)}，继续互动解锁私聊';
     }
-    return '通过互动和纸船逐步建立更稳定的连接';
+    return '通过纸船与涟漪互动即可解锁私聊';
   }
 
   int _asInt(dynamic value) {

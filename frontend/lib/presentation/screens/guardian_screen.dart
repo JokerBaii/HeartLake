@@ -1,3 +1,9 @@
+// 守护者页面
+//
+// 展示守护者成长状态、共鸣数据、情感洞察与灯火转赠能力。
+
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,15 +13,14 @@ import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
 import '../providers/friend_provider.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import 'lake_god_chat_screen.dart';
 
 /// 守护者页面
 ///
-/// 守护者机制允许用户指定信任的好友作为守护人，
-/// 当系统检测到异常情绪或行为时自动通知守护者。
-/// 页面功能：查看当前守护者、从好友列表中添加/移除守护者、
-/// 查看守护状态和告警记录。
+/// 守护者机制允许用户通过温暖互动积累共鸣点，解锁守护者身份与灯火转赠能力，
+/// 同时查看情绪洞察并与湖神对话。
 class GuardianScreen extends StatefulWidget {
   const GuardianScreen({super.key});
 
@@ -42,14 +47,14 @@ class _GuardianScreenState extends State<GuardianScreen>
   void initState() {
     super.initState();
     _animController = AnimationController(
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 560),
       vsync: this,
     );
     _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeOut),
     );
-    _scaleAnim = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
+    _scaleAnim = Tween<double>(begin: 0.96, end: 1.0).animate(
+      CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
     );
     _loadStats();
     _loadInsights();
@@ -59,6 +64,14 @@ class _GuardianScreenState extends State<GuardianScreen>
   void dispose() {
     _animController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshAll() async {
+    setState(() {
+      _insightsLoading = true;
+      _insightsError = null;
+    });
+    await Future.wait([_loadStats(), _loadInsights()]);
   }
 
   Future<void> _loadStats() async {
@@ -220,41 +233,122 @@ class _GuardianScreenState extends State<GuardianScreen>
     throw StateError('守护者统计字段 $key 不是合法数字');
   }
 
-  Widget _buildInsightsCard() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Card(
-      color: isDark
-          ? const Color(0xFF16213E).withValues(alpha: 0.95)
-          : Colors.white.withValues(alpha: 0.95),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Color _accentColor(bool isDark) =>
+      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+  Color _glassFill(bool isDark) => isDark
+      ? const Color(0xFF16253D).withValues(alpha: 0.56)
+      : Colors.white.withValues(alpha: 0.44);
+
+  Color _glassBorder(bool isDark) => isDark
+      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+      : Colors.white.withValues(alpha: 0.72);
+
+  Widget _buildWaterDivider(bool isDark, {double verticalMargin = 20}) {
+    final lineColor = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      height: 1,
+      margin: EdgeInsets.symmetric(vertical: verticalMargin),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.transparent, lineColor, Colors.transparent],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalHairline(bool isDark) {
+    final color = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      width: 1,
+      height: 36,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, color, Colors.transparent],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInsightsSection(bool isDark) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.purpleColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child:
-                      const Icon(Icons.psychology, color: AppTheme.purpleColor),
+            Icon(Icons.insights_rounded, color: accent, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '情感洞察',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: titleColor,
                 ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    '情感洞察',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
+              ),
+            ),
+            if (!_insightsLoading && _insightsError == null)
+              IconButton(
+                tooltip: '刷新洞察',
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  size: 19,
+                  color: subtitleColor,
                 ),
-                if (!_insightsLoading && _insightsError == null)
-                  IconButton(
-                    icon: Icon(Icons.refresh,
-                        size: 20,
-                        color: isDark ? const Color(0xFF9AA0A6) : Colors.grey),
+                onPressed: () {
+                  setState(() {
+                    _insightsLoading = true;
+                    _insightsError = null;
+                  });
+                  _loadInsights();
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_insightsLoading)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: accent,
+                ),
+              ),
+            ),
+          )
+        else if (_insightsError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.error_outline_rounded,
+                    color: subtitleColor,
+                    size: 28,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _insightsError!,
+                    style: TextStyle(color: subtitleColor, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
                     onPressed: () {
                       setState(() {
                         _insightsLoading = true;
@@ -262,61 +356,24 @@ class _GuardianScreenState extends State<GuardianScreen>
                       });
                       _loadInsights();
                     },
+                    child: const Text('重试'),
                   ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            if (_insightsLoading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: AppTheme.purpleColor),
-                  ),
-                ),
-              )
-            else if (_insightsError != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Column(
-                    children: [
-                      Icon(Icons.error_outline,
-                          color: isDark ? const Color(0xFF9AA0A6) : Colors.grey,
-                          size: 32),
-                      const SizedBox(height: 8),
-                      Text(_insightsError!,
-                          style: TextStyle(
-                              color: isDark
-                                  ? const Color(0xFF9AA0A6)
-                                  : Colors.grey)),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _insightsLoading = true;
-                            _insightsError = null;
-                          });
-                          _loadInsights();
-                        },
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else if (_insights != null)
-              ..._buildInsightsContent(),
-          ],
-        ),
-      ),
+          )
+        else if (_insights != null)
+          ..._buildInsightsContent(isDark, titleColor, subtitleColor),
+      ],
     );
   }
 
-  List<Widget> _buildInsightsContent() {
+  List<Widget> _buildInsightsContent(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final accent = _accentColor(isDark);
     final List<Widget> widgets = [];
     final profile = _insights?['profile'] is Map
         ? Map<String, dynamic>.from(_insights!['profile'] as Map)
@@ -333,20 +390,24 @@ class _GuardianScreenState extends State<GuardianScreen>
     if (trend != null) {
       widgets.add(
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
-            color: AppTheme.skyBlue.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _glassBorder(isDark), width: 0.9),
           ),
           child: Row(
             children: [
-              const Icon(Icons.trending_up, color: AppTheme.skyBlue, size: 20),
+              Icon(Icons.trending_up_rounded, color: accent, size: 19),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   _trendLabel(trend.toString()),
-                  style: const TextStyle(
-                      fontSize: 14, color: AppTheme.textPrimary),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
                 ),
               ),
             ],
@@ -364,8 +425,11 @@ class _GuardianScreenState extends State<GuardianScreen>
       widgets.add(
         Text(
           '$summary',
-          style: const TextStyle(
-              fontSize: 14, color: AppTheme.textSecondary, height: 1.5),
+          style: TextStyle(
+            fontSize: 14,
+            color: subtitleColor,
+            height: 1.55,
+          ),
         ),
       );
       widgets.add(const SizedBox(height: 12));
@@ -377,23 +441,27 @@ class _GuardianScreenState extends State<GuardianScreen>
       for (final suggestion in suggestions) {
         widgets.add(
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 2),
-                  child: Icon(Icons.lightbulb_outline,
-                      size: 18, color: AppTheme.accentColor),
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 15,
+                    color: accent,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '$suggestion',
-                    style: const TextStyle(
-                        fontSize: 13,
-                        color: AppTheme.textSecondary,
-                        height: 1.4),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: titleColor.withValues(alpha: 0.88),
+                      height: 1.5,
+                    ),
                   ),
                 ),
               ],
@@ -462,7 +530,7 @@ class _GuardianScreenState extends State<GuardianScreen>
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) {
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final subtitleColor = AppTheme.adaptiveSubtitleColor(ctx);
         String selectedFriendId = '';
         return AlertDialog(
           title: const Text('转赠灯火'),
@@ -471,10 +539,10 @@ class _GuardianScreenState extends State<GuardianScreen>
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('将你的温暖传递给需要的人',
-                      style: TextStyle(
-                          color:
-                              isDark ? const Color(0xFF9AA0A6) : Colors.grey)),
+                  Text(
+                    '将你的温暖传递给需要的人',
+                    style: TextStyle(color: subtitleColor, fontSize: 13.5),
+                  ),
                   const SizedBox(height: 16),
                   if (friends.isNotEmpty) ...[
                     DropdownButtonFormField<String>(
@@ -482,7 +550,6 @@ class _GuardianScreenState extends State<GuardianScreen>
                           selectedFriendId.isEmpty ? null : selectedFriendId,
                       decoration: const InputDecoration(
                         labelText: '从好友中选择',
-                        border: OutlineInputBorder(),
                       ),
                       items: friends
                           .map((friend) {
@@ -513,7 +580,8 @@ class _GuardianScreenState extends State<GuardianScreen>
                   TextField(
                     controller: controller,
                     decoration: const InputDecoration(
-                        labelText: '对方ID', border: OutlineInputBorder()),
+                      labelText: '对方ID',
+                    ),
                   ),
                   if (controller.text.isNotEmpty) ...[
                     const SizedBox(height: 8),
@@ -525,7 +593,7 @@ class _GuardianScreenState extends State<GuardianScreen>
                             ClipboardData(text: controller.text.trim()),
                           );
                         },
-                        icon: const Icon(Icons.copy, size: 16),
+                        icon: const Icon(Icons.copy_rounded, size: 16),
                         label: const Text('复制ID'),
                       ),
                     ),
@@ -536,10 +604,11 @@ class _GuardianScreenState extends State<GuardianScreen>
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
               onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
               child: const Text('转赠'),
             ),
           ],
@@ -554,12 +623,14 @@ class _GuardianScreenState extends State<GuardianScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-                content: Text(
-                  success
-                      ? '灯火已传递'
-                      : (response['message']?.toString() ?? '转赠失败'),
-                ),
-                backgroundColor: success ? Colors.green : Colors.red),
+              content: Text(
+                success
+                    ? '灯火已传递'
+                    : (response['message']?.toString() ?? '转赠失败'),
+              ),
+              backgroundColor:
+                  success ? AppTheme.successColor : AppTheme.errorColor,
+            ),
           );
           if (success) _loadStats();
         }
@@ -568,7 +639,9 @@ class _GuardianScreenState extends State<GuardianScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('网络异常，请稍后再试'), backgroundColor: Colors.red),
+              content: Text('网络异常，请稍后再试'),
+              backgroundColor: AppTheme.errorColor,
+            ),
           );
         }
       }
@@ -578,214 +651,377 @@ class _GuardianScreenState extends State<GuardianScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 32;
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-          title: const Text('守护者'),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          foregroundColor: Colors.white),
+      appBar: LakeTopDock(
+        title: '守护者',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新数据',
+            onPressed: _refreshAll,
+          ),
+        ],
+      ),
       body: Stack(
         children: [
-          const Positioned.fill(child: WaterBackground()),
-          SafeArea(
-            child: _loading
-                ? const Center(
-                    child: CircularProgressIndicator(color: Colors.white))
-                : _stats == null
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _statsError ?? '加载守护者数据失败',
-                              style: const TextStyle(color: Colors.white),
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
+          if (_loading)
+            Center(
+              child: CircularProgressIndicator(
+                color: accent,
+                strokeWidth: 2.2,
+              ),
+            )
+          else if (_stats == null)
+            Center(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(28, topPad, 28, bottomPad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.shield_outlined,
+                      color: accent,
+                      size: 38,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _statsError ?? '加载守护者数据失败',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: titleColor, fontSize: 14.5),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() => _loading = true);
+                        _loadStats();
+                      },
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FadeTransition(
+              opacity: _fadeAnim,
+              child: ScaleTransition(
+                scale: _scaleAnim,
+                child: RefreshIndicator(
+                  onRefresh: _refreshAll,
+                  edgeOffset: topPad,
+                  color: accent,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: EdgeInsets.fromLTRB(20, topPad, 20, bottomPad),
+                    children: [
+                      _buildGuardianHero(isDark, titleColor, subtitleColor),
+                      const SizedBox(height: 20),
+                      _buildMetricsGlassBar(isDark),
+                      _buildWaterDivider(isDark, verticalMargin: 22),
+                      _buildInsightsSection(isDark),
+                      _buildWaterDivider(isDark, verticalMargin: 22),
+                      if (_stats!['can_transfer_lamp'] == true) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _showTransferDialog,
+                            icon: const Icon(Icons.volunteer_activism_rounded),
+                            label: const Text('转赠灯火'),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: () {
-                                setState(() => _loading = true);
-                                _loadStats();
-                              },
-                              child: const Text('重试'),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (_stats!['is_guardian'] == true &&
+                          _stats!['can_transfer_lamp'] != true) ...[
+                        Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AppTheme.vipGold
+                                    .withValues(alpha: isDark ? 0.18 : 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.lock_outline_rounded,
+                                color: AppTheme.vipGold,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '灯火转赠暂未解锁',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: titleColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '继续积累共鸣点后可开启转赠能力',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: subtitleColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      )
-                    : FadeTransition(
-                        opacity: _fadeAnim,
-                        child: ScaleTransition(
-                          scale: _scaleAnim,
-                          child: ListView(
-                            padding: const EdgeInsets.all(16),
-                            children: [
-                              Card(
-                                color: isDark
-                                    ? const Color(0xFF16213E)
-                                        .withValues(alpha: 0.95)
-                                    : Colors.white.withValues(alpha: 0.95),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16)),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Column(
-                                    children: [
-                                      Icon(
-                                        _stats!['is_guardian'] == true
-                                            ? Icons.local_fire_department
-                                            : Icons
-                                                .local_fire_department_outlined,
-                                        size: 64,
-                                        color: _stats!['is_guardian'] == true
-                                            ? Colors.orange
-                                            : isDark
-                                                ? const Color(0xFF9AA0A6)
-                                                : Colors.grey,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        _stats!['is_guardian'] == true
-                                            ? '你是一位守护者'
-                                            : '成为守护者',
-                                        style: const TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text('用温暖的涟漪，照亮他人的心湖',
-                                          style: TextStyle(
-                                              color: isDark
-                                                  ? const Color(0xFF9AA0A6)
-                                                  : Colors.grey)),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              Row(
-                                children: [
-                                  _StatCard(
-                                      label: '共鸣点数',
-                                      value: _requiredNumericStatText(
-                                          'resonance_points')),
-                                  const SizedBox(width: 12),
-                                  _StatCard(
-                                      label: '优质涟漪',
-                                      value: _requiredNumericStatText(
-                                          'quality_ripples')),
-                                  const SizedBox(width: 12),
-                                  _StatCard(
-                                      label: '温暖纸船',
-                                      value:
-                                          _requiredNumericStatText('warm_boats')),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              // 情感洞察卡片
-                              _buildInsightsCard(),
-                              const SizedBox(height: 24),
-                              if (_stats!['can_transfer_lamp'] == true)
-                                ElevatedButton.icon(
-                                  onPressed: _showTransferDialog,
-                                  icon: const Icon(Icons.volunteer_activism),
-                                  label: const Text('转赠灯火'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.orange,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 14),
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
-                                  ),
-                                ),
-                              if (_stats!['is_guardian'] == true &&
-                                  _stats!['can_transfer_lamp'] != true) ...[
-                                Card(
-                                  color: isDark
-                                      ? const Color(0xFF16213E)
-                                          .withValues(alpha: 0.95)
-                                      : Colors.white.withValues(alpha: 0.95),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16)),
-                                  child: const ListTile(
-                                    leading: Icon(Icons.lock_outline,
-                                        color: Colors.orange),
-                                    title: Text('灯火转赠暂未解锁'),
-                                    subtitle: Text('继续积累共鸣点后可开启转赠能力'),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              // 湖神入口
-                              Card(
-                                color: isDark
-                                    ? const Color(0xFF16213E)
-                                        .withValues(alpha: 0.95)
-                                    : Colors.white.withValues(alpha: 0.95),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16)),
-                                child: ListTile(
-                                  leading: Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                        color: AppTheme.skyBlue
-                                            .withValues(alpha: 0.1),
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
-                                    child: const Icon(Icons.auto_awesome,
-                                        color: AppTheme.skyBlue),
-                                  ),
-                                  title: const Text('与湖神对话',
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold)),
-                                  subtitle: const Text('倾诉心事，获得温暖陪伴'),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                          builder: (_) =>
-                                              const LakeGodChatScreen())),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-          ),
+                        _buildWaterDivider(isDark, verticalMargin: 16),
+                      ],
+                      _buildLakeGodEntryRow(isDark, titleColor, subtitleColor),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  /// 开放水域守护者状态主视觉（无卡片、无同心描边环）
+  Widget _buildGuardianHero(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final isGuardian = _stats!['is_guardian'] == true;
+    final accent = _accentColor(isDark);
+    final emblemColor = isGuardian ? AppTheme.vipGold : accent;
+
+    return Column(
+      children: [
+        const SizedBox(height: 8),
+        Container(
+          width: 82,
+          height: 82,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                emblemColor.withValues(alpha: isDark ? 0.32 : 0.24),
+                emblemColor.withValues(alpha: 0.03),
+              ],
+            ),
+          ),
+          child: Icon(
+            isGuardian ? Icons.shield_rounded : Icons.shield_outlined,
+            size: 42,
+            color: emblemColor,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: emblemColor.withValues(alpha: isDark ? 0.18 : 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: emblemColor.withValues(alpha: isDark ? 0.34 : 0.26),
+              width: 0.8,
+            ),
+          ),
+          child: Text(
+            isGuardian ? '守护灯火已点亮' : '守护者成长中',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: emblemColor,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          isGuardian ? '你是一位守护者' : '成为守护者',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            color: titleColor,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '用温暖的涟漪，照亮他人的心湖',
+          style: TextStyle(
+            fontSize: 13.5,
+            color: subtitleColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 单行柔和半透明水玻璃统计条（替代三张重卡片）
+  Widget _buildMetricsGlassBar(bool isDark) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _glassBorder(isDark), width: 0.9),
+          ),
+          child: Row(
+            children: [
+              _GuardianStatCell(
+                label: '共鸣点数',
+                value: _requiredNumericStatText('resonance_points'),
+              ),
+              _buildVerticalHairline(isDark),
+              _GuardianStatCell(
+                label: '优质涟漪',
+                value: _requiredNumericStatText('quality_ripples'),
+              ),
+              _buildVerticalHairline(isDark),
+              _GuardianStatCell(
+                label: '温暖纸船',
+                value: _requiredNumericStatText('warm_boats'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 湖神对话开放式入口行
+  Widget _buildLakeGodEntryRow(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final accent = _accentColor(isDark);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const LakeGodChatScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  color: accent,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '与湖神对话',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '倾诉心事，获得温暖陪伴',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: subtitleColor,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _StatCard extends StatelessWidget {
+class _GuardianStatCell extends StatelessWidget {
   final String label;
   final String value;
-  const _StatCard({required this.label, required this.value});
+
+  const _GuardianStatCell({
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
     return Expanded(
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            children: [
-              Text(value,
-                  style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.skyBlue)),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? const Color(0xFF9AA0A6) : Colors.grey)),
-            ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              color: accent,
+              height: 1.1,
+            ),
           ),
-        ),
+          const SizedBox(height: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: subtitleColor,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ),
     );
   }

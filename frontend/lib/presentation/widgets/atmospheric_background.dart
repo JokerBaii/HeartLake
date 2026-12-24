@@ -47,92 +47,40 @@ class _AtmosphericBackgroundState extends State<AtmosphericBackground>
     super.dispose();
   }
 
-  LinearGradient _getTimeBasedGradient() {
-    if (!widget.enableTimeBasedGradient) {
+  LinearGradient _getTimeBasedGradient(bool isDark) {
+    if (isDark) {
       return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
         colors: [
-          Color(0xFFF5F7FA),
-          Color(0xFFE8EAF6),
+          Color(0xFF071022),
+          Color(0xFF0E1C36),
+          Color(0xFF0A1428),
         ],
       );
     }
-
-    final hour = DateTime.now().hour;
-
-    // 早晨 (5-9)
-    if (hour >= 5 && hour < 9) {
-      return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFFFFF3E0), // 温暖的橙色
-          Color(0xFFFFE0B2),
-          Color(0xFFFFF9C4), // 柔和的黄色
-        ],
-      );
-    }
-    // 上午 (9-12)
-    else if (hour >= 9 && hour < 12) {
-      return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFFE3F2FD), // 清新的蓝色
-          Color(0xFFBBDEFB),
-          Color(0xFFE1F5FE),
-        ],
-      );
-    }
-    // 下午 (12-17)
-    else if (hour >= 12 && hour < 17) {
-      return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFFF3E5F5), // 柔和的紫色
-          Color(0xFFE1BEE7),
-          Color(0xFFF8BBD0), // 温柔的粉色
-        ],
-      );
-    }
-    // 傍晚 (17-20)
-    else if (hour >= 17 && hour < 20) {
-      return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFFFFE0B2), // 温暖的橙色
-          Color(0xFFFFCC80),
-          Color(0xFFFFAB91), // 柔和的珊瑚色
-        ],
-      );
-    }
-    // 夜晚 (20-5)
-    else {
-      return const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFF283593), // 深蓝色
-          Color(0xFF3949AB),
-          Color(0xFF5C6BC0), // 柔和的靛蓝色
-        ],
-      );
-    }
+    return const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color(0xFFC8E0FC),
+        Color(0xFFE3EFFD),
+        Color(0xFFD9E9FC),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Stack(
       children: [
-        // 渐变背景
+        // 统一澄澈湖蓝渐变背景（告别旧版紫粉/土黄割裂色）
         Positioned.fill(
           child: AnimatedContainer(
-            duration: const Duration(seconds: 2),
+            duration: const Duration(milliseconds: 600),
             decoration: BoxDecoration(
-              gradient: _getTimeBasedGradient(),
+              gradient: _getTimeBasedGradient(isDark),
             ),
           ),
         ),
@@ -358,19 +306,42 @@ class _SceneTransitionBackgroundState extends State<SceneTransitionBackground>
     super.dispose();
   }
 
-  List<Color> _getSceneColors() {
+  List<Color> _getSceneColors(bool isDark) {
+    if (isDark) {
+      switch (widget.scene) {
+        case LakeScene.surface:
+          return const [
+            Color(0xFF0C111B),
+            Color(0xFF101828),
+            Color(0xFF142035),
+          ];
+        case LakeScene.reflection:
+          return const [
+            Color(0xFF0C111B),
+            Color(0xFF0F1725),
+            Color(0xFF131E31),
+          ];
+        case LakeScene.underwater:
+          return const [
+            Color(0xFF090D16),
+            Color(0xFF0C121E),
+            Color(0xFF101929),
+          ];
+      }
+    }
     switch (widget.scene) {
       case LakeScene.surface:
-        return const [Color(0xFF87CEEB), Color(0xFF4A90D9), Color(0xFF2E5A88)];
+        return const [Color(0xFFCDE3FD), Color(0xFFE6F0FD), Color(0xFFD2E5FB)];
       case LakeScene.reflection:
-        return const [Color(0xFF4A90D9), Color(0xFF2E5A88), Color(0xFF1A3A5C)];
+        return const [Color(0xFFD0E5FD), Color(0xFFE9F2FD), Color(0xFFD0E3FB)];
       case LakeScene.underwater:
-        return const [Color(0xFF1A3A5C), Color(0xFF0D2137), Color(0xFF061018)];
+        return const [Color(0xFFDAEAFB), Color(0xFFCEE2FA), Color(0xFFBFD9F8)];
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Stack(
       children: [
         AnimatedContainer(
@@ -380,22 +351,28 @@ class _SceneTransitionBackgroundState extends State<SceneTransitionBackground>
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: _getSceneColors(),
+              colors: _getSceneColors(isDark),
             ),
           ),
         ),
         if (widget.scene != LakeScene.underwater)
           Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => CustomPaint(
-                painter: _RipplePainter(_controller.value, widget.scene),
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => CustomPaint(
+                  painter: _RipplePainter(
+                    _controller.value,
+                    widget.scene,
+                    isDark: isDark,
+                  ),
+                ),
               ),
             ),
           ),
         AnimatedOpacity(
           duration: widget.transitionDuration,
-          opacity: widget.scene == LakeScene.underwater ? 0.4 : 0.0,
+          opacity: widget.scene == LakeScene.underwater ? (isDark ? 0.35 : 0.12) : 0.0,
           child: Container(color: const Color(0xFF0A1929)),
         ),
         widget.child,
@@ -407,32 +384,38 @@ class _SceneTransitionBackgroundState extends State<SceneTransitionBackground>
 class _RipplePainter extends CustomPainter {
   final double animation;
   final LakeScene scene;
+  final bool isDark;
 
-  _RipplePainter(this.animation, this.scene);
+  _RipplePainter(this.animation, this.scene, {this.isDark = false});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: scene == LakeScene.reflection ? 0.08 : 0.12)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    final centerY = scene == LakeScene.reflection ? size.height * 0.3 : size.height * 0.6;
-    for (int i = 0; i < 3; i++) {
-      final radius = (animation + i * 0.33) % 1.0 * size.width * 0.4;
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(size.width / 2, centerY),
-          width: radius * 2,
-          height: radius * 0.3,
-        ),
-        paint..color = paint.color.withValues(alpha: (1 - (animation + i * 0.33) % 1.0) * 0.12),
-      );
-    }
+    // 柔和漫射水雾光带，替代生硬的椭圆线条扩散
+    final glowColor =
+        isDark ? const Color(0xFF60A5FA) : const Color(0xFFFFFFFF);
+    final centerY =
+        scene == LakeScene.reflection ? size.height * 0.24 : size.height * 0.56;
+    final shift = math.sin(animation * math.pi * 2) * 18;
+    final rect = Rect.fromCenter(
+      center: Offset(size.width * 0.5 + shift, centerY),
+      width: size.width * 0.9,
+      height: size.height * 0.28,
+    );
+    canvas.drawOval(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            glowColor.withValues(alpha: isDark ? 0.08 : 0.26),
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+    );
   }
 
   @override
-  bool shouldRepaint(_RipplePainter old) => old.animation != animation || old.scene != scene;
+  bool shouldRepaint(_RipplePainter old) =>
+      old.animation != animation || old.scene != scene || old.isDark != isDark;
 }
 
 class WaveBackground extends StatefulWidget {

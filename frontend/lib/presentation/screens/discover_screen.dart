@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
 import '../../data/datasources/recommendation_service.dart';
@@ -5,6 +6,7 @@ import '../../data/datasources/ai_recommendation_service.dart';
 import '../../di/service_locator.dart';
 import '../../domain/entities/stone.dart';
 import '../widgets/stone_card/stone_card.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import '../widgets/deep_dive_layer.dart';
 import '../../utils/app_theme.dart';
@@ -217,50 +219,115 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text('共鸣',
-            style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : const Color(0xFF5D4037))),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
+      appBar: LakeTopDock(
+        title: '共鸣',
         actions: [
-          IconButton(
-            icon: Icon(Icons.auto_awesome,
-                color: isDark ? Colors.white : const Color(0xFF5D4037)),
+          LakeDockActionButton(
+            icon: Icons.auto_awesome_rounded,
+            iconColor: colorScheme.primary,
             tooltip: '贴心内容',
             onPressed: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const PersonalizedScreen())),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppTheme.accentColor,
-          indicatorWeight: 3,
-          labelColor: isDark ? Colors.white : const Color(0xFF5D4037),
-          unselectedLabelColor:
-              isDark ? Colors.white70 : const Color(0xFF8D6E63),
-          tabs: const [
-            Tab(icon: Icon(Icons.local_fire_department), text: '热门'),
-            Tab(icon: Icon(Icons.search), text: '找心声'),
-            Tab(icon: Icon(Icons.auto_awesome), text: '湖神陪伴'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(54),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: Container(
+                  height: 42,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF17243A).withValues(alpha: 0.74)
+                        : Colors.white.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
+                          : Colors.white.withValues(alpha: 0.90),
+                      width: 1,
+                    ),
+                    boxShadow: isDark
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: const Color(0xFF1B52A8)
+                                  .withValues(alpha: 0.08),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                  ),
+                  child: TabBar(
+                    controller: _tabController,
+                    dividerColor: Colors.transparent,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicator: BoxDecoration(
+                      gradient: isDark
+                          ? const LinearGradient(
+                              colors: [Color(0xFF243858), Color(0xFF1B2C47)],
+                            )
+                          : const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF3B82E0), Color(0xFF215BB8)],
+                            ),
+                      borderRadius: BorderRadius.circular(13),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (isDark
+                                  ? Colors.black
+                                  : const Color(0xFF1B52A8))
+                              .withValues(alpha: isDark ? 0.30 : 0.26),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    labelColor:
+                        isDark ? AppTheme.primaryLightColor : Colors.white,
+                    unselectedLabelColor: subtitleColor,
+                    labelStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    tabs: const [
+                      Tab(text: '热门'),
+                      Tab(text: '找心声'),
+                      Tab(text: '湖神陪伴'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
       body: Stack(
         children: [
-          const WaterBackground(),
+          const WaterBackground(showHorizon: false, horizonRatio: 0.16),
           SafeArea(
             child: TabBarView(
               controller: _tabController,
               children: [
                 RefreshIndicator(
                   onRefresh: () => _loadTrending(showFeedback: true),
-                  color: AppTheme.accentColor,
+                  color: colorScheme.primary,
                   child: _buildStoneList(
                     _stones,
                     isLoading: _trendingLoading,
@@ -270,7 +337,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                 _buildSearchTab(),
                 RefreshIndicator(
                   onRefresh: () => _loadAIRecommendations(showFeedback: true),
-                  color: AppTheme.accentColor,
+                  color: colorScheme.primary,
                   child: _buildAITab(),
                 ),
               ],
@@ -282,21 +349,24 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   }
 
   Widget _buildSearchTab() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
           child: SearchBar(
             controller: _searchController,
             hintText: '写下你想找的心声...',
             elevation: WidgetStateProperty.all(0),
+            side: WidgetStateProperty.all(
+              BorderSide(color: AppTheme.adaptiveBorderColor(context)),
+            ),
             backgroundColor: WidgetStateProperty.all(
-                (isDark ? const Color(0xFF16213E) : Colors.white)
-                    .withValues(alpha: 0.9)),
+              AppTheme.adaptiveCardColor(context, opacity: 0.94),
+            ),
             trailing: [
               IconButton(
-                icon: const Icon(Icons.search),
+                icon: Icon(Icons.search_rounded, color: colorScheme.primary),
                 onPressed: () => _searchStones(_searchController.text),
               ),
             ],
@@ -320,17 +390,38 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
   /// 构建搜索结果区域，区分文字相近和心意相近两个分组
   Widget _buildSearchResults() {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     if (_keywordResults.isEmpty && _semanticResults.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.search_off,
-                size: 64, color: Colors.white.withValues(alpha: 0.5)),
-            const SizedBox(height: 16),
-            Text('还没找到相近的心声',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
-          ],
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+          decoration: BoxDecoration(
+            color: AppTheme.adaptiveCardColor(context, opacity: 0.90),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.search_off_rounded, size: 48, color: subtitleColor),
+              const SizedBox(height: 12),
+              Text(
+                '还没找到相近的心声',
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '试试换一个关键词，或者去看看湖神陪伴',
+                style: TextStyle(color: subtitleColor, fontSize: 13),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -338,7 +429,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     return ListView(
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       children: [
         if (_keywordResults.isNotEmpty) ...[
           _buildResultSectionHeader(
@@ -346,7 +437,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             Icons.text_fields,
             '${_keywordResults.length}条',
           ),
-          ..._keywordResults.map((s) => StoneCard(stone: s)),
+          ..._keywordResults.map(
+            (s) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: StoneCard(stone: s),
+            ),
+          ),
         ],
         if (_semanticResults.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -355,7 +451,12 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             Icons.psychology,
             '${_semanticResults.length}条',
           ),
-          ..._semanticResults.map((s) => StoneCard(stone: s)),
+          ..._semanticResults.map(
+            (s) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: StoneCard(stone: s),
+            ),
+          ),
         ],
         const SizedBox(height: 24),
       ],
@@ -364,18 +465,29 @@ class _DiscoverScreenState extends State<DiscoverScreen>
 
   Widget _buildResultSectionHeader(
       String title, IconData icon, String subtitle) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: Colors.white.withValues(alpha: 0.9)),
-          const SizedBox(width: 8),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 16, color: colorScheme.primary),
+          ),
+          const SizedBox(width: 9),
           Text(
             title,
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: Colors.white.withValues(alpha: 0.95),
+              color: titleColor,
             ),
           ),
           const SizedBox(width: 8),
@@ -383,7 +495,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
             subtitle,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.white.withValues(alpha: 0.6),
+              color: subtitleColor,
             ),
           ),
         ],
@@ -410,7 +522,7 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     return ListView(
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       children: [
         _buildResultSectionHeader(
           '湖神为你准备',
@@ -419,38 +531,30 @@ class _DiscoverScreenState extends State<DiscoverScreen>
         ),
         if (warningMessages.isNotEmpty)
           Padding(
-            padding:
-                const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 12),
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
             child: _buildWarningCard(warningMessages.join('；')),
           ),
         _buildAISection(
-          title: '个性化推荐',
-          subtitle: '基于你的互动和情绪轨迹',
+          title: '为你推荐',
+          subtitle: '${_personalizedAIStones.length}条',
           stones: _personalizedAIStones,
           errorMessage: _personalizedAIErrorMessage,
         ),
         _buildAISection(
-          title: '高级共鸣推荐',
-          subtitle: '仅展示高级算法真实产出',
+          title: '深度共鸣',
+          subtitle: '${_advancedAIStones.length}条',
           stones: _advancedAIStones,
           errorMessage: _advancedAIErrorMessage,
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 40),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 28),
           child: OutlinedButton.icon(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const PersonalizedScreen()),
             ),
-            icon: const Icon(Icons.arrow_forward, size: 16),
+            icon: const Icon(Icons.arrow_forward_rounded, size: 16),
             label: const Text('查看更多贴心内容'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white.withValues(alpha: 0.9),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.4)),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
           ),
         ),
       ],
@@ -463,38 +567,40 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     required List<Stone> stones,
     required String? errorMessage,
   }) {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildResultSectionHeader(title, Icons.water_drop_outlined, subtitle),
         if (errorMessage != null)
           Padding(
-            padding:
-                const EdgeInsets.only(left: 8, right: 8, top: 4, bottom: 12),
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
             child: _buildWarningCard(errorMessage),
           ),
         if (stones.isEmpty)
           Padding(
-            padding:
-                const EdgeInsets.only(left: 16, right: 16, top: 4, bottom: 20),
+            padding: const EdgeInsets.only(left: 4, right: 4, top: 4, bottom: 20),
             child: Text(
               errorMessage == null ? '当前没有可展示的真实结果' : '该分区加载失败，没有可展示的真实结果',
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.68)),
+              style: TextStyle(color: subtitleColor, fontSize: 13),
             ),
           )
         else
           ...stones.map(
-            (stone) => GestureDetector(
-              onTap: () {
-                _aiService.trackInteraction(
-                    stoneId: stone.stoneId, interactionType: 'click');
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => StoneDetailScreen(stone: stone)),
-                );
-              },
-              child: StoneCard(stone: stone),
+            (stone) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: GestureDetector(
+                onTap: () {
+                  _aiService.trackInteraction(
+                      stoneId: stone.stoneId, interactionType: 'click');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => StoneDetailScreen(stone: stone)),
+                  );
+                },
+                child: StoneCard(stone: stone),
+              ),
             ),
           ),
       ],
@@ -502,38 +608,96 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   }
 
   Widget _buildAIHardFailureState(List<String> warningMessages) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final colorScheme = Theme.of(context).colorScheme;
     return ListView(
       physics:
           const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       children: [
-        const SizedBox(height: 120),
+        const SizedBox(height: 96),
         Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppTheme.adaptiveCardColor(context, opacity: 0.92),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.auto_awesome_outlined,
+                      size: 48, color: colorScheme.primary),
+                  const SizedBox(height: 14),
+                  Text(
+                    '湖神陪伴加载失败',
+                    style: TextStyle(
+                      color: titleColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildWarningCard(warningMessages.join('；')),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () => _loadAIRecommendations(showFeedback: true),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('重试加载'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAIEmptyState() {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return ListView(
+      physics:
+          const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      children: [
+        const SizedBox(height: 96),
+        Center(
+          child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.all(26),
+          decoration: AppTheme.adaptiveCardDecoration(context, radius: 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.auto_awesome,
-                    size: 64, color: Colors.white.withValues(alpha: 0.5)),
-                const SizedBox(height: 16),
+                Icon(Icons.auto_awesome_outlined,
+                    size: 48, color: colorScheme.primary),
+                const SizedBox(height: 14),
                 Text(
-                  '湖神陪伴加载失败',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
-                ),
-                const SizedBox(height: 12),
-                _buildWarningCard(warningMessages.join('；')),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => _loadAIRecommendations(showFeedback: true),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('重试加载'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white.withValues(alpha: 0.9),
-                    side:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.4)),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20)),
+                  '暂时还没有更贴合你的内容',
+                  style: TextStyle(
+                    color: titleColor,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
                   ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '多投石头或与湖面互动，湖神会更懂你',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: subtitleColor, fontSize: 13),
+                ),
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PersonalizedScreen()),
+                  ),
+                  icon: const Icon(Icons.explore_outlined, size: 18),
+                  label: const Text('看看为你准备的内容'),
                 ),
               ],
             ),
@@ -543,80 +707,62 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     );
   }
 
-  Widget _buildAIEmptyState() {
-    return ListView(
-      physics:
-          const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      children: [
-        const SizedBox(height: 120),
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.auto_awesome,
-                  size: 64, color: Colors.white.withValues(alpha: 0.5)),
-              const SizedBox(height: 16),
-              Text(
-                '暂时还没有更贴合你的内容，多投石头会更懂你',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
-              ),
-              const SizedBox(height: 24),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PersonalizedScreen()),
-                ),
-                icon: const Icon(Icons.explore, size: 18),
-                label: const Text('看看为你准备的内容'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white.withValues(alpha: 0.9),
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.4)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildLoadingIndicator() {
+    final colorScheme = Theme.of(context).colorScheme;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(color: Colors.white),
-          const SizedBox(height: 16),
-          Text(
-            '正在为你整理温暖内容...',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.8)),
-          ),
-        ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
+        decoration: BoxDecoration(
+          color: AppTheme.adaptiveCardColor(context, opacity: 0.90),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppTheme.adaptiveBorderColor(context)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.6,
+                color: colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              '加载中…',
+              style: TextStyle(color: subtitleColor, fontSize: 13.5),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildWarningCard(String message) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.amber.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.28)),
+        color: AppTheme.warningColor.withValues(alpha: isDark ? 0.16 : 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppTheme.warningColor.withValues(alpha: 0.34),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(Icons.warning_amber_rounded,
-              size: 18, color: Colors.amber),
+              size: 18, color: AppTheme.warningColor),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.88),
+                color: AppTheme.adaptiveTitleColor(context),
+                fontSize: 13,
                 height: 1.5,
               ),
             ),
@@ -633,40 +779,51 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   }) {
     if (isLoading) return _buildLoadingIndicator();
     if (stones.isEmpty) {
+      final titleColor = AppTheme.adaptiveTitleColor(context);
+      final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics()),
         children: [
-          const SizedBox(height: 120),
+          const SizedBox(height: 96),
           Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.explore_off,
-                    size: 64, color: Colors.white.withValues(alpha: 0.5)),
-                const SizedBox(height: 16),
-                Text(
-                  errorMessage ?? '暂无内容，试试写下想找的心声或看看湖神陪伴',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
-                ),
-                if (errorMessage != null) ...[
-                  const SizedBox(height: 20),
-                  OutlinedButton.icon(
-                    onPressed: () => _loadTrending(showFeedback: true),
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('重新加载'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white.withValues(alpha: 0.9),
-                      side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.4)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.all(26),
+              decoration: AppTheme.adaptiveCardDecoration(context, radius: 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.explore_off_outlined,
+                      size: 48, color: subtitleColor),
+                  const SizedBox(height: 14),
+                  Text(
+                    errorMessage ?? '暂无热门内容',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: titleColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (errorMessage == null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '试试写下想找的心声或看看湖神陪伴',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: subtitleColor, fontSize: 13),
+                    ),
+                  ],
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 18),
+                    FilledButton.icon(
+                      onPressed: () => _loadTrending(showFeedback: true),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('重新加载'),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

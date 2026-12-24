@@ -1,6 +1,5 @@
 // 石头卡片组件
 
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../report_dialog.dart';
 import '../../../domain/entities/stone.dart';
@@ -13,6 +12,10 @@ import 'stone_card_content.dart';
 import 'stone_card_actions.dart';
 import 'stone_card_controller.dart';
 
+/// 石头卡片组件
+///
+/// 移除了每张卡片独立运行的常驻浮动动画，避免长列表滚动掉帧和视觉晃动；
+/// 保留轻量按压缩放反馈、柔和湖面边框与顶部情绪色条，适配明暗双主题。
 class StoneCard extends StatefulWidget {
   final Stone stone;
   final void Function(int rippleCount, int boatCount)?
@@ -30,13 +33,11 @@ class StoneCard extends StatefulWidget {
   State<StoneCard> createState() => _StoneCardState();
 }
 
-class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
-  late AnimationController _floatController;
+class _StoneCardState extends State<StoneCard>
+    with SingleTickerProviderStateMixin {
   late AnimationController _pressController;
-  late Animation<double> _floatAnimation;
   late Animation<double> _scaleAnimation;
   late StoneCardController _cardController;
-  final int _initDelay = math.Random().nextInt(1000);
 
   MoodType get _stoneMood =>
       MoodColors.resolve(widget.stone.moodType, widget.stone.sentimentScore) ??
@@ -46,25 +47,13 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _bindStone();
-    _floatController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 5),
-    );
-    _floatAnimation = Tween<double>(begin: -4.0, end: 4.0).animate(
-      CurvedAnimation(parent: _floatController, curve: Curves.easeInOutSine),
-    );
-
     _pressController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 150),
+      duration: const Duration(milliseconds: 130),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.985).animate(
       CurvedAnimation(parent: _pressController, curve: Curves.easeOutCubic),
     );
-
-    Future.delayed(Duration(milliseconds: _initDelay), () {
-      if (mounted) _floatController.repeat(reverse: true);
-    });
   }
 
   void _bindStone() {
@@ -90,7 +79,6 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _floatController.dispose();
     _pressController.dispose();
     _cardController.dispose();
     super.dispose();
@@ -143,24 +131,40 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
 
   void _showMoreMenu() {
     final controller = _cardController;
+    final colorScheme = Theme.of(context).colorScheme;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(color: AppTheme.adaptiveBorderColor(ctx)),
+          ),
         ),
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: 10, bottom: 8),
+                decoration: BoxDecoration(
+                  color: colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
               if (controller.isAuthor)
                 ListTile(
-                  leading: const Icon(Icons.delete_outline, color: Colors.red),
-                  title: const Text(
+                  leading: Icon(Icons.delete_outline, color: colorScheme.error),
+                  title: Text(
                     '沉没石头',
-                    style: TextStyle(color: Colors.red),
+                    style: TextStyle(
+                      color: colorScheme.error,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -171,7 +175,7 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
                 ListTile(
                   leading: const Icon(
                     Icons.flag_outlined,
-                    color: Colors.orange,
+                    color: AppTheme.warningColor,
                   ),
                   title: const Text('举报内容'),
                   onTap: () {
@@ -187,10 +191,11 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
                   },
                 ),
               ListTile(
-                leading: const Icon(Icons.close),
+                leading: Icon(Icons.close, color: colorScheme.onSurfaceVariant),
                 title: const Text('取消'),
                 onTap: () => Navigator.pop(ctx),
               ),
+              const SizedBox(height: 6),
             ],
           ),
         ),
@@ -211,7 +216,7 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
             child: const Text('沉没'),
           ),
         ],
@@ -227,7 +232,7 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('已轻轻放下'),
-              backgroundColor: AppTheme.skyBlue,
+              backgroundColor: AppTheme.primaryColor,
             ),
           );
         }
@@ -260,80 +265,112 @@ class _StoneCardState extends State<StoneCard> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final moodConfig = MoodColors.getConfig(_stoneMood);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([_floatController, _pressController]),
-      builder: (context, child) => Transform.translate(
-        offset: Offset(0, _floatAnimation.value),
-        child: Transform.scale(scale: _scaleAnimation.value, child: child),
-      ),
+      animation: _pressController,
+      builder: (context, child) =>
+          Transform.scale(scale: _scaleAnimation.value, child: child),
       child: GestureDetector(
         onTapDown: (_) => _pressController.forward(),
         onTapUp: (_) => _pressController.reverse(),
         onTapCancel: () => _pressController.reverse(),
-        child: Card(
-          elevation: 1,
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: moodConfig.primary.withValues(alpha: 0.35),
-              width: 3.0,
+        child: DecoratedBox(
+          // 无卡片框、无实体边框：情绪水晕自然融于湖水，以极细水波分割线区分每一颗漂浮心石
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(-0.82, -0.78),
+              radius: 0.92,
+              colors: [
+                moodConfig.primary.withValues(alpha: isDark ? 0.14 : 0.13),
+                moodConfig.primary.withValues(alpha: 0.0),
+              ],
             ),
           ),
-          child: InkWell(
-            onTap: () async {
-              final controller = _cardController;
-              final result = await Navigator.push<dynamic>(
-                context,
-                PageRouteBuilder(
-                  pageBuilder: (_, __, ___) =>
-                      StoneDetailScreen(stone: controller.stone),
-                  transitionsBuilder: (_, anim, __, child) => FadeTransition(
-                    opacity: CurvedAnimation(
-                      parent: anim,
-                      curve: Curves.easeOut,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () async {
+                final controller = _cardController;
+                final result = await Navigator.push<dynamic>(
+                  context,
+                  PageRouteBuilder(
+                    pageBuilder: (_, __, ___) =>
+                        StoneDetailScreen(stone: controller.stone),
+                    transitionsBuilder: (_, anim, __, child) => FadeTransition(
+                      opacity: CurvedAnimation(
+                        parent: anim,
+                        curve: Curves.easeOut,
+                      ),
+                      child: child,
                     ),
-                    child: child,
+                    transitionDuration: const Duration(milliseconds: 240),
                   ),
-                  transitionDuration: const Duration(milliseconds: 300),
-                ),
-              );
-              if (result is Map &&
-                  result['updated'] == true &&
-                  _isCurrent(controller)) {
-                _cardController.updateCounts(
-                  result['rippleCount'] is int
-                      ? result['rippleCount']
-                      : _cardController.localRipplesCount,
-                  result['boatCount'] is int
-                      ? result['boatCount']
-                      : _cardController.localBoatsCount,
                 );
-                _notifyCounts(controller);
-              }
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+                if (result is Map &&
+                    result['updated'] == true &&
+                    _isCurrent(controller)) {
+                  _cardController.updateCounts(
+                    result['rippleCount'] is int
+                        ? result['rippleCount']
+                        : _cardController.localRipplesCount,
+                    result['boatCount'] is int
+                        ? result['boatCount']
+                        : _cardController.localBoatsCount,
+                  );
+                  _notifyCounts(controller);
+                }
+              },
+              borderRadius: BorderRadius.circular(18),
+              splashColor: moodConfig.primary.withValues(alpha: 0.08),
+              highlightColor: moodConfig.primary.withValues(alpha: 0.04),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  StoneCardHeader(
-                    stone: widget.stone,
-                    moodConfig: moodConfig,
-                    onMorePressed: _showMoreMenu,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        StoneCardHeader(
+                          stone: widget.stone,
+                          moodConfig: moodConfig,
+                          onMorePressed: _showMoreMenu,
+                        ),
+                        const SizedBox(height: 10),
+                        StoneCardContent(
+                          stone: widget.stone,
+                          moodConfig: moodConfig,
+                        ),
+                        const SizedBox(height: 12),
+                        StoneCardActions(
+                          moodConfig: moodConfig,
+                          stoneType: widget.stone.stoneType,
+                          rippleCount: _cardController.localRipplesCount,
+                          boatCount: _cardController.localBoatsCount,
+                          hasRippled: _cardController.hasRippled,
+                          onRipple: _handleRipple,
+                          onBoat: _showBoatDialog,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  StoneCardContent(stone: widget.stone, moodConfig: moodConfig),
-                  const SizedBox(height: 16),
-                  StoneCardActions(
-                    moodConfig: moodConfig,
-                    rippleCount: _cardController.localRipplesCount,
-                    boatCount: _cardController.localBoatsCount,
-                    hasRippled: _cardController.hasRippled,
-                    onRipple: _handleRipple,
-                    onBoat: _showBoatDialog,
+                  // 居中渐隐水波分割丝线（取代生硬卡片边框）
+                  Container(
+                    height: 1,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          (isDark
+                                  ? const Color(0xFF93C5FD)
+                                  : const Color(0xFF2563C4))
+                              .withValues(alpha: isDark ? 0.16 : 0.15),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -4,6 +4,8 @@
 
 import 'package:flutter/material.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 
 /// 帮助与反馈页面
 ///
@@ -13,151 +15,294 @@ import '../../utils/app_theme.dart';
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF1A1A2E) : Colors.white,
-      appBar: AppBar(
-        title: const Text('帮助与反馈'),
-        centerTitle: true,
-        backgroundColor: isDark ? const Color(0xFF1A1A2E) : null,
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              AppTheme.skyBlue.withValues(alpha: 0.05),
-              isDark ? const Color(0xFF16213E) : Colors.white,
-            ],
-          ),
-        ),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _buildSection('常见问题', isDark, [
-              _buildFAQ('如何发布石头？', '点击首页底部的"投石"按钮，选择心情后输入内容即可发布。', isDark),
-              _buildFAQ('什么是涟漪？', '涟漪是对石头的共鸣反馈，表示你对这条内容产生了共鸣。', isDark),
-              _buildFAQ('什么是纸船？', '纸船是匿名私信功能，可以向石头作者发送温暖的私密消息。', isDark),
-              _buildFAQ(
-                  '如何添加好友？', '纸船互动后可在互动联系人中私聊。联系人不会自动过期，你可以随时移除。', isDark),
-              _buildFAQ('灯是什么？', '灯是温暖的陪伴，当系统感知到您需要关怀时会自动点亮，完全免费。', isDark),
-              _buildFAQ('如何举报不当内容？', '长按石头或纸船内容，选择"举报"，选择举报原因并提交。我们会在24小时内处理。',
-                  isDark),
-              _buildFAQ('什么是守护者？',
-                  '守护者是心湖的温暖守护系统，当检测到你可能需要关怀时，会为你点亮一盏灯，提供情感支持和建议。', isDark),
-              _buildFAQ(
-                  '灯有什么特权？', '点亮灯的用户享有更多灯火关怀、专属心理咨询预约、湖神深度情感分析等特权。', isDark),
-              _buildFAQ('如何保护我的隐私？',
-                  '心湖采用端到端加密和差分隐私技术保护你的数据。你可以在设置中管理隐私选项，包括屏蔽用户和数据导出。', isDark),
-              _buildFAQ(
-                  '情感日历是什么？', '情感日历记录你每天的心情变化，以热力图形式展示，帮助你了解自己的情感趋势。', isDark),
-              _buildFAQ('如何注销账号？',
-                  '在设置 > 账号管理中可以选择停用或永久删除账号。停用后30天内可恢复，永久删除不可逆。', isDark),
-            ]),
-            const SizedBox(height: 24),
-            _buildSection('安全须知', isDark, [
-              _buildSafetyTip(
-                  Icons.visibility_off, '心湖是匿名社区，请不要在石头中透露个人真实信息。', isDark),
-              _buildSafetyTip(Icons.flag, '如遇到骚扰或不当内容，请及时举报。', isDark),
-              _buildSafetyTip(
-                  Icons.phone, '如果你正在经历心理困扰，请拨打心理援助热线：400-161-9995', isDark),
-            ]),
-            const SizedBox(height: 24),
-            _buildSection('联系我们', isDark, [
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.cloudPink,
-                      AppTheme.skyBlue.withValues(alpha: 0.1)
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ListTile(
-                  leading: const Icon(Icons.email, color: AppTheme.skyBlue),
-                  title: const Text('邮箱反馈'),
-                  subtitle: const Text('support@heartlake.app'),
-                  onTap: () =>
-                      _showContactInfo(context, '请发送邮件至 support@heartlake.app'),
-                ),
-              ),
-            ]),
+  static const List<(String, String)> _faqs = [
+    ('如何发布石头？', '点击首页底部的「投石」按钮，选择心情并写下内容即可发布。'),
+    ('什么是涟漪？', '涟漪是对石头的共鸣反馈，代表你听见了这份心情。'),
+    ('什么是纸船？', '纸船是匿名私信，可向石头作者寄去温暖的私密回应。'),
+    ('如何添加好友？', '纸船互动后可在联系人中私聊，随时可自行管理或移除。'),
+    ('灯是什么？', '灯是免费的温暖陪伴，系统感知到你需要关怀时会自动点亮。'),
+    ('如何举报不当内容？', '长按石头或纸船并选择「举报」，我们会在 24 小时内处理。'),
+    ('什么是守护者？', '心湖的温暖守护系统，在你需要陪伴时为你点亮灯光并提供支持。'),
+    ('灯有什么特权？', '点亮灯后可享有更多灯火关怀、心理咨询预约与深度情感分析。'),
+    ('如何保护我的隐私？', '心湖采用端到端加密与隐私保护机制，可在隐私设置中管理权限与导出数据。'),
+    ('情感日历是什么？', '以日历与热力图记录每日心情起伏，帮你看见自己的情绪变化。'),
+    ('如何注销账号？', '在隐私与安全中可停用或永久删除账号；停用后 30 天内可恢复。'),
+  ];
+
+  Widget _buildWaterDivider(bool isDark) {
+    return Container(
+      height: 1,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
+                .withValues(alpha: isDark ? 0.16 : 0.14),
+            Colors.transparent,
           ],
         ),
       ),
     );
   }
 
-  /// 构建内容分区标题和子项列表
-  Widget _buildSection(String title, bool isDark, List<Widget> children) {
+  /// 构建内容分区标题
+  Widget _buildSectionHeader(BuildContext context, String title, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: accent,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
+  /// 构建可展开的 FAQ 条目，直接铺展于开放湖面之上
+  Widget _buildFAQ(
+    BuildContext context,
+    String question,
+    String answer,
+    bool isDark,
+  ) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title,
-            style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : AppTheme.textPrimary)),
-        const SizedBox(height: 12),
-        ...children,
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 14),
+            iconColor: accent,
+            collapsedIconColor: subtitleColor,
+            title: Text(
+              question,
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 15,
+                color: titleColor,
+              ),
+            ),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  answer,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: subtitleColor,
+                    height: 1.58,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _buildWaterDivider(isDark),
       ],
     );
   }
 
-  /// 构建可展开的 FAQ 条目，点击展开显示答案
-  Widget _buildFAQ(String question, String answer, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF16213E) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8)
-        ],
-      ),
-      child: ExpansionTile(
-        title: Text(question,
-            style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15)),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        children: [
-          Text(answer,
-              style: TextStyle(
-                  color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                  height: 1.5)),
-        ],
-      ),
-    );
-  }
+  /// 构建安全须知条目
+  Widget _buildSafetyTip(
+    BuildContext context,
+    IconData icon,
+    String text,
+    bool isDark,
+  ) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
 
-  /// 构建安全须知条目，左侧图标 + 右侧提示文案
-  Widget _buildSafetyTip(IconData icon, String text, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF16213E) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8)
-        ],
-      ),
-      child: ListTile(
-        leading: Icon(icon, color: AppTheme.skyBlue, size: 22),
-        title: Text(text,
-            style: TextStyle(
-                color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                fontSize: 14,
-                height: 1.5)),
-      ),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: glassFill,
+                  border: Border.all(color: glassBorder, width: 1),
+                ),
+                child: Icon(icon, color: accent, size: 18),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      color: titleColor.withValues(alpha: 0.90),
+                      fontSize: 14,
+                      height: 1.55,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _buildWaterDivider(isDark),
+      ],
     );
   }
 
   /// 以 SnackBar 形式展示联系方式
   void _showContactInfo(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: AppTheme.skyBlue));
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppTheme.primaryColor,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final mediaPadding = MediaQuery.of(context).padding;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
+    final bottomClearance = mediaPadding.bottom + 32;
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: const LakeTopDock(
+        title: '帮助与反馈',
+        showBack: true,
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
+          ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              topClearance,
+              16,
+              bottomClearance,
+            ),
+            children: [
+              _buildSectionHeader(context, '常见问题', isDark),
+              for (final (q, a) in _faqs) _buildFAQ(context, q, a, isDark),
+              const SizedBox(height: 24),
+              _buildSectionHeader(context, '安全须知', isDark),
+              _buildSafetyTip(
+                context,
+                Icons.visibility_off_outlined,
+                '心湖是匿名社区，请不要在石头中透露个人真实信息。',
+                isDark,
+              ),
+              _buildSafetyTip(
+                context,
+                Icons.flag_outlined,
+                '如遇到骚扰或不当内容，请及时长按举报。',
+                isDark,
+              ),
+              _buildSafetyTip(
+                context,
+                Icons.phone_in_talk_outlined,
+                '若正经历心理困扰，请拨打心理援助热线：400-161-9995',
+                isDark,
+              ),
+              const SizedBox(height: 24),
+              _buildSectionHeader(context, '联系我们', isDark),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _showContactInfo(
+                    context,
+                    '请发送邮件至 support@heartlake.app',
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: glassFill,
+                            border: Border.all(color: glassBorder, width: 1),
+                          ),
+                          child: Icon(
+                            Icons.mail_outline_rounded,
+                            color: accent,
+                            size: 19,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '邮箱反馈',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: titleColor,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'support@heartlake.app',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: subtitleColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: subtitleColor,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              _buildWaterDivider(isDark),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

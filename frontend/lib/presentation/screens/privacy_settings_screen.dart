@@ -3,12 +3,14 @@
 // 提供隐私开关、数据导出和账号注销等功能。
 
 import 'dart:async';
-import 'login_devices_screen.dart';
 import 'package:flutter/material.dart';
 import '../../data/datasources/account_service.dart';
 import '../../data/datasources/auth_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
+import 'login_devices_screen.dart';
 
 /// 隐私与安全设置页面
 ///
@@ -78,7 +80,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     if (visibility == null || visibility.isEmpty) {
       throw StateError('隐私设置中的 profile_visibility 为空');
     }
-    if (visibility != 'public' && visibility != 'private' && visibility != 'friends') {
+    if (visibility != 'public' &&
+        visibility != 'private' &&
+        visibility != 'friends') {
       throw StateError('隐私设置中的 profile_visibility 无效');
     }
     return visibility;
@@ -189,7 +193,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('隐私设置已保存'), behavior: SnackBarBehavior.floating),
+            content: Text('隐私设置已保存'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
     } catch (e, stackTrace) {
@@ -229,11 +235,13 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         content: const Text('我们将打包你的所有数据（石头、纸船、涟漪、个人资料等），准备好后会通知你下载。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('开始导出')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('开始导出'),
+          ),
         ],
       ),
     );
@@ -245,8 +253,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('数据导出已开始，完成后会通知你'),
-              behavior: SnackBarBehavior.floating),
+            content: Text('数据导出已开始，完成后会通知你'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
     } catch (e, stackTrace) {
@@ -273,8 +282,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         content: const Text('停用后所有设备会退出。30 天内可通过原设备或恢复密钥恢复账号，逾期将无法恢复。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppTheme.errorColor),
             onPressed: () => Navigator.pop(ctx, true),
@@ -291,7 +301,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('账号已停用'), behavior: SnackBarBehavior.floating),
+            content: Text('账号已停用'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -317,8 +329,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         content: const Text('此操作不可撤销！你的所有数据（石头、纸船、涟漪、个人资料）将被永久删除。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppTheme.errorColor),
             onPressed: () => Navigator.pop(ctx, true),
@@ -338,8 +351,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         content: const Text('请再次确认：你真的要永久删除账号吗？这将清除你在心湖的所有痕迹。'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('我再想想')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('我再想想'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppTheme.errorColor),
             onPressed: () => Navigator.pop(ctx, true),
@@ -369,167 +383,56 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(title: const Text('隐私与安全')),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _loadErrorMessage != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.error_outline,
-                          color: AppTheme.errorColor,
-                          size: 40,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _loadErrorMessage!,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: _loadPrivacySettings,
-                          child: const Text('重新加载'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    // 隐私设置
-                    _buildSectionHeader('隐私设置'),
-                    Card(
-                      child: Column(
-                        children: [
-                          _buildSwitch(
-                            icon: Icons.circle,
-                            iconColor:
-                                isDark ? Colors.greenAccent : Colors.green,
-                            title: '显示在线状态',
-                            subtitle: '其他用户可以看到你是否在线',
-                            value: _showOnlineStatus,
-                            onChanged: (v) {
-                              setState(() => _showOnlineStatus = v);
-                              _scheduleSave();
-                            },
-                          ),
-                          const Divider(height: 1),
-                          _buildSwitch(
-                            icon: Icons.mail_outline,
-                            iconColor: AppTheme.skyBlue,
-                            title: '允许陌生人发纸船',
-                            subtitle: '关闭后只有好友可以给你发纸船',
-                            value: _allowStrangerBoat,
-                            onChanged: (v) {
-                              setState(() => _allowStrangerBoat = v);
-                              _scheduleSave();
-                            },
-                          ),
-                          const Divider(height: 1),
-                          _buildSwitch(
-                            icon: Icons.person_outline,
-                            iconColor: AppTheme.skyBlue,
-                            title: '对陌生人可见',
-                            subtitle: '关闭后你的资料页仅好友可见',
-                            value: _showProfileToStranger,
-                            onChanged: (v) {
-                              setState(() => _showProfileToStranger = v);
-                              _scheduleSave();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // 数据管理
-                    _buildSectionHeader('数据管理'),
-                    Card(
-                      child: Column(
-                        children: [
-                          ListTile(
-                            leading: const Icon(Icons.download_outlined,
-                                color: AppTheme.skyBlue),
-                            title: const Text('导出我的数据'),
-                            subtitle: const Text('下载你在心湖的所有数据'),
-                            trailing: _isExporting
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2))
-                                : const Icon(Icons.chevron_right),
-                            onTap: _isExporting ? null : _exportData,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // 账号管理（危险区域）
-                    _buildSectionHeader('账号管理'),
-                    Card(
-                      child: Column(
-                        children: [
-                          ListTile(
-                            leading: Icon(Icons.devices_rounded,
-                                color: Theme.of(context).colorScheme.primary),
-                            title: const Text('登录设备'),
-                            subtitle: const Text('查看登录记录，移除其他会话'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.push(context, MaterialPageRoute(
-                                builder: (_) => const LoginDevicesScreen())),
-                          ),
-                          const Divider(height: 1),
-                          ListTile(
-                            leading: Icon(Icons.pause_circle_outline,
-                                color: isDark
-                                    ? Colors.orangeAccent
-                                    : Colors.orange),
-                            title: const Text('停用账号'),
-                            subtitle: const Text('暂时隐藏你的资料，30 天内可恢复'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: _deactivateAccount,
-                          ),
-                          const Divider(height: 1),
-                          ListTile(
-                            leading: const Icon(Icons.delete_forever,
-                                color: AppTheme.errorColor),
-                            title: const Text('永久删除账号',
-                                style: TextStyle(color: AppTheme.errorColor)),
-                            subtitle: const Text('不可撤销，所有数据将被永久删除'),
-                            trailing: const Icon(Icons.chevron_right,
-                                color: AppTheme.errorColor),
-                            onTap: _deleteAccountPermanently,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-                  ],
-                ),
+  Widget _buildWaterDivider(bool isDark) {
+    return Container(
+      height: 1,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
+                .withValues(alpha: isDark ? 0.16 : 0.14),
+            Colors.transparent,
+          ],
+        ),
+      ),
     );
   }
 
   /// 构建分区标题（如"隐私设置"、"数据管理"）
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              )),
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: accent,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeadingIcon(IconData icon, Color iconColor, bool isDark) {
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: glassFill,
+        border: Border.all(color: glassBorder, width: 1),
+      ),
+      child: Icon(icon, color: iconColor, size: 19),
     );
   }
 
@@ -540,14 +443,292 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     required String title,
     required String subtitle,
     required bool value,
+    required bool isDark,
     required ValueChanged<bool> onChanged,
   }) {
-    return SwitchListTile(
-      secondary: Icon(icon, color: iconColor),
-      title: Text(title),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      value: value,
-      onChanged: _isSaving ? null : onChanged,
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+      child: Row(
+        children: [
+          _buildLeadingIcon(icon, iconColor, isDark),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: subtitleColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Switch.adaptive(
+            value: value,
+            activeTrackColor: accent,
+            onChanged: _isSaving ? null : onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionRow({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required bool isDark,
+    Color? titleTextColor,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) {
+    final titleColor = titleTextColor ?? AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
+          child: Row(
+            children: [
+              _buildLeadingIcon(icon, iconColor, isDark),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              trailing ??
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: titleTextColor ?? subtitleColor,
+                    size: 20,
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final mediaPadding = MediaQuery.of(context).padding;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
+    final bottomClearance = mediaPadding.bottom + 32;
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: const LakeTopDock(
+        title: '隐私与安全',
+        showBack: true,
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
+          _isLoading
+              ? Center(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: topClearance * 0.5),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: accent,
+                    ),
+                  ),
+                )
+              : _loadErrorMessage != null
+                  ? Center(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          topClearance,
+                          24,
+                          bottomClearance,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              color: AppTheme.errorColor,
+                              size: 40,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _loadErrorMessage!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                color: titleColor,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: _loadPrivacySettings,
+                              child: const Text('重新加载'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        topClearance,
+                        16,
+                        bottomClearance,
+                      ),
+                      children: [
+                        // 隐私设置
+                        _buildSectionHeader('隐私设置', isDark),
+                        _buildSwitch(
+                          icon: Icons.radio_button_checked_rounded,
+                          iconColor: accent,
+                          title: '显示在线状态',
+                          subtitle: '允许其他旅人看到你当前在线',
+                          value: _showOnlineStatus,
+                          isDark: isDark,
+                          onChanged: (v) {
+                            setState(() => _showOnlineStatus = v);
+                            _scheduleSave();
+                          },
+                        ),
+                        _buildWaterDivider(isDark),
+                        _buildSwitch(
+                          icon: Icons.sailing_outlined,
+                          iconColor: accent,
+                          title: '允许陌生人发纸船',
+                          subtitle: '关闭后仅好友可为你投递纸船',
+                          value: _allowStrangerBoat,
+                          isDark: isDark,
+                          onChanged: (v) {
+                            setState(() => _allowStrangerBoat = v);
+                            _scheduleSave();
+                          },
+                        ),
+                        _buildWaterDivider(isDark),
+                        _buildSwitch(
+                          icon: Icons.person_outline_rounded,
+                          iconColor: accent,
+                          title: '对陌生人可见',
+                          subtitle: '关闭后个人主页仅好友可见',
+                          value: _showProfileToStranger,
+                          isDark: isDark,
+                          onChanged: (v) {
+                            setState(() => _showProfileToStranger = v);
+                            _scheduleSave();
+                          },
+                        ),
+                        _buildWaterDivider(isDark),
+                        const SizedBox(height: 22),
+
+                        // 数据管理
+                        _buildSectionHeader('数据管理', isDark),
+                        _buildActionRow(
+                          icon: Icons.download_rounded,
+                          iconColor: accent,
+                          title: '导出我的数据',
+                          subtitle: '打包下载你在心湖的全部记录',
+                          isDark: isDark,
+                          trailing: _isExporting
+                              ? SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: accent,
+                                  ),
+                                )
+                              : null,
+                          onTap: _isExporting ? null : _exportData,
+                        ),
+                        _buildWaterDivider(isDark),
+                        const SizedBox(height: 22),
+
+                        // 账号管理
+                        _buildSectionHeader('账号管理', isDark),
+                        _buildActionRow(
+                          icon: Icons.devices_rounded,
+                          iconColor: accent,
+                          title: '登录设备',
+                          subtitle: '查看登录会话并移除其他设备',
+                          isDark: isDark,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const LoginDevicesScreen(),
+                            ),
+                          ),
+                        ),
+                        _buildWaterDivider(isDark),
+                        _buildActionRow(
+                          icon: Icons.pause_circle_outline_rounded,
+                          iconColor: AppTheme.warningColor,
+                          title: '停用账号',
+                          subtitle: '暂时隐藏资料，30 天内可恢复',
+                          isDark: isDark,
+                          onTap: _deactivateAccount,
+                        ),
+                        _buildWaterDivider(isDark),
+                        _buildActionRow(
+                          icon: Icons.delete_forever_rounded,
+                          iconColor: AppTheme.errorColor,
+                          title: '永久删除账号',
+                          subtitle: '不可撤销，所有数据将被永久清除',
+                          titleTextColor: AppTheme.errorColor,
+                          isDark: isDark,
+                          onTap: _deleteAccountPermanently,
+                        ),
+                        _buildWaterDivider(isDark),
+                      ],
+                    ),
+        ],
+      ),
     );
   }
 }

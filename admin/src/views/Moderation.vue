@@ -14,7 +14,10 @@
     <el-card shadow="never" class="table-card ops-table-card">
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="待审核" name="pending">
-          <el-button :loading="loading" @click="fetchPending">刷新</el-button>
+          <div class="ops-soft-toolbar moderation-toolbar">
+            <span class="queue-pill">当前待审核 {{ pagination.total }} 条</span>
+            <el-button :loading="loading" @click="fetchPending">刷新队列</el-button>
+          </div>
           <el-alert
             v-if="pendingError"
             :title="pendingError"
@@ -348,11 +351,29 @@ onMounted(() => fetchPending())
 
 <style lang="scss" scoped>
 .moderation-page {
+  .moderation-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .queue-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--hl-accent);
+    background: var(--hl-accent-wash);
+  }
+
   .moderation-history-filter {
-    margin-bottom: 8px;
-    padding: 8px 10px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
     border: 1px solid var(--hl-line);
-    border-radius: 6px;
+    border-radius: 10px;
     background: var(--hl-panel-muted);
   }
 

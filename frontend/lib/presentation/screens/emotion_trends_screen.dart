@@ -1,7 +1,9 @@
 // 情绪趋势可视化页面
 //
-// 展示用户情绪变化的时序折线图。
+// 展示用户情绪变化的时序分布与关怀洞察。
+
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
@@ -10,21 +12,24 @@ import '../../data/datasources/edge_ai_service.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/mood_colors.dart';
 import '../../utils/payload_contract.dart';
 import '../../utils/storage_util.dart';
-import '../widgets/water_background.dart';
 import '../widgets/emotion_pulse_widget.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 
 /// 情绪趋势可视化页面
 ///
-/// 以湖面风格展示用户近期的情绪变化趋势，数据来源：
+/// 以澄澈湖面风格展示用户近期的情绪变化趋势，数据来源：
 /// - 后端 AI 推荐引擎的情绪趋势 API
 /// - 端侧 EdgeAI 的本地情绪分析结果
 ///
-/// 通过 WebSocket 实时监听新石头事件，自动追加最新情绪数据点。
+/// 通过 WebSocket 实时监听新石头事件，自动刷新最新情绪数据点。
 /// 包含情绪脉搏动画组件 [EmotionPulseWidget] 实时反映当前情绪状态。
 class EmotionTrendsScreen extends StatefulWidget {
   const EmotionTrendsScreen({super.key});
+
   @override
   State<EmotionTrendsScreen> createState() => _EmotionTrendsScreenState();
 }
@@ -64,7 +69,7 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
     super.initState();
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 700),
     );
     _onNewStoneListener = (payload) {
       if (!_isCurrentUserEvent(payload)) {
@@ -187,117 +192,156 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
     }
   }
 
+  Color _accentColor(bool isDark) =>
+      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+  Color _glassFill(bool isDark) => isDark
+      ? const Color(0xFF16253D).withValues(alpha: 0.56)
+      : Colors.white.withValues(alpha: 0.44);
+
+  Color _glassBorder(bool isDark) => isDark
+      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+      : Colors.white.withValues(alpha: 0.72);
+
+  Widget _buildWaterDivider(bool isDark, {double verticalMargin = 20}) {
+    final lineColor = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      height: 1,
+      margin: EdgeInsets.symmetric(vertical: verticalMargin),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            lineColor,
+            Colors.transparent,
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final accent = _accentColor(isDark);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: isDark ? Colors.white : AppTheme.textPrimary,
-        title: const Text(
-          '情绪趋势',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 1,
+      appBar: LakeTopDock(
+        title: '情绪趋势',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新趋势',
+            onPressed: _loadData,
           ),
-        ),
-        centerTitle: true,
+        ],
       ),
       body: Stack(
         children: [
-          const WaterBackground(),
-          SafeArea(
-            child: _loading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                      color: AppTheme.primaryColor,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : FadeTransition(
-                    opacity: _fadeController,
-                    child: _buildContent(),
-                  ),
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
           ),
+          if (_loading)
+            Center(
+              child: CircularProgressIndicator(
+                color: accent,
+                strokeWidth: 2.2,
+              ),
+            )
+          else
+            FadeTransition(
+              opacity: _fadeController,
+              child: _buildContent(isDark, topPad),
+            ),
         ],
       ),
     );
   }
 
-  /// 构建页面主体内容：情绪脉搏 + 隐私徽章 + 趋势卡片
-  Widget _buildContent() {
+  /// 构建页面主体内容：情绪脉搏 + 隐私徽章 + 分布图 + 开放水域关怀洞察
+  Widget _buildContent(bool isDark, double topPad) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final bottomPad = MediaQuery.of(context).padding.bottom + 32;
+
     if (_loadErrorMessage != null && _trends.isEmpty && _privacyInfo == null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.wifi_off_rounded,
-                    color: AppTheme.primaryColor,
-                    size: 28,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _loadErrorMessage!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: _loadData,
-                    child: const Text('重试'),
-                  ),
-                ],
+          padding: EdgeInsets.fromLTRB(28, topPad, 28, bottomPad),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.wifi_off_rounded,
+                color: accent,
+                size: 36,
               ),
-            ),
+              const SizedBox(height: 14),
+              Text(
+                _loadErrorMessage!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: titleColor,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _loadData,
+                child: const Text('重试'),
+              ),
+            ],
           ),
         ),
       );
     }
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          const SizedBox(height: 12),
-          // 情绪脉搏
-          EmotionPulseWidget(
-            size: 140,
-            refreshVersion: _pulseRefreshVersion,
-          ),
-          const SizedBox(height: 20),
-          if (_loadErrorMessage != null) ...[
-            _buildLoadWarningCard(),
-            const SizedBox(height: 16),
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      edgeOffset: topPad,
+      color: accent,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: EdgeInsets.fromLTRB(20, topPad, 20, bottomPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 情绪脉搏（直接浮于开放水域之上）
+            Center(
+              child: EmotionPulseWidget(
+                size: 140,
+                refreshVersion: _pulseRefreshVersion,
+              ),
+            ),
+            const SizedBox(height: 14),
+            // 隐私预算胶囊
+            Center(child: _buildPrivacyBadge(isDark)),
+            if (_loadErrorMessage != null) ...[
+              const SizedBox(height: 16),
+              _buildLoadWarningBanner(isDark),
+            ],
+            _buildWaterDivider(isDark, verticalMargin: 22),
+            // 分布与湖神关怀
+            _buildTrendSections(isDark, titleColor, subtitleColor),
           ],
-          // 隐私徽章
-          _buildPrivacyBadge(),
-          const SizedBox(height: 24),
-          // 趋势卡片
-          _buildTrendCards(),
-          const SizedBox(height: 40),
-        ],
+        ),
       ),
     );
   }
 
-  /// 构建差分隐私保护状态徽章，展示隐私预算消耗百分比和剩余量
-  Widget _buildPrivacyBadge() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  /// 构建差分隐私保护状态胶囊，展示隐私预算消耗百分比和剩余量
+  Widget _buildPrivacyBadge(bool isDark) {
+    final accent = _accentColor(isDark);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final consumed = (_privacyInfo?['consumed'] as num?)?.toDouble() ?? 0.0;
     final total = (_privacyInfo?['total_budget'] as num?)?.toDouble() ?? 10.0;
     final remaining = (_privacyInfo?['remaining_budget'] as num?)?.toDouble() ??
@@ -305,265 +349,303 @@ class _EmotionTrendsScreenState extends State<EmotionTrendsScreen>
     final percent =
         total > 0 ? (consumed / total * 100).clamp(0.0, 100.0) : 0.0;
 
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      elevation: 0,
-      color: Theme.of(context)
-          .colorScheme
-          .surfaceContainerHighest
-          .withValues(alpha: 0.7),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.shield_outlined,
-                size: 14, color: AppTheme.secondaryColor),
-            const SizedBox(width: 6),
-            Text(
-              '差分隐私保护中',
-              style: TextStyle(
-                fontSize: 11,
-                color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '已用 ${percent.toStringAsFixed(0)}% · 剩余${remaining.toStringAsFixed(1)}',
-              style: TextStyle(
-                fontSize: 11,
-                color: AppTheme.secondaryColor.withValues(alpha: 0.8),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoadWarningCard() {
-    return Card(
-      elevation: 0,
-      color: const Color(0xFFFFF3E0).withValues(alpha: 0.92),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              size: 18,
-              color: AppTheme.warningColor,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                _loadErrorMessage!,
-                style: const TextStyle(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: _glassBorder(isDark), width: 0.9),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.shield_outlined, size: 15, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                '差分隐私保护中',
+                style: TextStyle(
                   fontSize: 12,
-                  color: AppTheme.textPrimary,
-                  height: 1.45,
+                  color: subtitleColor,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            TextButton(
-              onPressed: _loadData,
-              child: const Text('重试'),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                '已用 ${percent.toStringAsFixed(0)}% · 剩余 ${remaining.toStringAsFixed(1)}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// 构建情绪分布条形图和湖神关怀提示卡片
-  Widget _buildTrendCards() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildLoadWarningBanner(bool isDark) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: AppTheme.warningColor.withValues(alpha: isDark ? 0.16 : 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppTheme.warningColor.withValues(alpha: isDark ? 0.34 : 0.26),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 18,
+            color: AppTheme.warningColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _loadErrorMessage!,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: titleColor,
+                height: 1.45,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _loadData,
+            child: const Text('重试'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建情绪分布图表和开放水域湖神关怀提示
+  Widget _buildTrendSections(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final accent = _accentColor(isDark);
+    final brightness = isDark ? Brightness.dark : Brightness.light;
     final distribution = _trends['distribution'] is Map
         ? Map<String, dynamic>.from(_trends['distribution'] as Map)
         : <String, dynamic>{};
     final insights = _trends['insights'] as List? ?? [];
+    final periodDays = (_trends['period_days'] as num?)?.toInt();
 
     if (distribution.isEmpty && insights.isEmpty) {
-      return Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            '最近还没有足够的情绪样本，继续记录几次心情后这里会自动更新。',
-            style: TextStyle(
-                fontSize: 13,
-                color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                height: 1.5),
-          ),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 12),
+        child: Column(
+          children: [
+            Icon(
+              Icons.insights_rounded,
+              size: 36,
+              color: accent.withValues(alpha: 0.7),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '最近还没有足够的情绪样本，继续记录几次心情后这里会自动更新。',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: subtitleColor,
+                height: 1.55,
+              ),
+            ),
+          ],
         ),
       );
     }
 
+    final sortedEntries = distribution.entries.toList()
+      ..sort((a, b) =>
+          ((b.value as num?)?.toDouble() ?? 0.0)
+              .compareTo((a.value as num?)?.toDouble() ?? 0.0));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 情绪分布
-        if (distribution.isNotEmpty) ...[
-          Text(
-            '情绪分布',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : AppTheme.textPrimary,
-              letterSpacing: 1,
-            ),
+        if (sortedEntries.isNotEmpty) ...[
+          Row(
+            children: [
+              Icon(Icons.insights_rounded, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                '情绪分布',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: titleColor,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const Spacer(),
+              if (periodDays != null)
+                Text(
+                  '近 $periodDays 天',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: subtitleColor,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            elevation: 1,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: distribution.entries.map((e) {
-                  final value = (e.value as num).toDouble().clamp(0.0, 1.0);
-                  final color = _moodColor(e.key);
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            _moodLabel(e.key),
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark
-                                  ? Colors.white70
-                                  : AppTheme.textSecondary,
+          const SizedBox(height: 14),
+          // 柔和半透明玻璃图表画布（仅包裹数据条形图）
+          ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+                decoration: BoxDecoration(
+                  color: _glassFill(isDark),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: _glassBorder(isDark), width: 0.9),
+                ),
+                child: Column(
+                  children: sortedEntries.map((entry) {
+                    final value =
+                        ((entry.value as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0);
+                    final moodConfig =
+                        MoodColors.getConfig(MoodColors.fromString(entry.key));
+                    final barColor = moodConfig.primary;
+                    final iconColor = moodConfig.adaptiveAccentColor(brightness);
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          Icon(moodConfig.icon, size: 15, color: iconColor),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              _moodLabel(entry.key),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: titleColor,
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color:
-                                  AppTheme.textTertiary.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            child: FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: value,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(colors: [
-                                    color.withValues(alpha: 0.8),
-                                    color.withValues(alpha: 0.4),
-                                  ]),
-                                  borderRadius: BorderRadius.circular(3),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: color.withValues(alpha: 0.3),
-                                      blurRadius: 4,
+                          Expanded(
+                            child: Container(
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : accent.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: value,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        barColor.withValues(alpha: 0.92),
+                                        barColor.withValues(alpha: 0.56),
+                                      ],
                                     ),
-                                  ],
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${(value * 100).toInt()}%',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color:
-                                isDark ? Colors.white54 : AppTheme.textTertiary,
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 36,
+                            child: Text(
+                              '${(value * 100).toInt()}%',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: subtitleColor,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
           ),
         ],
-        const SizedBox(height: 24),
-        // 湖神关怀提示
+        if (sortedEntries.isNotEmpty && insights.isNotEmpty)
+          _buildWaterDivider(isDark, verticalMargin: 22),
         if (insights.isNotEmpty) ...[
-          Text(
-            '湖神关怀提示',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : AppTheme.textPrimary,
-              letterSpacing: 1,
-            ),
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                '湖神关怀提示',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: titleColor,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          ...insights.map((insight) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  elevation: 1,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.auto_awesome,
+          const SizedBox(height: 14),
+          ...insights.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final insight = entry.value;
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Icon(
+                          Icons.water_drop_rounded,
                           size: 14,
-                          color: AppTheme.primaryColor.withValues(alpha: 0.7),
+                          color: accent.withValues(alpha: 0.85),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            insight.toString(),
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.5,
-                              color: isDark
-                                  ? Colors.white70
-                                  : AppTheme.textSecondary,
-                            ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          insight.toString(),
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.55,
+                            color: titleColor.withValues(alpha: 0.90),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              )),
+                if (idx < insights.length - 1)
+                  _buildWaterDivider(isDark, verticalMargin: 4),
+              ],
+            );
+          }),
         ],
       ],
     );
-  }
-
-  /// 情绪类型对应的可视化颜色
-  Color _moodColor(String mood) {
-    const colors = {
-      'happy': Color(0xFFFFD54F),
-      'joy': Color(0xFFFFD54F),
-      'hopeful': Color(0xFFFFD54F),
-      'grateful': Color(0xFFFFD54F),
-      'gratitude': Color(0xFFFFD54F),
-      'sad': Color(0xFF64B5F6),
-      'sadness': Color(0xFF64B5F6),
-      'lonely': Color(0xFF64B5F6),
-      'angry': Color(0xFFEF5350),
-      'anger': Color(0xFFEF5350),
-      'fear': Color(0xFFB39DDB),
-      'fearful': Color(0xFFB39DDB),
-      'anxious': Color(0xFFB39DDB),
-      'confused': Color(0xFFA1887F),
-      'surprise': Color(0xFFFFAB40),
-      'surprised': Color(0xFFFFAB40),
-      'neutral': Color(0xFF90CAF9),
-      'calm': Color(0xFF80CBC4),
-    };
-    return colors[mood] ?? const Color(0xFF90CAF9);
   }
 
   /// 情绪类型英文 key 到中文标签的映射

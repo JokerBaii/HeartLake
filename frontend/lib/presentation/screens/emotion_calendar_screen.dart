@@ -3,6 +3,7 @@
 // 按月展示每日情绪记录的日历视图。
 
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,13 +16,10 @@ import '../../utils/app_theme.dart';
 import '../../utils/mood_colors.dart';
 import '../../utils/payload_contract.dart';
 import '../../utils/storage_util.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/shimmer_loading.dart';
-import '../widgets/privacy_badge.dart';
+import '../widgets/water_background.dart';
 import 'emotion_heatmap_screen.dart';
-
-/// 涟漪色彩范围：低分偏蓝、高分偏紫
-const _kRippleColorLow = Color(0xFF90CAF9);
-const _kRippleColorHigh = Color(0xFF7C4DFF);
 
 /// 情绪日历页面
 ///
@@ -29,7 +27,7 @@ const _kRippleColorHigh = Color(0xFF7C4DFF);
 /// - 按月切换，每个日期格子根据情绪分数着色（使用 [MoodColors] 映射）
 /// - 点击有数据的日期弹出情绪详情 BottomSheet
 /// - WebSocket 实时监听 new_stone / stone_deleted 事件，自动刷新当月数据
-/// - 顶部统计卡片（愉悦/平静/低落天数 + 平均情绪指数）
+/// - 顶部开放式月度情绪统计（愉悦/平静/低落天数 + 平均情绪指数）
 /// - 本周心情趋势摘要
 /// - 底部提供情绪热力图页面入口
 class EmotionCalendarScreen extends StatefulWidget {
@@ -64,8 +62,9 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
   void initState() {
     super.initState();
     _animController = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 800))
-      ..forward();
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    )..forward();
     _onNewStoneListener = (payload) {
       if (!_isCurrentUserEvent(payload)) {
         return;
@@ -157,14 +156,15 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
               message == null || message.isEmpty ? '情绪日历加载失败' : message;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_loadErrorMessage!),
-          ),
+          SnackBar(content: Text(_loadErrorMessage!)),
         );
       }
     } catch (error, stackTrace) {
       reportAppError(
-          error, stackTrace, 'EmotionCalendarScreen._loadEmotionData');
+        error,
+        stackTrace,
+        'EmotionCalendarScreen._loadEmotionData',
+      );
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -231,7 +231,10 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
   }
 
   MoodType? _resolveMoodType(Map<String, dynamic> dayData) =>
-      MoodColors.resolve(_normalizeMood(dayData['mood']), daySentimentScore(dayData));
+      MoodColors.resolve(
+        _normalizeMood(dayData['mood']),
+        daySentimentScore(dayData),
+      );
 
   /// 从 moods 分布中选出出现次数最多的情绪类型
   String? _pickDominantMood(dynamic moods) {
@@ -248,92 +251,241 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
     return winner;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              isDark
-                  ? const Color(0xFF1A1A2E)
-                  : AppTheme.skyBlue.withValues(alpha: 0.1),
-              isDark ? const Color(0xFF1A1A2E) : Colors.white,
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      _buildMonthSelector(),
-                      if (_loadErrorMessage != null) _buildLoadWarningCard(),
-                      _buildEmotionSummary(),
-                      const SizedBox(height: 8),
-                      _buildWeekdayHeader(),
-                      _isLoading
-                          ? const SizedBox(
-                              height: 300,
-                              child: Center(
-                                  child: WarmLoadingIndicator(messages: [
-                                '正在加载你的心情轨迹...',
-                                '回顾这段时间的情绪变化...',
-                                '每一天都值得被记录...'
-                              ])),
-                            )
-                          : _emotionData.isEmpty && _loadErrorMessage != null
-                              ? SizedBox(
-                                  height: 300,
-                                  child: Center(
-                                    child: _buildLoadErrorState(),
-                                  ),
-                                )
-                              : SizedBox(
-                                  height: 300,
-                                  child: _buildCalendarGrid(),
-                                ),
-                      _buildWeeklySummary(),
-                      _buildLegend(),
-                      _buildHeatmapEntryCard(),
-                      const SizedBox(height: 24),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+  Color _accentColor(bool isDark) =>
+      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+  Color _glassFill(bool isDark) => isDark
+      ? const Color(0xFF16253D).withValues(alpha: 0.56)
+      : Colors.white.withValues(alpha: 0.44);
+
+  Color _glassBorder(bool isDark) => isDark
+      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+      : Colors.white.withValues(alpha: 0.72);
+
+  Widget _buildWaterDivider(bool isDark, {double verticalMargin = 16}) {
+    final lineColor = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      height: 1,
+      margin: EdgeInsets.symmetric(vertical: verticalMargin),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            lineColor,
+            Colors.transparent,
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildLoadWarningCard() {
+  void _showPrivacyDialog() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.shield_outlined,
+                color: accent,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '差分隐私保护说明',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: titleColor,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildPrivacyExplainRow(
+              icon: Icons.insights_rounded,
+              title: '差分隐私技术',
+              description: '在情绪统计分析中添加数学噪声，确保无法从统计结果反推个人身份。',
+              accent: accent,
+              titleColor: titleColor,
+              subtitleColor: subtitleColor,
+            ),
+            const SizedBox(height: 12),
+            _buildPrivacyExplainRow(
+              icon: Icons.phone_android_rounded,
+              title: '本地优先处理',
+              description: '情绪分析优先在设备端完成，原始记录仅归你本人可见。',
+              accent: accent,
+              titleColor: titleColor,
+              subtitleColor: subtitleColor,
+            ),
+            const SizedBox(height: 12),
+            _buildPrivacyExplainRow(
+              icon: Icons.visibility_off_outlined,
+              title: '匿名化脱敏',
+              description: '聚合趋势数据经过严格脱敏处理，不与个人账户直接关联。',
+              accent: accent,
+              titleColor: titleColor,
+              subtitleColor: subtitleColor,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('我知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrivacyExplainRow({
+    required IconData icon,
+    required String title,
+    required String description,
+    required Color accent,
+    required Color titleColor,
+    required Color subtitleColor,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: accent),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: titleColor,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: subtitleColor,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 28;
+    final accent = _accentColor(isDark);
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '情绪日历',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.shield_outlined,
+            tooltip: '差分隐私保护中',
+            iconColor: accent,
+            onPressed: _showPrivacyDialog,
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
+          RefreshIndicator(
+            onRefresh: _loadEmotionData,
+            edgeOffset: topPad,
+            color: accent,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(18, topPad, 18, bottomPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(child: _buildMonthSelector(isDark)),
+                  if (_loadErrorMessage != null) ...[
+                    const SizedBox(height: 14),
+                    _buildLoadWarningBanner(isDark),
+                  ],
+                  const SizedBox(height: 18),
+                  _buildEmotionSummary(isDark),
+                  _buildWaterDivider(isDark, verticalMargin: 16),
+                  _buildCalendarGlassPanel(isDark),
+                  _buildWeeklySummary(isDark),
+                  const SizedBox(height: 10),
+                  _buildLegend(isDark),
+                  _buildWaterDivider(isDark, verticalMargin: 18),
+                  _buildHeatmapEntryRow(isDark),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadWarningBanner(bool isDark) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF6EB),
+        color: AppTheme.warningColor.withValues(alpha: isDark ? 0.16 : 0.10),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE7C79A)),
+        border: Border.all(
+          color: AppTheme.warningColor.withValues(alpha: isDark ? 0.34 : 0.26),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.warning_amber_rounded, color: Color(0xFFB7791F)),
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: AppTheme.warningColor,
+            size: 19,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _loadErrorMessage!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Color(0xFF7C5A1D),
-                height: 1.5,
+                color: titleColor,
+                height: 1.45,
               ),
             ),
           ),
@@ -347,91 +499,105 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
   }
 
   Widget _buildLoadErrorState() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(
-          Icons.event_busy_outlined,
-          color: AppTheme.errorColor,
-          size: 40,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          _loadErrorMessage ?? '情绪日历加载失败',
-          style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          onPressed: _loadEmotionData,
-          child: const Text('重新加载'),
-        ),
-      ],
-    );
-  }
-
-  /// 构建页面顶部导航栏：返回按钮 + 标题 + 隐私徽章
-  Widget _buildHeader() {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          IconButton(
-              icon: const Icon(Icons.arrow_back_ios),
-              onPressed: () => Navigator.pop(context)),
-          const Expanded(
-              child: Text('情绪日历',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center)),
-          const PrivacyBadge(),
-        ],
-      ),
-    );
-  }
-
-  /// 构建月份切换器，左右箭头切换月份，不允许超过当前月
-  Widget _buildMonthSelector() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF16213E) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-              color: isDark
-                  ? Colors.transparent
-                  : Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10)
-        ],
-      ),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 16),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left, color: AppTheme.skyBlue),
-            onPressed: () {
-              setState(() => _currentMonth =
-                  DateTime(_currentMonth.year, _currentMonth.month - 1));
-              _loadEmotionData();
-            },
+          const Icon(
+            Icons.event_busy_rounded,
+            color: AppTheme.errorColor,
+            size: 38,
           ),
-          Text('${_currentMonth.year}年${_currentMonth.month}月',
-              style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          IconButton(
-            icon: Icon(Icons.chevron_right,
-                color: _canGoNext() ? AppTheme.skyBlue : Colors.grey.shade300),
-            onPressed: _canGoNext()
-                ? () {
-                    setState(() => _currentMonth =
-                        DateTime(_currentMonth.year, _currentMonth.month + 1));
-                    _loadEmotionData();
-                  }
-                : null,
+          const SizedBox(height: 12),
+          Text(
+            _loadErrorMessage ?? '情绪日历加载失败',
+            style: TextStyle(fontSize: 14, color: subtitleColor),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: _loadEmotionData,
+            child: const Text('重新加载'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 构建月份切换器（液态玻璃药丸），不允许超过当前月
+  Widget _buildMonthSelector(bool isDark) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final canNext = _canGoNext();
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: _glassBorder(isDark), width: 0.9),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: '上个月',
+                icon: Icon(Icons.chevron_left_rounded, color: accent),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _currentMonth =
+                      DateTime(_currentMonth.year, _currentMonth.month - 1));
+                  _loadEmotionData();
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.calendar_month_rounded,
+                      size: 16,
+                      color: accent,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${_currentMonth.year}年${_currentMonth.month}月',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '下个月',
+                icon: Icon(
+                  Icons.chevron_right_rounded,
+                  color: canNext ? accent : subtitleColor.withValues(alpha: 0.3),
+                ),
+                onPressed: canNext
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _currentMonth = DateTime(
+                            _currentMonth.year, _currentMonth.month + 1));
+                        _loadEmotionData();
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -443,55 +609,106 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
         (_currentMonth.year == now.year && _currentMonth.month < now.month);
   }
 
-  /// 构建月度情绪统计卡片：愉悦/平静/低落天数 + 平均情绪指数
-  Widget _buildEmotionSummary() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  /// 构建开放式月度情绪统计条：愉悦/平静/低落天数 + 平均情绪指数（无卡片）
+  Widget _buildEmotionSummary(bool isDark) {
     final stats = _calculateStats();
+    final accent = _accentColor(isDark);
+    final happyConfig = MoodColors.getConfig(MoodType.happy);
+    final calmConfig = MoodColors.getConfig(MoodType.calm);
+    final sadConfig = MoodColors.getConfig(MoodType.sad);
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+
+    return Row(
+      children: [
+        Expanded(
+          child: _statItem(
+            value: '${stats['happy']}',
+            label: '愉悦',
+            icon: happyConfig.icon,
+            iconColor: happyConfig.adaptiveAccentColor(brightness),
+          ),
+        ),
+        _buildVerticalHairline(isDark),
+        Expanded(
+          child: _statItem(
+            value: '${stats['calm']}',
+            label: '平静',
+            icon: calmConfig.icon,
+            iconColor: calmConfig.adaptiveAccentColor(brightness),
+          ),
+        ),
+        _buildVerticalHairline(isDark),
+        Expanded(
+          child: _statItem(
+            value: '${stats['sad']}',
+            label: '低落',
+            icon: sadConfig.icon,
+            iconColor: sadConfig.adaptiveAccentColor(brightness),
+          ),
+        ),
+        _buildVerticalHairline(isDark),
+        Expanded(
+          child: _statItem(
+            value: stats['avg'] is num
+                ? '${(stats['avg'] as num).toStringAsFixed(0)}%'
+                : '—',
+            label: '平均指数',
+            icon: Icons.insights_rounded,
+            iconColor: accent,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVerticalHairline(bool isDark) {
+    final color = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
     return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(16),
+      width: 1,
+      height: 36,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF16213E), const Color(0xFF1E2D3D)]
-              : [AppTheme.skyBlue.withValues(alpha: 0.8), AppTheme.skyBlue],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, color, Colors.transparent],
         ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _statItem('${stats['happy']}', '愉悦',
-              MoodColors.getConfig(MoodType.happy).icon),
-          _statItem('${stats['calm']}', '平静',
-              MoodColors.getConfig(MoodType.calm).icon),
-          _statItem(
-              '${stats['sad']}', '低落', MoodColors.getConfig(MoodType.sad).icon),
-          _statItem(
-              stats['avg'] is num
-                  ? '${(stats['avg'] as num).toStringAsFixed(0)}%'
-                  : '--',
-              '平均',
-              Icons.analytics),
-        ],
       ),
     );
   }
 
-  /// 构建统计项：图标 + 数值 + 标签
-  Widget _statItem(String value, String label, IconData icon) {
+  Widget _statItem({
+    required String value,
+    required String label,
+    required IconData icon,
+    required Color iconColor,
+  }) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: Colors.white, size: 20),
-        const SizedBox(height: 4),
-        Text(value,
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold)),
-        Text(label,
-            style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.8), fontSize: 12)),
+        Icon(icon, color: iconColor, size: 18),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: TextStyle(
+            color: titleColor,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(
+            color: subtitleColor,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ],
     );
   }
@@ -520,37 +737,81 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
       'happy': happy,
       'calm': calm,
       'sad': sad,
-      'avg': count > 0 ? (total / count) * 100 : null
+      'avg': count > 0 ? (total / count) * 100 : null,
     };
     return _cachedStats!;
   }
 
-  /// 构建星期几表头行（日 ~ 六）
-  Widget _buildWeekdayHeader() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: weekdays
-            .map((d) => Expanded(
+  /// 柔雾玻璃日历容器：仅包裹星期表头与月历网格
+  Widget _buildCalendarGlassPanel(bool isDark) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+          decoration: BoxDecoration(
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: _glassBorder(isDark), width: 0.9),
+          ),
+          child: Column(
+            children: [
+              _buildWeekdayHeader(),
+              const SizedBox(height: 10),
+              if (_isLoading)
+                const SizedBox(
+                  height: 280,
                   child: Center(
-                      child: Text(d,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white70
-                                  : Colors.grey.shade600,
-                              fontSize: 13))),
-                ))
-            .toList(),
+                    child: WarmLoadingIndicator(
+                      messages: [
+                        '正在加载你的心情轨迹...',
+                        '回顾这段时间的情绪变化...',
+                        '每一天都值得被记录...',
+                      ],
+                    ),
+                  ),
+                )
+              else if (_emotionData.isEmpty && _loadErrorMessage != null)
+                _buildLoadErrorState()
+              else
+                _buildCalendarGrid(isDark),
+            ],
+          ),
+        ),
       ),
     );
   }
 
+  /// 构建星期几表头行（日 ~ 六）
+  Widget _buildWeekdayHeader() {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+    return Row(
+      children: weekdays
+          .map(
+            (d) => Expanded(
+              child: Center(
+                child: Text(
+                  d,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: subtitleColor,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ),
+          )
+          .toList(),
+    );
+  }
+
   /// 构建日历网格，每个日期格子根据情绪分数着色，带交错淡入动画
-  Widget _buildCalendarGrid() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildCalendarGrid(bool isDark) {
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+    final accent = _accentColor(isDark);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
     final lastDay = DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
     final startWeekday = firstDay.weekday % 7;
@@ -560,19 +821,21 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
     return AnimatedBuilder(
       animation: _animController,
       builder: (context, child) => GridView.builder(
+        shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.zero,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 7, mainAxisSpacing: 6, crossAxisSpacing: 6),
+          crossAxisCount: 7,
+          mainAxisSpacing: 6,
+          crossAxisSpacing: 6,
+          childAspectRatio: 0.96,
+        ),
         itemCount: startWeekday + totalDays,
         itemBuilder: (context, index) {
-          if (index < startWeekday) return const SizedBox();
+          if (index < startWeekday) return const SizedBox.shrink();
           final day = index - startWeekday + 1;
           final dateKey = '$day';
           final emotion = _emotionData[dateKey];
-          final score = emotion is Map<String, dynamic>
-              ? normalizedDayScore(emotion)
-              : null;
           final moodType = emotion is Map<String, dynamic>
               ? _resolveMoodType(emotion)
               : null;
@@ -581,20 +844,22 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
               day == today.day;
           final hasData = emotion is Map<String, dynamic> && moodType != null;
           final config = MoodColors.getConfig(moodType ?? MoodType.neutral);
+          final moodAccent = config.adaptiveAccentColor(brightness);
 
-          final rippleColor = hasData
-              ? (score != null
-                  ? Color.lerp(
-                      _kRippleColorLow, _kRippleColorHigh, score.toDouble())!
-                  : config.primary)
-              : (isDark ? Colors.grey.shade700 : Colors.grey.shade300);
+          final startFraction = ((index - startWeekday) / totalDays * 0.45)
+              .clamp(0.0, 0.85);
+          final endFraction = (startFraction + 0.50).clamp(0.1, 1.0);
+
           return FadeTransition(
             opacity: Tween<double>(begin: 0, end: 1).animate(
               CurvedAnimation(
-                  parent: _animController,
-                  curve: Interval((index - startWeekday) / totalDays * 0.5,
-                      0.5 + (index - startWeekday) / totalDays * 0.5,
-                      curve: Curves.easeOut)),
+                parent: _animController,
+                curve: Interval(
+                  startFraction,
+                  endFraction,
+                  curve: Curves.easeOut,
+                ),
+              ),
             ),
             child: Material(
               color: Colors.transparent,
@@ -605,55 +870,54 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
                         _showDayDetail(day, emotion);
                       }
                     : null,
-                splashColor: rippleColor.withValues(alpha: 0.4),
-                highlightColor: rippleColor.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(10),
+                splashColor:
+                    (hasData ? config.primary : accent).withValues(alpha: 0.25),
+                highlightColor:
+                    (hasData ? config.primary : accent).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
                 child: Ink(
                   decoration: BoxDecoration(
-                    gradient: hasData
-                        ? LinearGradient(
-                            colors: [config.gradientStart, config.gradientEnd],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight)
-                        : null,
                     color: hasData
-                        ? null
+                        ? config.primary.withValues(alpha: isDark ? 0.24 : 0.17)
                         : (isDark
-                            ? const Color(0xFF1E2D3D)
-                            : Colors.grey.shade100),
-                    borderRadius: BorderRadius.circular(10),
-                    border: isToday
-                        ? Border.all(color: AppTheme.skyBlue, width: 2)
-                        : null,
-                    boxShadow: hasData
-                        ? [
-                            BoxShadow(
-                                color: config.primary.withValues(alpha: 0.3),
-                                blurRadius: 4,
-                                offset: const Offset(0, 2))
-                          ]
-                        : null,
+                            ? Colors.white.withValues(alpha: 0.04)
+                            : Colors.white.withValues(alpha: 0.34)),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isToday
+                          ? accent
+                          : (hasData
+                              ? config.primary
+                                  .withValues(alpha: isDark ? 0.40 : 0.34)
+                              : Colors.transparent),
+                      width: isToday ? 1.6 : 0.8,
+                    ),
                   ),
-                  child: Stack(
-                    alignment: Alignment.center,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('$day',
-                          style: TextStyle(
-                              color: hasData
-                                  ? config.textColor
-                                  : (isDark
-                                      ? Colors.white54
-                                      : Colors.grey.shade400),
-                              fontWeight:
-                                  isToday ? FontWeight.bold : FontWeight.w500,
-                              fontSize: 14)),
-                      if (hasData)
-                        Positioned(
-                            bottom: 4,
-                            child: Icon(config.icon,
-                                size: 10,
-                                color:
-                                    config.iconColor.withValues(alpha: 0.7))),
+                      Text(
+                        '$day',
+                        style: TextStyle(
+                          color: hasData
+                              ? config.adaptiveTextColor(brightness)
+                              : (isToday
+                                  ? accent
+                                  : subtitleColor.withValues(alpha: 0.72)),
+                          fontWeight: isToday || hasData
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      if (hasData) ...[
+                        const SizedBox(height: 2),
+                        Icon(
+                          config.icon,
+                          size: 11,
+                          color: moodAccent,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -674,69 +938,133 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
     }
     final config = MoodColors.getConfig(moodType);
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-              colors: [config.gradientStart, config.gradientEnd],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                    color: config.textColor.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 20),
-            Icon(config.icon, size: 48, color: config.iconColor),
-            const SizedBox(height: 12),
-            Text('${_currentMonth.month}月$day日',
-                style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: config.textColor)),
-            const SizedBox(height: 8),
-            Text(config.name,
-                style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                    color: config.primary)),
-            const SizedBox(height: 4),
-            Text(config.description,
-                style: TextStyle(
-                    fontSize: 14,
-                    color: config.textColor.withValues(alpha: 0.7))),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      builder: (sheetContext) {
+        final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
+        final brightness = isDark ? Brightness.dark : Brightness.light;
+        final titleColor = AppTheme.adaptiveTitleColor(sheetContext);
+        final subtitleColor = AppTheme.adaptiveSubtitleColor(sheetContext);
+        final moodAccent = config.adaptiveAccentColor(brightness);
+
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+            child: Container(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                14,
+                24,
+                MediaQuery.of(sheetContext).padding.bottom + 24,
+              ),
               decoration: BoxDecoration(
-                  color: config.cardColor,
-                  borderRadius: BorderRadius.circular(20)),
-              child: Text(
-                  score != null
-                      ? '情绪指数: ${(score * 100).toInt()}%'
-                      : '情绪指数: 未提供',
-                  style: TextStyle(
-                      color: config.textColor, fontWeight: FontWeight.w500)),
+                color: isDark
+                    ? const Color(0xFF132238).withValues(alpha: 0.92)
+                    : Colors.white.withValues(alpha: 0.90),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(
+                  top: BorderSide(
+                    color: _glassBorder(isDark),
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: subtitleColor.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          config.primary.withValues(alpha: isDark ? 0.34 : 0.24),
+                          config.primary.withValues(alpha: 0.04),
+                        ],
+                      ),
+                    ),
+                    child: Icon(
+                      config.icon,
+                      size: 34,
+                      color: moodAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '${_currentMonth.month}月$day日',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: subtitleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    config.name,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    config.description,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: subtitleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: config.primary
+                          .withValues(alpha: isDark ? 0.20 : 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: config.primary
+                            .withValues(alpha: isDark ? 0.32 : 0.24),
+                      ),
+                    ),
+                    child: Text(
+                      score != null
+                          ? '情绪指数: ${(score * 100).toInt()}%'
+                          : '情绪指数: 未提供',
+                      style: TextStyle(
+                        color: moodAccent,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  /// 构建本周心情趋势摘要条，根据周均分显示趋势方向和文案
-  Widget _buildWeeklySummary() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  /// 构建本周心情趋势摘要行（开放水域排版）
+  Widget _buildWeeklySummary(bool isDark) {
     final now = DateTime.now();
     final weekStart = now.subtract(Duration(days: now.weekday % 7));
     double weekTotal = 0;
@@ -754,132 +1082,144 @@ class _EmotionCalendarScreenState extends State<EmotionCalendarScreen>
       }
     }
     if (weekCount == 0) return const SizedBox.shrink();
+
     final weekAvg = weekTotal / weekCount;
-    final trend = weekAvg >= 0.6 ? '↑' : (weekAvg <= 0.4 ? '↓' : '→');
+    final trendIcon = weekAvg >= 0.6
+        ? Icons.trending_up_rounded
+        : (weekAvg <= 0.4
+            ? Icons.trending_down_rounded
+            : Icons.trending_flat_rounded);
     final trendText =
         weekAvg >= 0.6 ? '湖光明媚' : (weekAvg <= 0.4 ? '湖水轻抚' : '波澜不惊');
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF1E2D3D)
-            : AppTheme.secondaryColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-      ),
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.water_drop_outlined,
-              size: 16, color: AppTheme.secondaryColor),
-          const SizedBox(width: 8),
-          Text('本周心情: $trendText $trend',
-              style: const TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.secondaryColor,
-                  fontWeight: FontWeight.w500)),
+          Icon(Icons.water_drop_rounded, size: 15, color: accent),
+          const SizedBox(width: 6),
+          Text(
+            '本周心情 · $trendText',
+            style: TextStyle(
+              fontSize: 13.5,
+              color: titleColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(trendIcon, size: 16, color: accent),
         ],
       ),
     );
   }
 
   /// 构建情绪颜色图例（愉悦/平静/低落/焦虑）
-  Widget _buildLegend() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildLegend(bool isDark) {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     final moods = [
       MoodType.happy,
       MoodType.calm,
       MoodType.sad,
-      MoodType.anxious
+      MoodType.anxious,
     ];
-    return Container(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
         children: moods.map((m) {
           final config = MoodColors.getConfig(m);
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                        colors: [config.gradientStart, config.gradientEnd]),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: config.primary,
+                  borderRadius: BorderRadius.circular(3),
                 ),
-                const SizedBox(width: 4),
-                Text(config.name,
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: isDark ? Colors.white70 : Colors.grey)),
-              ],
-            ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                config.name,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: subtitleColor,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           );
         }).toList(),
       ),
     );
   }
 
-  /// 构建情绪热力图页面入口卡片，点击跳转到 [EmotionHeatmapScreen]
-  Widget _buildHeatmapEntryCard() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Material(
-        color: isDark ? const Color(0xFF16213E) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const EmotionHeatmapScreen()),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: _kRippleColorLow.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.grid_view_rounded,
-                      color: _kRippleColorHigh),
+  /// 构建情绪热力图开放式入口行，点击跳转到 [EmotionHeatmapScreen]
+  Widget _buildHeatmapEntryRow(bool isDark) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const EmotionHeatmapScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '查看情绪热力图',
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color:
-                                isDark ? Colors.white : AppTheme.textPrimary),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '热力图已独立页面，避免和月历混在一起',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: isDark
-                                ? Colors.white70
-                                : AppTheme.textSecondary),
-                      ),
-                    ],
-                  ),
+                child: Icon(
+                  Icons.grid_view_rounded,
+                  color: accent,
+                  size: 20,
                 ),
-                Icon(Icons.chevron_right,
-                    color: isDark ? Colors.white54 : AppTheme.textTertiary),
-              ],
-            ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '查看情绪热力图',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '热力图已独立页面，便于从年度视角回看情绪节律',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: subtitleColor,
+              ),
+            ],
           ),
         ),
       ),

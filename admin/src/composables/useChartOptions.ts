@@ -24,27 +24,27 @@ const escapeHtml = (str: string): string =>
       })[c] ?? c,
   )
 
-export const moodColors = ['#14978c', '#6289da', '#edb156', '#e87473', '#9d99c8']
+export const moodColors = ['#e8925a', '#3b82d6', '#5b7399', '#8b7cc8', '#6495ce']
 export const moodNames = ['开心', '平静', '难过', '焦虑', '其他']
 export const moodGradients = [
-  { start: '#54c4b6', end: '#14978c' },
-  { start: '#91b5ff', end: '#6289da' },
-  { start: '#f6d8a2', end: '#edb156' },
-  { start: '#f4bcb8', end: '#e87473' },
-  { start: '#d2dbef', end: '#9d99c8' },
+  { start: '#f5b890', end: '#e8925a' },
+  { start: '#7cb2f5', end: '#3b82d6' },
+  { start: '#8da4c7', end: '#5b7399' },
+  { start: '#b3a7e0', end: '#8b7cc8' },
+  { start: '#9bc0ec', end: '#6495ce' },
 ]
 
-const axisLineColor = '#d4deef'
-const splitLineColor = 'rgba(141, 161, 206, 0.12)'
-const axisLabelColor = '#637888'
+const axisLineColor = 'rgba(116, 138, 168, 0.22)'
+const splitLineColor = 'rgba(116, 138, 168, 0.14)'
+const axisLabelColor = '#748aa8'
 const tooltipBase = {
   trigger: 'axis',
-  backgroundColor: 'rgba(36, 49, 75, 0.92)',
-  borderColor: 'rgba(232, 239, 255, 0.14)',
+  backgroundColor: 'rgba(16, 25, 41, 0.94)',
+  borderColor: 'rgba(96, 165, 250, 0.24)',
   borderWidth: 1,
-  textStyle: { color: '#f4f7ff', fontSize: 12 },
+  textStyle: { color: '#f0f5fc', fontSize: 12 },
   padding: [10, 12],
-  extraCssText: 'box-shadow: 0 16px 34px rgba(43, 58, 94, 0.24); border-radius: 14px;',
+  extraCssText: 'box-shadow: 0 14px 30px rgba(12, 17, 27, 0.30); border-radius: 12px;',
 } as const
 
 const softGrid = { left: 38, right: 14, top: 18, bottom: 26 }
@@ -139,18 +139,18 @@ export function useChartOptions() {
           borderColor: '#f8fbff',
           borderWidth: 3,
         },
-        lineStyle: { color: '#0a9288', width: 2.4 },
-        areaStyle: lineArea('rgba(56, 186, 165, 0.34)', 'rgba(56, 186, 165, 0.12)'),
+        lineStyle: { color: '#2f72d4', width: 2.4 },
+        areaStyle: lineArea('rgba(47, 114, 212, 0.26)', 'rgba(47, 114, 212, 0.04)'),
         markPoint: {
           symbol: 'circle',
           symbolSize: 16,
           label: { show: false },
           itemStyle: {
-            color: '#0a9288',
+            color: '#2f72d4',
             borderColor: '#ffffff',
             borderWidth: 3,
             shadowBlur: 18,
-            shadowColor: 'rgba(126, 156, 241, 0.24)',
+            shadowColor: 'rgba(47, 114, 212, 0.24)',
           },
           data: [],
         },
@@ -231,11 +231,11 @@ export function useChartOptions() {
         type: 'pie',
         radius: ['55%', '78%'],
         center: ['50%', '42%'],
-        padAngle: 2,
+        padAngle: 3,
         itemStyle: {
-          borderRadius: 10,
-          borderColor: '#f8fbfc',
-          borderWidth: 3,
+          borderRadius: 8,
+          borderColor: 'transparent',
+          borderWidth: 0,
         },
         label: { show: false },
         emphasis: {
@@ -245,7 +245,7 @@ export function useChartOptions() {
             show: true,
             fontSize: 13,
             fontWeight: '600',
-            color: '#1b2c33',
+            color: '#2f72d4',
           },
         },
         data: moodNames.map((name, i) => ({
@@ -280,7 +280,7 @@ export function useChartOptions() {
         data: [],
         itemStyle: {
           borderRadius: [18, 18, 6, 6],
-          color: '#35ac9f',
+          color: '#3b82d6',
         },
       },
     ],

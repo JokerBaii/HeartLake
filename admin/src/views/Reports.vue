@@ -3,9 +3,9 @@
 
   功能：
   - 举报列表展示：举报人、目标类型（石头/纸船/用户）、原因、内容预览、状态
-  - 处理操作：approve（确认违规）/ reject（驳回举报）/ dismiss（忽略）
-  - 处理时可附加备注说明
-  - 支持按状态筛选和分页浏览
+  - 支持查看完整被举报内容详情弹窗
+  - 处理操作：handled（处理）/ ignored（忽略）
+  - 支持按状态与类型筛选和分页浏览
 -->
 
 <template>
@@ -46,42 +46,37 @@
       </div>
 
       <el-table v-loading="loading" :data="reportList" aria-label="举报列表">
-        <el-table-column prop="id" label="ID" width="100" />
-        <el-table-column label="举报类型" width="100">
+        <el-table-column prop="id" label="ID" width="100" show-overflow-tooltip />
+        <el-table-column label="举报类型" width="108">
           <template #default="{ row }">
-            <el-tag size="small" :color="getTypeColor(row.type)" style="border: none; color: #fff">
+            <el-tag size="small" :type="getTypeTagType(row.type)" effect="light">
               {{ getTypeLabel(row.type) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="举报原因" min-width="200">
+        <el-table-column label="举报原因" min-width="180" prop="reason" show-overflow-tooltip />
+        <el-table-column label="被举报内容" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">
-            {{ row.reason }}
+            {{ row.target_content || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="被举报内容" min-width="200">
-          <template #default="{ row }">
-            {{ row.target_content?.substring(0, 50)
-            }}{{ row.target_content?.length > 50 ? '...' : '' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="96">
           <template #default="{ row }">
             <el-tag :type="getStatusType(row.status)" size="small">
               {{ getStatusLabel(row.status) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" :formatter="dateColumn" label="举报时间" width="180" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column prop="created_at" :formatter="dateColumn" label="举报时间" width="166" />
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
+            <el-button type="primary" link @click="viewReport(row)"> 详情 </el-button>
             <template v-if="row.status === 'pending'">
               <el-button type="success" link @click="handleReport(row, 'handled')">
                 处理
               </el-button>
               <el-button type="info" link @click="handleReport(row, 'ignored')"> 忽略 </el-button>
             </template>
-            <span v-else class="handled-text">—</span>
           </template>
         </el-table-column>
         <template #empty>
@@ -100,6 +95,34 @@
         />
       </div>
     </el-card>
+
+    <el-dialog v-model="detailVisible" title="举报详情" width="580px">
+      <el-descriptions v-if="currentReport" :column="2" border>
+        <el-descriptions-item label="举报ID">{{ currentReport.id }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="getStatusType(currentReport.status)" size="small">
+            {{ getStatusLabel(currentReport.status) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="举报类型">
+          <el-tag size="small" :type="getTypeTagType(resolveReportType(currentReport))" effect="light">
+            {{ getTypeLabel(resolveReportType(currentReport)) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="举报时间">{{ currentReport.created_at }}</el-descriptions-item>
+        <el-descriptions-item label="举报原因" :span="2">
+          <div class="detail-content">{{ currentReport.reason || '—' }}</div>
+        </el-descriptions-item>
+        <el-descriptions-item label="被举报内容" :span="2">
+          <div class="detail-content">{{ resolveReportContent(currentReport) || '暂无内容预览' }}</div>
+        </el-descriptions-item>
+      </el-descriptions>
+      <template v-if="currentReport?.status === 'pending'" #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button @click="handleReportFromDialog('ignored')">忽略</el-button>
+        <el-button type="primary" @click="handleReportFromDialog('handled')">确认处理</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -114,9 +137,16 @@ import { getErrorMessage } from '@/utils/errorHelper'
 import { useTablePagination } from '@/composables/useTablePagination'
 import type { Report } from '@/types'
 
+type ReportRow = Report & { type?: string; target_content?: string }
+
 const loading = ref(false)
-const reportList = ref<Report[]>([])
+const reportList = ref<ReportRow[]>([])
 const reportsError = ref('')
+const detailVisible = ref(false)
+const currentReport = ref<ReportRow | null>(null)
+
+const resolveReportType = (row: ReportRow) => row.type || row.target_type || 'other'
+const resolveReportContent = (row: ReportRow) => row.target_content || row.content_preview || ''
 
 const filters = reactive({
   status: '',
@@ -146,15 +176,15 @@ const getTypeLabel = (type: string) => {
   return map[type] || type
 }
 
-const getTypeColor = (type: string) => {
-  const map: Record<string, string> = {
-    spam: '#909399',
-    harassment: '#E07A5F',
-    inappropriate: '#F2CC8F',
-    violence: '#E6A23C',
-    other: '#81B29A',
+const getTypeTagType = (type: string): 'info' | 'danger' | 'warning' | 'primary' => {
+  const map: Record<string, 'info' | 'danger' | 'warning' | 'primary'> = {
+    spam: 'info',
+    harassment: 'danger',
+    inappropriate: 'warning',
+    violence: 'danger',
+    other: 'primary',
   }
-  return map[type] || '#909399'
+  return map[type] || 'info'
 }
 
 const getStatusType = (status: string) => {
@@ -167,11 +197,16 @@ const getStatusLabel = (status: string) => {
   return map[status] || status
 }
 
+const viewReport = (row: ReportRow) => {
+  currentReport.value = row
+  detailVisible.value = true
+}
+
 async function fetchReports() {
   loading.value = true
   try {
     const res = await api.getReports(buildParams(filters))
-    const { items, total } = normalizeCollectionResponse<Report>(res.data, ['reports'], {
+    const { items, total } = normalizeCollectionResponse<ReportRow>(res.data, ['reports'], {
       requireExplicitTotal: true,
     })
     reportList.value = items
@@ -187,7 +222,7 @@ async function fetchReports() {
   }
 }
 
-const handleReport = async (row: { id: string; status: string }, action: string) => {
+const handleReport = async (row: { id: string | number; status: string }, action: string) => {
   const actionText = action === 'handled' ? '处理' : '忽略'
 
   try {
@@ -197,16 +232,22 @@ const handleReport = async (row: { id: string; status: string }, action: string)
       type: 'warning',
     })
   } catch {
-    return // 用户取消
+    return
   }
 
   try {
-    await api.handleReport(row.id, { action, note: `管理员${actionText}` })
+    await api.handleReport(String(row.id), { action, note: `管理员${actionText}` })
     ElMessage.success(actionText + '成功')
+    detailVisible.value = false
     fetchReports()
   } catch (e) {
     ElMessage.error(getErrorMessage(e, `${actionText}失败`))
   }
+}
+
+const handleReportFromDialog = (action: string) => {
+  if (!currentReport.value) return
+  void handleReport(currentReport.value, action)
 }
 
 onMounted(() => {

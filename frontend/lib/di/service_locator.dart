@@ -16,6 +16,7 @@ import '../data/datasources/notification_service.dart';
 import '../data/datasources/lake_god_service.dart';
 import '../data/datasources/vip_service.dart';
 import '../data/datasources/psych_support_service.dart';
+import '../data/datasources/media_service.dart';
 import '../data/datasources/ai_recommendation_service.dart';
 import '../data/datasources/recommendation_service.dart';
 import '../data/datasources/edge_ai_service.dart';
@@ -52,7 +53,8 @@ void setupServiceLocator() {
       () => RecommendationService());
   sl.registerLazySingleton<LakeGodService>(() => LakeGodService());
 
-  // 心理支持
+  // 心理支持与媒体
   sl.registerLazySingleton<PsychSupportService>(() => PsychSupportService());
   sl.registerLazySingleton<VIPService>(() => VIPService());
+  sl.registerLazySingleton<MediaService>(() => MediaService());
 }

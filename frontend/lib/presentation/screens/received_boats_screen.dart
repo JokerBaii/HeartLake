@@ -11,6 +11,8 @@ import '../../di/service_locator.dart';
 import '../../domain/entities/stone.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/payload_contract.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 import 'stone_detail_screen.dart';
 
 /// 收到的纸船列表页面
@@ -188,222 +190,375 @@ class _ReceivedBoatsScreenState extends State<ReceivedBoatsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('收到的纸船'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadReceivedBoats,
-          ),
-        ],
+  void _openStoneDetail(Map<String, dynamic> boat) {
+    final stoneId = boat['stone_id']?.toString();
+    if (stoneId == null || stoneId.isEmpty) return;
+    try {
+      final stone = Stone.fromBoatReference(boat);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StoneDetailScreen(stone: stone),
+        ),
+      );
+    } catch (error, stackTrace) {
+      reportAppError(
+        error,
+        stackTrace,
+        'ReceivedBoatsScreen.openStoneDetail',
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('关联石头数据损坏，暂时无法打开'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildWaterDivider(bool isDark) {
+    return Container(
+      height: 1,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
+                .withValues(alpha: isDark ? 0.16 : 0.14),
+            Colors.transparent,
+          ],
+        ),
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              isDark
-                  ? AppTheme.nightDeep
-                  : AppTheme.skyBlue.withValues(alpha: 0.1),
-              isDark ? AppTheme.nightSurface : Colors.white
-            ],
+    );
+  }
+
+  Widget _buildEmptyState(
+    BuildContext context, {
+    required bool isDark,
+    required double topPadding,
+    required double bottomPadding,
+  }) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(24, topPadding, 24, bottomPadding),
+      children: [
+        SizedBox(
+          height: MediaQuery.of(context).size.height * 0.62,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: glassFill,
+                    border: Border.all(color: glassBorder, width: 1),
+                  ),
+                  child: Icon(
+                    Icons.sailing_outlined,
+                    size: 32,
+                    color: accent.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '尚未收到纸船',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '旅人们会在你的心石下留下回应',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: subtitleColor,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        child: RefreshIndicator(
-          onRefresh: _loadReceivedBoats,
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : _boats.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.7,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.sailing_outlined,
-                                  size: 80,
-                                  color: Colors.grey[300],
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  '还没有收到纸船',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: Colors.grey[600],
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '别人会在你的石头下留言',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.grey[400],
-                                  ),
-                                ),
-                              ],
+      ],
+    );
+  }
+
+  Widget _buildReceivedBoatRow(
+    BuildContext context, {
+    required Map<String, dynamic> boat,
+    required bool isDark,
+  }) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    final isAiReply = boat['is_ai_reply'] == true;
+    final senderName = isAiReply
+        ? '湖神'
+        : boat['sender_name']?.toString() ??
+            boat['author']?['nickname']?.toString() ??
+            '匿名旅人';
+    final stoneContent = boat['stone_content']?.toString() ?? '';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _openStoneDetail(boat),
+        splashColor: accent.withValues(alpha: 0.08),
+        highlightColor: accent.withValues(alpha: 0.04),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 4, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: glassFill,
+                          border: Border.all(color: glassBorder, width: 1),
+                        ),
+                        child: Icon(
+                          isAiReply
+                              ? Icons.auto_awesome_rounded
+                              : Icons.sailing_outlined,
+                          size: 17,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          senderName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: titleColor,
+                          ),
+                        ),
+                      ),
+                      if (isAiReply) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(
+                              alpha: isDark ? 0.18 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'AI回复',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: accent,
                             ),
                           ),
                         ),
                       ],
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _boats.length,
-                      itemBuilder: (context, index) {
-                        final boat = _boats[index];
-                        final isAiReply = boat['is_ai_reply'] == true;
-                        final senderName = isAiReply
-                            ? '湖神'
-                            : boat['sender_name']?.toString() ??
-                                boat['author']?['nickname']?.toString() ??
-                                '匿名旅人';
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            side: BorderSide(
-                              color: Colors.blue.withValues(alpha: 0.3),
-                              width: 2,
-                            ),
-                          ),
-                          elevation: 2,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              final stoneId = boat['stone_id']?.toString();
-                              if (stoneId != null && stoneId.isNotEmpty) {
-                                try {
-                                  final stone = Stone.fromBoatReference(boat);
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          StoneDetailScreen(stone: stone),
-                                    ),
-                                  );
-                                } catch (error, stackTrace) {
-                                  reportAppError(
-                                    error,
-                                    stackTrace,
-                                    'ReceivedBoatsScreen.openStoneDetail',
-                                  );
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('关联石头数据损坏，暂时无法打开'),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // 发送者信息
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        isAiReply
-                                            ? Icons.auto_awesome
-                                            : Icons.person,
-                                        size: 16,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        senderName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      if (isAiReply) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Colors.blue
-                                                .withValues(alpha: 0.12),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          child: const Text(
-                                            'AI回复',
-                                            style: TextStyle(fontSize: 10),
-                                          ),
-                                        ),
-                                      ],
-                                      const Spacer(),
-                                      Text(
-                                        boat['created_at']?.toString() ?? '',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[600],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  // 纸船内容
-                                  Text(
-                                    boat['content'] ?? '',
-                                    style: const TextStyle(fontSize: 16),
-                                  ),
-                                  const Divider(height: 24),
-                                  // 对应的石头
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppTheme.nightSurface
-                                          : Colors.grey[100],
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '你的石头:',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: isDark
-                                                ? AppTheme.darkTextSecondary
-                                                : Colors.grey[600],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          boat['stone_content'] ?? '',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            color: isDark
-                                                ? AppTheme.darkTextPrimary
-                                                : Colors.grey[800],
-                                          ),
-                                          maxLines: 3,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                      const Spacer(),
+                      Text(
+                        boat['created_at']?.toString() ?? '',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: subtitleColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      boat['content']?.toString() ?? '',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        height: 1.55,
+                        color: titleColor,
+                      ),
                     ),
+                  ),
+                  if (stoneContent.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF16253D).withValues(alpha: 0.36)
+                            : Colors.white.withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border(
+                          left: BorderSide(
+                            color: accent.withValues(alpha: 0.55),
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '回应你的石头',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: subtitleColor,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            stoneContent,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.45,
+                              color: titleColor.withValues(alpha: 0.86),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            _buildWaterDivider(isDark),
+          ],
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final mediaPadding = MediaQuery.of(context).padding;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
+    final bottomClearance = mediaPadding.bottom + 24;
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '收到的纸船',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新',
+            onPressed: _loadReceivedBoats,
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
+          RefreshIndicator(
+            onRefresh: _loadReceivedBoats,
+            edgeOffset: mediaPadding.top + kLakeTopDockHeight,
+            color: accent,
+            backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
+            child: _isLoading && _boats.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: topClearance * 0.5),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: accent,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '正在拾取漂来的纸船...',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: subtitleColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _boats.isEmpty
+                    ? _buildEmptyState(
+                        context,
+                        isDark: isDark,
+                        topPadding: topClearance,
+                        bottomPadding: bottomClearance,
+                      )
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          topClearance,
+                          16,
+                          bottomClearance,
+                        ),
+                        itemCount: _boats.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                              child: Text(
+                                '共收到 ${_boats.length} 只纸船',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: subtitleColor,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            );
+                          }
+                          return _buildReceivedBoatRow(
+                            context,
+                            boat: _boats[index - 1],
+                            isDark: isDark,
+                          );
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }

@@ -1,11 +1,11 @@
 {
-    "name": "heart_lake",
-    "short_name": "heart_lake",
+    "name": "心湖",
+    "short_name": "心湖",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#EAF2FC",
+    "theme_color": "#2563C4",
+    "description": "心湖 — 匿名情绪表达与心理关怀平台",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

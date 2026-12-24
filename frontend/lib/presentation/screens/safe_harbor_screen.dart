@@ -1,16 +1,19 @@
-import 'dart:async';
+// 安全港湾页面
+//
+// 心理支持与自助资源入口，采用「澄澈湖蓝 + Liquid Glass + 无卡片开放水面」设计语言。
 
-/// 安全港湾页面
-///
-/// 心理支持与自助资源入口，提供热线、工具和推荐资源。
+import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../utils/app_error.dart';
+
 import '../../data/datasources/psych_support_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../di/service_locator.dart';
+import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 
 /// 安全港湾页面
@@ -18,10 +21,7 @@ import '../widgets/water_background.dart';
 /// 为处于心理困境的用户提供即时支持资源：
 /// - 心理援助热线（一键拨打）
 /// - 自助放松练习（呼吸训练、正念引导）
-/// - 专业咨询入口
-/// - 紧急求助通道
-///
-/// 当 EdgeAI 检测到高风险情绪内容时，会自动引导用户来到此页面。
+/// - 暖心支持资源与匿名访问保护
 class SafeHarborScreen extends StatefulWidget {
   const SafeHarborScreen({super.key});
 
@@ -29,10 +29,6 @@ class SafeHarborScreen extends StatefulWidget {
   State<SafeHarborScreen> createState() => _SafeHarborScreenState();
 }
 
-/// 安全港湾页面状态管理
-///
-/// 初始化时并行加载温暖提示、热线、自助工具和暖心资源四类数据，
-/// 加载完成后播放淡入动画。支持下拉刷新和加载失败重试。
 class _SafeHarborScreenState extends State<SafeHarborScreen>
     with SingleTickerProviderStateMixin {
   final _service = sl<PsychSupportService>();
@@ -47,18 +43,17 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
   List<Map<String, dynamic>> _tools = [];
   List<Map<String, dynamic>> _resources = [];
 
-  // 自助工具展开状态
   final Set<int> _expandedTools = {};
 
   @override
   void initState() {
     super.initState();
     _animController = AnimationController(
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 520),
       vsync: this,
     );
     _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOut),
+      CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
     );
     _loadAll();
   }
@@ -154,7 +149,6 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
         _service.getResources(),
       ]);
 
-      // 记录访问
       _recordAccessLater('page_view', notifyOnFailure: false);
 
       if (mounted) {
@@ -236,18 +230,21 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
 
   /// 确认后拨打心理热线，通过 url_launcher 调起系统拨号
   Future<void> _callHotline(String phone, String name) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Row(
           children: [
-            Icon(Icons.phone, color: AppTheme.secondaryColor, size: 22),
-            SizedBox(width: 8),
-            Text('拨打热线'),
+            Icon(Icons.phone_in_talk_rounded, color: accent, size: 22),
+            const SizedBox(width: 10),
+            const Text('拨打心理热线'),
           ],
         ),
-        content: Text('即将拨打 $name\n号码: $phone'),
+        content: Text('即将拨打 $name\n号码：$phone'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -279,115 +276,113 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final topInset =
+        MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('安全港湾',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: Colors.white,
-      ),
-      body: Stack(
-        children: [
-          const Positioned.fill(child: WaterBackground()),
-          _loading
-              ? const Center(
-                  child: CircularProgressIndicator(color: Colors.white))
-              : _error != null
-                  ? _buildErrorView()
-                  : FadeTransition(
-                      opacity: _fadeAnim,
-                      child: RefreshIndicator(
-                        onRefresh: _loadAll,
-                        color: Colors.blue[900],
-                        backgroundColor: Colors.white,
-                        child: ListView(
-                          padding: EdgeInsets.only(
-                            top: MediaQuery.of(context).padding.top +
-                                kToolbarHeight +
-                                16,
-                            bottom: 32,
-                            left: 16,
-                            right: 16,
-                          ),
-                          children: [
-                            _buildPromptCard(isDark),
-                            const SizedBox(height: 16),
-                            _buildHotlinesSection(isDark),
-                            const SizedBox(height: 16),
-                            _buildToolsSection(isDark),
-                            if (_resources.isNotEmpty) ...[
-                              const SizedBox(height: 16),
-                              _buildResourcesSection(isDark),
-                            ],
-                            const SizedBox(height: 24),
-                            _buildPrivacyNote(isDark),
-                          ],
-                        ),
-                      ),
-                    ),
-        ],
-      ),
-    );
-  }
-
-  /// 加载失败时的重试视图
-  Widget _buildErrorView() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.cloud_off,
-              size: 48, color: Colors.white.withValues(alpha: 0.7)),
-          const SizedBox(height: 12),
-          Text(_error!,
-              style: const TextStyle(color: Colors.white70, fontSize: 15)),
-          const SizedBox(height: 16),
-          FilledButton.icon(
+      backgroundColor: Colors.transparent,
+      appBar: LakeTopDock(
+        title: '安全港湾',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新支持资源',
             onPressed: _loadAll,
-            icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('重试'),
           ),
         ],
       ),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: WaterBackground(showHorizon: false)),
+          if (_loading)
+            Center(
+              child: CircularProgressIndicator(color: accent, strokeWidth: 2.4),
+            )
+          else if (_error != null)
+            _buildErrorView(context)
+          else
+            FadeTransition(
+              opacity: _fadeAnim,
+              child: RefreshIndicator(
+                onRefresh: _loadAll,
+                color: accent,
+                displacement: topInset + 16,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    topInset + 6,
+                    20,
+                    bottomInset + 32,
+                  ),
+                  children: [
+                    _buildPromptHeader(context, isDark),
+                    const SizedBox(height: 22),
+                    _buildWaterHairline(isDark),
+                    const SizedBox(height: 22),
+                    _buildHotlinesSection(context, isDark),
+                    const SizedBox(height: 24),
+                    _buildWaterHairline(isDark),
+                    const SizedBox(height: 22),
+                    _buildToolsSection(context, isDark),
+                    if (_resources.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildWaterHairline(isDark),
+                      const SizedBox(height: 22),
+                      _buildResourcesSection(context, isDark),
+                    ],
+                    const SizedBox(height: 26),
+                    _buildWaterHairline(isDark),
+                    const SizedBox(height: 16),
+                    _buildPrivacyNote(context),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  // 温暖提示卡片，展示后端配置的关怀文案
-  Widget _buildPromptCard(bool isDark) {
-    return Card(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.1)
-          : Colors.white.withValues(alpha: 0.92),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Widget _buildErrorView(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.warmPink.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.favorite,
-                  color: AppTheme.warmPink, size: 28),
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 46,
+              color: subtitleColor.withValues(alpha: 0.7),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                _promptText,
-                style: TextStyle(
-                  fontSize: 16,
-                  height: 1.5,
-                  color:
-                      isDark ? AppTheme.darkTextPrimary : AppTheme.textPrimary,
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: titleColor, fontSize: 15),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _loadAll,
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor:
+                    isDark ? const Color(0xFF0A192F) : Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
                 ),
               ),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('重试'),
             ),
           ],
         ),
@@ -395,335 +390,579 @@ class _SafeHarborScreenState extends State<SafeHarborScreen>
     );
   }
 
-  // 心理热线区，点击可一键拨打
-  Widget _buildHotlinesSection(bool isDark) {
+  /// 开放水面关怀导语（无重卡片）
+  Widget _buildPromptHeader(BuildContext context, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle('心理热线', Icons.phone_in_talk, isDark),
-        const SizedBox(height: 8),
-        if (_hotlines.isEmpty)
-          _buildEmptyHint('暂无热线信息', isDark)
-        else
-          ..._hotlines.map((h) {
-            final name = h['name'] ?? '热线';
-            final phone = h['phone'] ?? '';
-            final desc = h['description'] ?? '';
-            return Card(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : Colors.white.withValues(alpha: 0.92),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.secondaryColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.call,
-                      color: AppTheme.secondaryColor, size: 22),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF16253D).withValues(alpha: 0.56)
+                    : Colors.white.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.72),
+                  width: 0.9,
                 ),
-                title: Text(name,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppTheme.darkTextPrimary
-                            : AppTheme.textPrimary)),
-                subtitle: Text(
-                  desc.isNotEmpty ? '$phone · $desc' : phone,
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: isDark
-                          ? AppTheme.darkTextSecondary
-                          : AppTheme.textSecondary),
-                ),
-                trailing: Icon(Icons.phone_forwarded,
-                    color: AppTheme.secondaryColor.withValues(alpha: 0.7)),
-                onTap:
-                    phone.isNotEmpty ? () => _callHotline(phone, name) : null,
               ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.shield_outlined, size: 14, color: accent),
+                  const SizedBox(width: 6),
+                  Text(
+                    '即时支持 · 匿名守护',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: subtitleColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          _promptText,
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            height: 1.48,
+            letterSpacing: 0.2,
+            color: titleColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 心理热线区（开放水面列表行）
+  Widget _buildHotlinesSection(BuildContext context, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionTitle(
+          context,
+          '心理援助热线',
+          Icons.phone_in_talk_rounded,
+          isDark,
+        ),
+        const SizedBox(height: 10),
+        if (_hotlines.isEmpty)
+          _buildEmptyHint(context, '暂无热线信息')
+        else
+          ...List<Widget>.generate(_hotlines.length, (int index) {
+            final h = _hotlines[index];
+            final name = h['name']?.toString() ?? '热线';
+            final phone = h['phone']?.toString() ?? '';
+            final desc = h['description']?.toString() ?? '';
+
+            return Column(
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: phone.isNotEmpty
+                        ? () => _callHotline(phone, name)
+                        : null,
+                    borderRadius: BorderRadius.circular(18),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: accent.withValues(
+                                alpha: isDark ? 0.16 : 0.11,
+                              ),
+                              border: Border.all(
+                                color: accent.withValues(
+                                  alpha: isDark ? 0.28 : 0.20,
+                                ),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.phone_in_talk_rounded,
+                              color: accent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: titleColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  desc.isNotEmpty ? '$phone · $desc' : phone,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.4,
+                                    color: subtitleColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (phone.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: BackdropFilter(
+                                filter:
+                                    ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                                child: Container(
+                                  height: 36,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF16253D)
+                                            .withValues(alpha: 0.56)
+                                        : Colors.white.withValues(alpha: 0.52),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFFBFDBFE)
+                                              .withValues(alpha: 0.18)
+                                          : Colors.white
+                                              .withValues(alpha: 0.78),
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    '拨打',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: accent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (index < _hotlines.length - 1) _buildWaterHairline(isDark),
+              ],
             );
           }),
       ],
     );
   }
 
-  // 自助工具区，支持展开查看详细引导步骤
-  Widget _buildToolsSection(bool isDark) {
-    final toolIcons = <String, IconData>{
-      '深呼吸': Icons.air,
-      '五感着陆': Icons.self_improvement,
-      '情绪日记': Icons.edit_note,
-      '正念冥想': Icons.spa,
-      '身体扫描': Icons.accessibility_new,
-      '安全空间': Icons.shield,
-    };
+  /// 自助练习区（展开后显示轻盈毛玻璃引导）
+  Widget _buildToolsSection(BuildContext context, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
 
-    final toolColors = <String, Color>{
-      '深呼吸': AppTheme.skyBlue,
-      '五感着陆': AppTheme.purpleColor,
-      '情绪日记': AppTheme.warmOrange,
-      '正念冥想': AppTheme.secondaryColor,
-      '身体扫描': AppTheme.peachPink,
-      '安全空间': AppTheme.primaryColor,
+    final toolIcons = <String, IconData>{
+      '深呼吸': Icons.air_rounded,
+      '五感着陆': Icons.self_improvement_rounded,
+      '情绪日记': Icons.edit_note_rounded,
+      '正念冥想': Icons.spa_outlined,
+      '身体扫描': Icons.accessibility_new_rounded,
+      '安全空间': Icons.shield_outlined,
     };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle('自助工具', Icons.psychology, isDark),
-        const SizedBox(height: 8),
+        _buildSectionTitle(context, '自助放松练习', Icons.spa_outlined, isDark),
+        const SizedBox(height: 10),
         if (_tools.isEmpty)
-          _buildEmptyHint('暂无自助工具', isDark)
+          _buildEmptyHint(context, '暂无自助练习')
         else
-          ...List.generate(_tools.length, (i) {
+          ...List<Widget>.generate(_tools.length, (int i) {
             final tool = _tools[i];
-            final name = tool['name'] ?? '工具';
-            final styleKey = _toolStyleKey(name.toString());
-            final desc = tool['description'] ?? '';
-            final guide = tool['guide'] ?? tool['content'] ?? '';
+            final name = tool['name']?.toString() ?? '练习';
+            final styleKey = _toolStyleKey(name);
+            final desc = tool['description']?.toString() ?? '';
+            final guide = (tool['guide'] ?? tool['content'] ?? '').toString();
             final toolId = tool['id']?.toString().trim().isNotEmpty == true
                 ? tool['id'].toString().trim()
                 : 'tool_${i + 1}';
             final isExpanded = _expandedTools.contains(i);
-            final icon = toolIcons[styleKey] ?? Icons.build_circle_outlined;
-            final color = toolColors[styleKey] ?? AppTheme.primaryColor;
+            final icon = toolIcons[styleKey] ?? Icons.water_drop_outlined;
 
-            return Card(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : Colors.white.withValues(alpha: 0.92),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              margin: const EdgeInsets.only(bottom: 8),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: guide.toString().isNotEmpty
-                    ? () {
-                        setState(() {
-                          if (isExpanded) {
-                            _expandedTools.remove(i);
-                          } else {
-                            _expandedTools.add(i);
+            return Column(
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: guide.isNotEmpty
+                        ? () {
+                            setState(() {
+                              if (isExpanded) {
+                                _expandedTools.remove(i);
+                              } else {
+                                _expandedTools.add(i);
+                              }
+                            });
+                            _recordAccessLater(toolId);
                           }
-                        });
-                        _recordAccessLater(toolId);
-                      }
-                    : null,
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(icon, color: color, size: 22),
+                        : null,
+                    borderRadius: BorderRadius.circular(18),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 14,
                       ),
-                      title: Text(name,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? AppTheme.darkTextPrimary
-                                  : AppTheme.textPrimary)),
-                      subtitle: desc.isNotEmpty
-                          ? Text(desc,
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  color: isDark
-                                      ? AppTheme.darkTextSecondary
-                                      : AppTheme.textSecondary))
-                          : null,
-                      trailing: guide.toString().isNotEmpty
-                          ? Icon(
-                              isExpanded
-                                  ? Icons.expand_less
-                                  : Icons.expand_more,
-                              color: isDark
-                                  ? AppTheme.darkTextSecondary
-                                  : AppTheme.textSecondary)
-                          : null,
-                    ),
-                    AnimatedCrossFade(
-                      firstChild: const SizedBox.shrink(),
-                      secondChild: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(10),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: accent.withValues(
+                                    alpha: isDark ? 0.16 : 0.11,
+                                  ),
+                                  border: Border.all(
+                                    color: accent.withValues(
+                                      alpha: isDark ? 0.28 : 0.20,
+                                    ),
+                                  ),
+                                ),
+                                child: Icon(icon, color: accent, size: 20),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      style: TextStyle(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: titleColor,
+                                      ),
+                                    ),
+                                    if (desc.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        desc,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          height: 1.45,
+                                          color: subtitleColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (guide.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Icon(
+                                    isExpanded
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    color: subtitleColor,
+                                    size: 22,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          child: Text(
-                            guide.toString(),
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.6,
-                              color: isDark
-                                  ? AppTheme.darkTextPrimary
-                                  : AppTheme.textPrimary,
+                          AnimatedCrossFade(
+                            firstChild: const SizedBox.shrink(),
+                            secondChild: Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(
+                                    sigmaX: 16,
+                                    sigmaY: 16,
+                                  ),
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF16253D)
+                                              .withValues(alpha: 0.56)
+                                          : Colors.white
+                                              .withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? const Color(0xFFBFDBFE)
+                                                .withValues(alpha: 0.14)
+                                            : Colors.white
+                                                .withValues(alpha: 0.72),
+                                        width: 0.9,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      guide,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        height: 1.65,
+                                        color: titleColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
+                            crossFadeState: isExpanded
+                                ? CrossFadeState.showSecond
+                                : CrossFadeState.showFirst,
+                            duration: const Duration(milliseconds: 240),
                           ),
-                        ),
+                        ],
                       ),
-                      crossFadeState: isExpanded
-                          ? CrossFadeState.showSecond
-                          : CrossFadeState.showFirst,
-                      duration: const Duration(milliseconds: 250),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                if (i < _tools.length - 1) _buildWaterHairline(isDark),
+              ],
             );
           }),
       ],
     );
   }
 
-  // 暖心资源区，点击可跳转外部链接
-  Widget _buildResourcesSection(bool isDark) {
+  /// 暖心资源区（开放水面行）
+  Widget _buildResourcesSection(BuildContext context, bool isDark) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle('暖心资源', Icons.menu_book, isDark),
-        const SizedBox(height: 8),
-        ..._resources.map((r) {
-          final title = r['title'] ?? r['name'] ?? '资源';
-          final desc = r['description'] ?? '';
-          final url = r['url'] ?? '';
+        _buildSectionTitle(
+          context,
+          '阅读与支持',
+          Icons.auto_stories_outlined,
+          isDark,
+        ),
+        const SizedBox(height: 10),
+        ...List<Widget>.generate(_resources.length, (int index) {
+          final r = _resources[index];
+          final title = (r['title'] ?? r['name'] ?? '资源').toString();
+          final desc = (r['description'] ?? '').toString();
+          final url = (r['url'] ?? '').toString();
           final resourceId = r['id']?.toString().trim().isNotEmpty == true
               ? r['id'].toString().trim()
-              : 'resource_${title.toString().hashCode.abs()}';
-          return Card(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.1)
-                : Colors.white.withValues(alpha: 0.92),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
+              : 'resource_${title.hashCode.abs()}';
+
+          return Column(
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: url.isNotEmpty
+                      ? () async {
+                          _recordAccessLater(resourceId);
+                          final uri = Uri.tryParse(url);
+                          if (uri != null && await canLaunchUrl(uri)) {
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
+                          }
+                        }
+                      : null,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accent.withValues(
+                              alpha: isDark ? 0.16 : 0.11,
+                            ),
+                            border: Border.all(
+                              color: accent.withValues(
+                                alpha: isDark ? 0.28 : 0.20,
+                              ),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.article_outlined,
+                            color: accent,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: titleColor,
+                                ),
+                              ),
+                              if (desc.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  desc,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.45,
+                                    color: subtitleColor,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (url.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.open_in_new_rounded,
+                            size: 18,
+                            color: subtitleColor,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-                child: const Icon(Icons.article_outlined,
-                    color: AppTheme.primaryColor, size: 22),
               ),
-              title: Text(title,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: isDark
-                          ? AppTheme.darkTextPrimary
-                          : AppTheme.textPrimary)),
-              subtitle: desc.isNotEmpty
-                  ? Text(desc,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13,
-                          color: isDark
-                              ? AppTheme.darkTextSecondary
-                              : AppTheme.textSecondary))
-                  : null,
-              trailing: url.toString().isNotEmpty
-                  ? Icon(Icons.open_in_new,
-                      size: 18,
-                      color: isDark
-                          ? AppTheme.darkTextSecondary
-                          : AppTheme.textSecondary)
-                  : null,
-              onTap: url.toString().isNotEmpty
-                  ? () async {
-                      _recordAccessLater(resourceId);
-                      final uri = Uri.tryParse(url);
-                      if (uri != null && await canLaunchUrl(uri)) {
-                        await launchUrl(uri,
-                            mode: LaunchMode.externalApplication);
-                      }
-                    }
-                  : null,
-            ),
+              if (index < _resources.length - 1) _buildWaterHairline(isDark),
+            ],
           );
         }),
       ],
     );
   }
 
-  // 隐私声明，告知用户访问记录完全匿名
-  Widget _buildPrivacyNote(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.white.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.lock_outline,
-              size: 16,
-              color:
-                  isDark ? AppTheme.darkTextSecondary : AppTheme.textTertiary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '你的访问记录完全匿名，我们不会追踪你的身份',
-              style: TextStyle(
-                fontSize: 12,
-                color:
-                    isDark ? AppTheme.darkTextSecondary : AppTheme.textTertiary,
-              ),
+  Widget _buildPrivacyNote(BuildContext context) {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    return Row(
+      children: [
+        Icon(
+          Icons.lock_outline_rounded,
+          size: 15,
+          color: subtitleColor.withValues(alpha: 0.8),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '访问记录完全匿名，不关联个人身份',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: subtitleColor.withValues(alpha: 0.85),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildSectionTitle(String title, IconData icon, bool isDark) {
+  Widget _buildSectionTitle(
+    BuildContext context,
+    String title,
+    IconData icon,
+    bool isDark,
+  ) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+
+    return Row(
+      children: [
+        Icon(icon, size: 19, color: accent),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: titleColor,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyHint(BuildContext context, String text) {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.9)),
-          const SizedBox(width: 6),
-          Text(title,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: Colors.white.withValues(alpha: 0.95),
-                shadows: [
-                  Shadow(
-                      color: Colors.black.withValues(alpha: 0.3), blurRadius: 4)
-                ],
-              )),
-        ],
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 14,
+          color: subtitleColor,
+        ),
       ),
     );
   }
 
-  Widget _buildEmptyHint(String text, bool isDark) {
-    return Card(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.1)
-          : Colors.white.withValues(alpha: 0.92),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: Text(text,
-              style: TextStyle(
-                  color: isDark
-                      ? AppTheme.darkTextSecondary
-                      : AppTheme.textTertiary)),
+  Widget _buildWaterHairline(bool isDark) {
+    return Container(
+      height: 0.8,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            (isDark ? const Color(0xFFBFDBFE) : AppTheme.primaryColor)
+                .withValues(alpha: isDark ? 0.16 : 0.13),
+            Colors.transparent,
+          ],
         ),
       ),
     );

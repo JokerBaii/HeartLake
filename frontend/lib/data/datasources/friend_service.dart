@@ -3,6 +3,7 @@
 // 前端仅保留当前仍在使用的自动好友/互动联系人能力，不再维护手动申请流。
 
 import 'package:uuid/uuid.dart';
+import '../../utils/chat_media_codec.dart';
 import '../../utils/input_validator.dart';
 import '../../utils/payload_contract.dart';
 import 'base_service.dart';
@@ -165,5 +166,23 @@ class FriendService extends BaseService implements FriendDataSource {
       'data': payload,
       'message': response.message,
     };
+  }
+
+  /// 发送富媒体聊天消息（图片 / 视频 / 语音）
+  Future<Map<String, dynamic>> sendMediaMessage({
+    required String friendId,
+    required ChatMediaType mediaType,
+    required String mediaUrl,
+    String? mediaId,
+    String? fileName,
+    int durationSeconds = 0,
+  }) async {
+    final encoded = ChatMediaCodec.encode(
+      type: mediaType,
+      url: mediaUrl,
+      fileName: fileName,
+      durationSeconds: durationSeconds,
+    );
+    return sendMessage(friendId, encoded, mediaId: mediaId);
   }
 }

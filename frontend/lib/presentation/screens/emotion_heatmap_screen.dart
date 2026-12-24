@@ -1,26 +1,28 @@
 // 情绪热力图页面
 //
-// 展示用户近期情绪分布的热力图可视化。
+// 展示用户近期情绪分布的年度热力图可视化与开放水域情绪洞察。
 
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../utils/app_error.dart';
 import '../../utils/emotion_score.dart';
 import '../../data/datasources/user_service.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/mood_colors.dart';
 import '../../utils/payload_contract.dart';
 import '../../utils/storage_util.dart';
-import '../widgets/emotion_heatmap.dart';
-import '../widgets/emotion_insights_card.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/shimmer_loading.dart';
+import '../widgets/water_background.dart';
 
 /// 情绪热力图页面
 ///
-/// 以 GitHub Contribution 风格的热力图展示用户长期情绪分布，
-/// 配合 AI 生成的情绪洞察卡片。
+/// 以年度贡献网格展示用户长期情绪分布，配合开放水域情绪洞察提示。
 /// 通过 WebSocket 实时监听石头增删事件，自动刷新热力图数据。
 class EmotionHeatmapScreen extends StatefulWidget {
   const EmotionHeatmapScreen({super.key});
@@ -33,7 +35,8 @@ class EmotionHeatmapScreen extends StatefulWidget {
 ///
 /// 使用 [UserService] 获取热力图数据，通过 WebSocket 监听石头增删事件自动刷新。
 /// 本地生成情绪洞察文案（近7天趋势、连续积极天数、高能日分析）。
-class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
+class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen>
+    with SingleTickerProviderStateMixin {
   final UserService _userService = sl<UserService>();
   final WebSocketManager _wsManager = WebSocketManager();
   Map<String, Map<String, dynamic>> _heatmapData = {};
@@ -41,15 +44,37 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
   bool _isLoading = true;
   String? _loadErrorMessage;
   String? _currentUserId;
+  String? _selectedDateKey;
+  late AnimationController _gridAnimController;
   late final void Function(Map<String, dynamic>) _onNewStoneListener;
   late final void Function(Map<String, dynamic>) _onStoneDeletedListener;
   late final void Function(Map<String, dynamic>) _onReconnectedListener;
   Timer? _refreshDebounce;
   int _refreshSeq = 0;
 
+  static const _weekdayLabels = ['一', '二', '三', '四', '五', '六', '日'];
+  static const _monthLabels = [
+    '1月',
+    '2月',
+    '3月',
+    '4月',
+    '5月',
+    '6月',
+    '7月',
+    '8月',
+    '9月',
+    '10月',
+    '11月',
+    '12月',
+  ];
+
   @override
   void initState() {
     super.initState();
+    _gridAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..forward();
     _onNewStoneListener = (payload) {
       if (!_isCurrentUserEvent(payload)) {
         return;
@@ -76,6 +101,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     _wsManager.off('stone_deleted', _onStoneDeletedListener);
     _wsManager.off('reconnected', _onReconnectedListener);
     _refreshDebounce?.cancel();
+    _gridAnimController.dispose();
     super.dispose();
   }
 
@@ -132,6 +158,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
           _isLoading = false;
           _loadErrorMessage = null;
         });
+        _gridAnimController.forward(from: 0);
         return;
       } else {
         final message = result['message']?.toString().trim();
@@ -141,14 +168,15 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
               message == null || message.isEmpty ? '情绪热力图加载失败' : message;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_loadErrorMessage!),
-          ),
+          SnackBar(content: Text(_loadErrorMessage!)),
         );
       }
     } catch (error, stackTrace) {
       reportAppError(
-          error, stackTrace, 'EmotionHeatmapScreen._loadHeatmapData');
+        error,
+        stackTrace,
+        'EmotionHeatmapScreen._loadHeatmapData',
+      );
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -161,9 +189,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     }
 
     if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
     }
   }
 
@@ -174,7 +200,8 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
         continue;
       }
       final dayData = Map<String, dynamic>.from(
-          (entry.value as Map).cast<String, dynamic>());
+        (entry.value as Map).cast<String, dynamic>(),
+      );
       final mood = _normalizeMood(dayData['mood']);
       final score = normalizedDayScore(dayData);
       final rawScore = daySentimentScore(dayData);
@@ -215,8 +242,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     int recentCount = 0;
     for (int i = 0; i < 7; i++) {
       final date = now.subtract(Duration(days: i));
-      final key =
-          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+      final key = _formatDate(date);
       final dayData = data[key];
       if (dayData != null) {
         final score = normalizedDayScore(dayData);
@@ -239,8 +265,7 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     int positiveStreak = 0;
     for (int i = 0; i < 30; i++) {
       final date = now.subtract(Duration(days: i));
-      final key =
-          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+      final key = _formatDate(date);
       final dayData = data[key];
       final score = dayData != null ? normalizedDayScore(dayData) : null;
       if (score != null && score >= 0.6) {
@@ -287,81 +312,627 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     return insights;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF1A1A2E) : Colors.white,
-      appBar: AppBar(
-        title: const Text('情绪热力图'),
-        backgroundColor: isDark ? const Color(0xFF16213E) : Colors.white,
-        foregroundColor: isDark ? Colors.white : AppTheme.textPrimary,
-      ),
-      body: RefreshIndicator(
-        onRefresh: _loadHeatmapData,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_loadErrorMessage != null) _buildLoadWarningCard(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppTheme.skyBlue.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border:
-                    Border.all(color: AppTheme.skyBlue.withValues(alpha: 0.2)),
-              ),
-              child: Text(
-                '热力图聚焦长期波动，日历聚焦单日记录。已拆分展示，便于你分别查看。',
-                style: TextStyle(
-                    fontSize: 13,
-                    color: isDark ? Colors.white70 : AppTheme.textSecondary,
-                    height: 1.5),
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (_isLoading)
-              const SizedBox(
-                height: 220,
-                child: Center(
-                  child: WarmLoadingIndicator(
-                    messages: ['正在汇总情绪热力图...', '计算最近情绪密度...', '生成情绪关怀提示...'],
-                  ),
-                ),
-              )
-            else if (_heatmapData.isEmpty && _loadErrorMessage != null)
-              _buildLoadErrorState()
-            else
-              EmotionHeatmap(data: _heatmapData),
-            const SizedBox(height: 16),
-            if (_insights.isNotEmpty) EmotionInsightsCard(insights: _insights),
-          ],
+  List<DateTime> _generateYearDates() {
+    final today = DateTime.now();
+    final daysBack = 52 * 7 + (today.weekday - 1);
+    final startDate = today.subtract(Duration(days: daysBack));
+
+    final dates = <DateTime>[];
+    var current = startDate;
+    while (!current.isAfter(today)) {
+      dates.add(current);
+      current = current.add(const Duration(days: 1));
+    }
+    return dates;
+  }
+
+  String _formatDate(DateTime date) {
+    final y = date.year.toString();
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  List<_HeatmapMonthLabel> _computeMonthLabels(List<DateTime> dates) {
+    final labels = <_HeatmapMonthLabel>[];
+    int? lastMonth;
+    for (int i = 0; i < dates.length; i++) {
+      final date = dates[i];
+      if (date.month != lastMonth) {
+        labels.add(
+          _HeatmapMonthLabel(
+            label: _monthLabels[date.month - 1],
+            column: i ~/ 7,
+          ),
+        );
+        lastMonth = date.month;
+      }
+    }
+    return labels;
+  }
+
+  Color _accentColor(bool isDark) =>
+      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+  Color _glassFill(bool isDark) => isDark
+      ? const Color(0xFF16253D).withValues(alpha: 0.56)
+      : Colors.white.withValues(alpha: 0.44);
+
+  Color _glassBorder(bool isDark) => isDark
+      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+      : Colors.white.withValues(alpha: 0.72);
+
+  Color _emptyCellColor(bool isDark) => isDark
+      ? const Color(0xFFBFDBFE).withValues(alpha: 0.08)
+      : AppTheme.primaryColor.withValues(alpha: 0.09);
+
+  Color _getCellColor(Map<String, dynamic>? dayData, bool isDark) {
+    final empty = _emptyCellColor(isDark);
+    if (dayData == null) return empty;
+    final score = normalizedDayScore(dayData);
+    final moodType = MoodColors.resolve(
+      dayData['mood'] as String?,
+      daySentimentScore(dayData),
+    );
+    if (moodType == null) return empty;
+    final config = MoodColors.getConfig(moodType);
+    if (score == null) {
+      return config.primary.withValues(alpha: 0.85);
+    }
+    final intensity = score.clamp(0.28, 1.0);
+    return Color.lerp(empty, config.primary, intensity) ?? config.primary;
+  }
+
+  Widget _buildWaterDivider(bool isDark, {double verticalMargin = 20}) {
+    final lineColor = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      height: 1,
+      margin: EdgeInsets.symmetric(vertical: verticalMargin),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.transparent, lineColor, Colors.transparent],
         ),
       ),
     );
   }
 
-  Widget _buildLoadWarningCard() {
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 28;
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '情绪热力图',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新热力图',
+            onPressed: _loadHeatmapData,
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
+          RefreshIndicator(
+            onRefresh: _loadHeatmapData,
+            edgeOffset: topPad,
+            color: accent,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(18, topPad, 18, bottomPad),
+              children: [
+                if (_loadErrorMessage != null) ...[
+                  _buildLoadWarningBanner(isDark),
+                  const SizedBox(height: 14),
+                ],
+                // 开放水域页头说明
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.calendar_month_rounded,
+                        size: 18,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '热力图聚焦长期波动，日历聚焦单日记录。已拆分展示，便于你分别查看。',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: subtitleColor,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (_isLoading)
+                  const SizedBox(
+                    height: 220,
+                    child: Center(
+                      child: WarmLoadingIndicator(
+                        messages: [
+                          '正在汇总情绪热力图...',
+                          '计算最近情绪密度...',
+                          '生成情绪关怀提示...',
+                        ],
+                      ),
+                    ),
+                  )
+                else if (_heatmapData.isEmpty && _loadErrorMessage != null)
+                  _buildLoadErrorState(subtitleColor)
+                else
+                  _buildHeatmapGlassPanel(isDark, titleColor, subtitleColor),
+                if (_insights.isNotEmpty) ...[
+                  _buildWaterDivider(isDark, verticalMargin: 22),
+                  _buildOpenWaterInsights(isDark, titleColor, subtitleColor),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeatmapGlassPanel(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final accent = _accentColor(isDark);
+    final dates = _generateYearDates();
+    final monthLabels = _computeMonthLabels(dates);
+    final totalColumns = (dates.length / 7).ceil();
+    const double cellSize = 12.5;
+    const double cellGap = 3.0;
+    const double weekdayWidth = 22.0;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: _glassBorder(isDark), width: 0.9),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.grid_view_rounded, size: 17, color: accent),
+                  const SizedBox(width: 8),
+                  Text(
+                    '情绪贡献图',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: titleColor,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '过去一年 · 已记录 ${_heatmapData.length} 天',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: subtitleColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // 横向联动滚动（月份标题 + 热力网格同步）
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 左侧固定星期列
+                  Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: SizedBox(
+                      width: weekdayWidth,
+                      child: Column(
+                        children: List.generate(7, (row) {
+                          final showLabel = row == 0 || row == 2 || row == 4;
+                          return SizedBox(
+                            height: cellSize + cellGap,
+                            child: showLabel
+                                ? Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      _weekdayLabels[row],
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        color: subtitleColor,
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                  // 右侧可滚动年度网格
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: SizedBox(
+                        width: totalColumns * (cellSize + cellGap),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              height: 16,
+                              child: Stack(
+                                children: monthLabels.map((ml) {
+                                  return Positioned(
+                                    left: ml.column * (cellSize + cellGap),
+                                    child: Text(
+                                      ml.label,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: subtitleColor,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            AnimatedBuilder(
+                              animation: _gridAnimController,
+                              builder: (context, _) {
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: List.generate(totalColumns, (col) {
+                                    return _buildHeatmapColumn(
+                                      dates: dates,
+                                      col: col,
+                                      cellSize: cellSize,
+                                      cellGap: cellGap,
+                                      totalColumns: totalColumns,
+                                      isDark: isDark,
+                                      accent: accent,
+                                    );
+                                  }),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_selectedDateKey != null) ...[
+                const SizedBox(height: 12),
+                _buildSelectedDayTooltip(isDark, titleColor, subtitleColor),
+              ],
+              const SizedBox(height: 12),
+              _buildLegendRow(isDark, subtitleColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeatmapColumn({
+    required List<DateTime> dates,
+    required int col,
+    required double cellSize,
+    required double cellGap,
+    required int totalColumns,
+    required bool isDark,
+    required Color accent,
+  }) {
+    final animProgress = _gridAnimController.value;
+    final colRatio = totalColumns > 0 ? col / totalColumns : 0.0;
+    final cellOpacity = ((animProgress - colRatio * 0.55) / 0.45).clamp(0.0, 1.0);
+
+    return Column(
+      children: List.generate(7, (row) {
+        final index = col * 7 + row;
+        if (index >= dates.length) {
+          return SizedBox(
+            width: cellSize + cellGap,
+            height: cellSize + cellGap,
+          );
+        }
+
+        final dateKey = _formatDate(dates[index]);
+        final dayData = _heatmapData[dateKey];
+        final cellColor = _getCellColor(dayData, isDark);
+        final isSelected = _selectedDateKey == dateKey;
+
+        return GestureDetector(
+          onTap: () {
+            HapticFeedback.lightImpact();
+            setState(() => _selectedDateKey = dateKey);
+          },
+          child: SizedBox(
+            width: cellSize + cellGap,
+            height: cellSize + cellGap,
+            child: Padding(
+              padding: EdgeInsets.all(cellGap / 2),
+              child: Opacity(
+                opacity: cellOpacity,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  decoration: BoxDecoration(
+                    color: cellColor,
+                    borderRadius: BorderRadius.circular(3),
+                    border: isSelected
+                        ? Border.all(color: accent, width: 1.4)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildSelectedDayTooltip(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final dateKey = _selectedDateKey!;
+    final dayData = _heatmapData[dateKey];
+    if (dayData == null) {
+      return Text(
+        '$dateKey · 暂无情绪记录',
+        style: TextStyle(fontSize: 12, color: subtitleColor),
+      );
+    }
+
+    final score = normalizedDayScore(dayData);
+    final moodType = MoodColors.resolve(
+      dayData['mood'] as String?,
+      daySentimentScore(dayData),
+    );
+    if (moodType == null) {
+      return Text(
+        '$dateKey · 记录不完整',
+        style: TextStyle(fontSize: 12, color: subtitleColor),
+      );
+    }
+    final config = MoodColors.getConfig(moodType);
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+    final moodAccent = config.adaptiveAccentColor(brightness);
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF6EB),
+        color: config.primary.withValues(alpha: isDark ? 0.18 : 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: config.primary.withValues(alpha: isDark ? 0.34 : 0.25),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(config.icon, size: 16, color: moodAccent),
+          const SizedBox(width: 8),
+          Text(
+            dateKey,
+            style: TextStyle(fontSize: 12, color: subtitleColor),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            config.name,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: titleColor,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            score != null ? '${(score * 100).toInt()}%' : '未提供指数',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: moodAccent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendRow(bool isDark, Color subtitleColor) {
+    final accent = _accentColor(isDark);
+    final legendItems = <(String, Color)>[
+      ('开心', MoodColors.getConfig(MoodType.happy).primary),
+      ('平静', MoodColors.getConfig(MoodType.calm).primary),
+      ('悲伤', MoodColors.getConfig(MoodType.sad).primary),
+      ('愤怒', MoodColors.getConfig(MoodType.angry).primary),
+      ('无记录', _emptyCellColor(isDark)),
+    ];
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('浅', style: TextStyle(fontSize: 10.5, color: subtitleColor)),
+            const SizedBox(width: 4),
+            ...List.generate(5, (i) {
+              final alpha = 0.18 + (i * 0.20);
+              return Container(
+                width: 11,
+                height: 11,
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: alpha),
+                  borderRadius: BorderRadius.circular(2.5),
+                ),
+              );
+            }),
+            const SizedBox(width: 4),
+            Text('深', style: TextStyle(fontSize: 10.5, color: subtitleColor)),
+          ],
+        ),
+        ...legendItems.map(
+          (item) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: item.$2,
+                  borderRadius: BorderRadius.circular(2.5),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                item.$1,
+                style: TextStyle(fontSize: 10.5, color: subtitleColor),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 开放水域情绪关怀提示（无卡片）
+  Widget _buildOpenWaterInsights(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final accent = _accentColor(isDark);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.auto_awesome_rounded, size: 17, color: accent),
+            const SizedBox(width: 8),
+            Text(
+              '情绪关怀提示',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: titleColor,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '湖神分析',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: accent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ..._insights.asMap().entries.map((entry) {
+          final index = entry.key;
+          final text = entry.value;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Icon(
+                        Icons.water_drop_rounded,
+                        size: 14,
+                        color: accent.withValues(alpha: 0.85),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: titleColor.withValues(alpha: 0.90),
+                          height: 1.55,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (index < _insights.length - 1)
+                _buildWaterDivider(isDark, verticalMargin: 4),
+            ],
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildLoadWarningBanner(bool isDark) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: AppTheme.warningColor.withValues(alpha: isDark ? 0.16 : 0.10),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE7C79A)),
+        border: Border.all(
+          color: AppTheme.warningColor.withValues(alpha: isDark ? 0.34 : 0.26),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.warning_amber_rounded, color: Color(0xFFB7791F)),
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: AppTheme.warningColor,
+            size: 19,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               _loadErrorMessage!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Color(0xFF7C5A1D),
-                height: 1.5,
+                color: titleColor,
+                height: 1.45,
               ),
             ),
           ),
@@ -374,27 +945,23 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
     );
   }
 
-  Widget _buildLoadErrorState() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
+  Widget _buildLoadErrorState(Color subtitleColor) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
       child: Column(
         children: [
           const Icon(
-            Icons.insights_outlined,
+            Icons.insights_rounded,
             color: AppTheme.errorColor,
             size: 40,
           ),
           const SizedBox(height: 12),
           Text(
             _loadErrorMessage ?? '情绪热力图加载失败',
-            style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+            style: TextStyle(fontSize: 14, color: subtitleColor),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           FilledButton(
             onPressed: _loadHeatmapData,
             child: const Text('重新加载'),
@@ -403,4 +970,14 @@ class _EmotionHeatmapScreenState extends State<EmotionHeatmapScreen> {
       ),
     );
   }
+}
+
+class _HeatmapMonthLabel {
+  final String label;
+  final int column;
+
+  const _HeatmapMonthLabel({
+    required this.label,
+    required this.column,
+  });
 }

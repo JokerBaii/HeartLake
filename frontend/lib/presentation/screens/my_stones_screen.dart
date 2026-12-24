@@ -7,7 +7,9 @@
 import 'package:flutter/material.dart';
 import '../../utils/app_error.dart';
 import '../../domain/entities/stone.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/stone_card/stone_card.dart';
+import '../widgets/water_background.dart';
 import '../../data/datasources/stone_service.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
@@ -186,95 +188,170 @@ class _MyStonesScreenState extends State<MyStonesScreen> {
     }
   }
 
+  Widget _buildEmptyState(
+    BuildContext context, {
+    required bool isDark,
+    required double topPadding,
+    required double bottomPadding,
+  }) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(24, topPadding, 24, bottomPadding),
+      children: [
+        SizedBox(
+          height: MediaQuery.of(context).size.height * 0.62,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: glassFill,
+                    border: Border.all(color: glassBorder, width: 1),
+                  ),
+                  child: Icon(
+                    Icons.water_drop_rounded,
+                    size: 32,
+                    color: accent.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '尚未投出石头',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '去湖畔放下你的第一颗心石吧',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: subtitleColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final mediaPadding = MediaQuery.of(context).padding;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
+    final bottomClearance = mediaPadding.bottom + 24;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('我的石头'),
-        centerTitle: true,
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '我的石头',
+        showBack: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新',
             onPressed: _loadMyStones,
           ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              isDark ? AppTheme.nightDeep : const Color(0xFFF5F0FF),
-              isDark ? AppTheme.nightSurface : const Color(0xFFE8F4FD)
-            ],
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
           ),
-        ),
-        child: RefreshIndicator(
-          onRefresh: _loadMyStones,
-          child: _isLoading
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 16),
-                  Text('正在寻找你的石头...',
-                      style: TextStyle(
-                          color: isDark
-                              ? AppTheme.darkTextSecondary
-                              : Colors.grey[600]))
-                ]))
-              : _myStones.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.7,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.water_drop_outlined,
-                                  size: 80,
-                                  color: isDark
-                                      ? Colors.white24
-                                      : Colors.grey[300],
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  '还没有投出石头，来投下你的第一颗吧',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: isDark
-                                        ? AppTheme.darkTextSecondary
-                                        : Colors.grey[600],
-                                  ),
-                                ),
-                              ],
+          RefreshIndicator(
+            onRefresh: _loadMyStones,
+            edgeOffset: mediaPadding.top + kLakeTopDockHeight,
+            color: accent,
+            backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
+            child: _isLoading && _myStones.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: topClearance * 0.5),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: accent,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '正在打捞你的石头...',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: subtitleColor,
                             ),
                           ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _myStones.isEmpty
+                    ? _buildEmptyState(
+                        context,
+                        isDark: isDark,
+                        topPadding: topClearance,
+                        bottomPadding: bottomClearance,
+                      )
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          topClearance,
+                          16,
+                          bottomClearance,
                         ),
-                      ],
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _myStones.length,
-                      itemBuilder: (context, index) {
-                        final stone = _myStones[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: StoneCard(
+                        itemCount: _myStones.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                              child: Text(
+                                '共 ${_myStones.length} 颗心石',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: subtitleColor,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            );
+                          }
+                          final stone = _myStones[index - 1];
+                          return StoneCard(
                             stone: stone,
                             onDeleted: () {
                               setState(() {
                                 _removeStoneById(stone.stoneId);
                               });
                             },
-                          ),
-                        );
-                      },
-                    ),
-        ),
+                          );
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }

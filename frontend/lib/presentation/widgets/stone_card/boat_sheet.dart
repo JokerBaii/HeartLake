@@ -103,7 +103,7 @@ class _BoatSheetState extends State<BoatSheet> {
         onSent();
         if (!mounted) return;
         boatController.clear();
-        _message('纸船已成功漂出~ ⛵', AppTheme.successColor);
+        _message('纸船已成功漂出~', AppTheme.successColor);
         await _load();
       } else if (mounted) {
         _message(
@@ -127,50 +127,92 @@ class _BoatSheetState extends State<BoatSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    final accent = widget.moodConfig.adaptiveAccentColor(brightness);
+
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(color: AppTheme.adaptiveBorderColor(context)),
+        ),
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
             Row(
               children: [
-                const Icon(Icons.sailing_outlined, color: AppTheme.borderCyan),
-                const SizedBox(width: 8),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: widget.moodConfig.adaptiveTintColor(brightness),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(Icons.sailing_outlined, color: accent, size: 18),
+                ),
+                const SizedBox(width: 10),
                 Text(
                   '放一只纸船',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface,
                       ),
                 ),
+                const Spacer(),
+                if (!loading && boats.isNotEmpty)
+                  Text(
+                    '${boats.length} 条回应',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             if (loading)
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(child: CircularProgressIndicator()),
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
               )
             else if (errorMessage != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
                   errorMessage!,
-                  style: const TextStyle(color: AppTheme.errorColor),
+                  style: TextStyle(color: colorScheme.error),
                 ),
               )
             else if (boats.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('还没有纸船，做第一个回应的人吧～'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  '还没有纸船，做第一个温柔回应的人吧～',
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 13.5,
+                  ),
+                ),
               )
             else
               ConstrainedBox(
@@ -178,7 +220,7 @@ class _BoatSheetState extends State<BoatSheet> {
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: boats.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (_, index) => _BoatTile(
                     boat: boats[index],
                     moodConfig: widget.moodConfig,
@@ -194,42 +236,40 @@ class _BoatSheetState extends State<BoatSheet> {
               decoration: InputDecoration(
                 hintText: '写下你想对TA说的话...',
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppTheme.borderCyan,
-                    width: 2,
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: colorScheme.primary,
+                    width: 1.6,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
+              child: FilledButton(
                 onPressed: sendingBoat ? null : _send,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.borderCyan,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
                 child: sendingBoat
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white,
+                            colorScheme.onPrimary,
                           ),
                         ),
                       )
-                    : const Text('放出纸船', style: TextStyle(fontSize: 16)),
+                    : const Text('放出纸船', style: TextStyle(fontSize: 15)),
               ),
             ),
           ],
@@ -247,6 +287,9 @@ class _BoatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    final accent = moodConfig.adaptiveAccentColor(brightness);
     final author = boat['author'] ?? {};
     final isTemp = boat['_isTemp'] == true;
     final isAiReply = boat['is_ai_reply'] == true;
@@ -254,51 +297,32 @@ class _BoatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        color: colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: moodConfig.primary.withValues(alpha: 0.3),
-          width: 1.5,
+          color: moodConfig.primary.withValues(alpha: 0.22),
+          width: 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: moodConfig.primary.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(1),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [
-                      moodConfig.primary.withValues(alpha: 0.6),
-                      moodConfig.rippleColor.withValues(alpha: 0.4),
-                    ],
-                  ),
-                ),
-                child: CircleAvatar(
-                  radius: 10,
-                  backgroundColor: Colors.white,
-                  child: Icon(
-                    isTemp
-                        ? Icons.hourglass_empty
-                        : isAiReply
-                            ? Icons.auto_awesome
-                            : Icons.person,
-                    size: 10,
-                    color: moodConfig.primary,
-                  ),
+              CircleAvatar(
+                radius: 11,
+                backgroundColor: moodConfig.adaptiveTintColor(brightness),
+                child: Icon(
+                  isTemp
+                      ? Icons.hourglass_empty
+                      : isAiReply
+                          ? Icons.auto_awesome
+                          : Icons.person_outline,
+                  size: 12,
+                  color: accent,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 7),
               Text(
                 isAiReply
                     ? '湖神'
@@ -306,8 +330,8 @@ class _BoatTile extends StatelessWidget {
                         boat['sender_name']?.toString() ??
                         '匿名旅人',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: moodConfig.textColor,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
                   fontSize: 13,
                 ),
               ),
@@ -315,16 +339,20 @@ class _BoatTile extends StatelessWidget {
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
+                    horizontal: 6,
+                    vertical: 1.5,
                   ),
                   decoration: BoxDecoration(
-                    color: moodConfig.primary.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(6),
+                    color: moodConfig.adaptiveTintColor(brightness),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     'AI回复',
-                    style: TextStyle(fontSize: 9, color: moodConfig.primary),
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: accent,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -332,48 +360,28 @@ class _BoatTile extends StatelessWidget {
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
+                    horizontal: 6,
+                    vertical: 1.5,
                   ),
                   decoration: BoxDecoration(
-                    color: moodConfig.primary.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(6),
+                    color: moodConfig.adaptiveTintColor(brightness),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '发送中...',
-                    style: TextStyle(fontSize: 9, color: moodConfig.primary),
+                    style: TextStyle(fontSize: 10, color: accent),
                   ),
                 ),
               ],
             ],
           ),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: moodConfig.primary.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.format_quote,
-                  size: 12,
-                  color: moodConfig.primary.withValues(alpha: 0.4),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    boat['content']?.toString() ?? '',
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
-                      height: 1.4,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
+          Text(
+            boat['content']?.toString() ?? '',
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              height: 1.5,
+              fontSize: 13.5,
             ),
           ),
         ],

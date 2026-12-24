@@ -1,16 +1,24 @@
+// 灯火守护页面（原 VIP）
+//
+// 澄澈湖蓝开放水域画布 + 克制灯火金点缀，展示灯火状态、权益清单与点亮说明。
+
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../../utils/app_error.dart';
 import '../../data/datasources/vip_service.dart';
 import '../../di/service_locator.dart';
 import '../../utils/app_theme.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 
 /// 灯火计划页面（原 VIP）
 ///
 /// 展示灯火计划的权益介绍和订阅状态：
-/// - 当前订阅等级与到期时间
-/// - 各等级权益对比
-/// - 订阅/续费操作
+/// - 当前点亮状态与剩余时长
+/// - 灯火权益明细
+/// - 自动点亮机制说明
 class VIPScreen extends StatefulWidget {
   const VIPScreen({super.key});
 
@@ -21,9 +29,6 @@ class VIPScreen extends StatefulWidget {
 class _VIPScreenState extends State<VIPScreen>
     with SingleTickerProviderStateMixin {
   final _vipService = sl<VIPService>();
-
-  static const Color _warmAccent = Color(0xFFEBC883);
-  static const Color _darkPanelBase = Color(0xFF1A3042);
 
   bool _isLoading = true;
   bool _hasConfirmedStatus = false;
@@ -39,35 +44,22 @@ class _VIPScreenState extends State<VIPScreen>
 
   bool get _isPermanentLight => _isLightActive && _daysLeft <= 0;
 
-  Color get _panelBase =>
-      _isLightActive ? const Color(0xFFFFF3DD) : _darkPanelBase;
-
-  Color get _screenBackground =>
-      _isLightActive ? const Color(0xFFFFF8EA) : AppTheme.nightDeep;
-
-  Color get _primaryText =>
-      _isLightActive ? const Color(0xFF5E3D12) : Colors.white;
-
-  Color get _secondaryText => _isLightActive
-      ? const Color(0xFF8A6A38)
-      : Colors.white.withValues(alpha: 0.74);
-
   static final Map<String, IconData> _iconMap = {
-    'water_drop': Icons.water_drop,
-    'psychology': Icons.psychology,
-    'local_fire_department': Icons.local_fire_department,
-    'people': Icons.people,
-    'auto_awesome': Icons.auto_awesome,
-    'favorite': Icons.favorite,
-    'star': Icons.star,
-    'shield': Icons.shield,
-    'spa': Icons.spa,
-    'lightbulb': Icons.lightbulb,
-    'emoji_emotions': Icons.emoji_emotions,
-    'health_and_safety': Icons.health_and_safety,
-    'volunteer_activism': Icons.volunteer_activism,
-    'diversity_3': Icons.diversity_3,
-    'self_improvement': Icons.self_improvement,
+    'water_drop': Icons.water_drop_rounded,
+    'psychology': Icons.psychology_outlined,
+    'local_fire_department': Icons.local_fire_department_rounded,
+    'people': Icons.people_outline_rounded,
+    'auto_awesome': Icons.auto_awesome_rounded,
+    'favorite': Icons.favorite_outline_rounded,
+    'star': Icons.workspace_premium_rounded,
+    'shield': Icons.shield_outlined,
+    'spa': Icons.spa_outlined,
+    'lightbulb': Icons.lightbulb_outline_rounded,
+    'emoji_emotions': Icons.auto_awesome_outlined,
+    'health_and_safety': Icons.health_and_safety_outlined,
+    'volunteer_activism': Icons.volunteer_activism_outlined,
+    'diversity_3': Icons.diversity_3_rounded,
+    'self_improvement': Icons.self_improvement_rounded,
   };
 
   @override
@@ -75,7 +67,7 @@ class _VIPScreenState extends State<VIPScreen>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1800),
+      duration: const Duration(milliseconds: 2400),
     )..repeat(reverse: true);
     _loadLightData();
     _loadPrivileges();
@@ -113,10 +105,10 @@ class _VIPScreenState extends State<VIPScreen>
         ? Color(colorValue)
         : colorValue is num
             ? Color(colorValue.toInt())
-            : _warmAccent;
+            : AppTheme.vipGold;
 
     return _PrivilegeItem(
-      _iconMap[iconName] ?? Icons.star,
+      _iconMap[iconName] ?? Icons.workspace_premium_rounded,
       title,
       desc,
       resolvedColor,
@@ -215,80 +207,141 @@ class _VIPScreenState extends State<VIPScreen>
     await Future.wait([_loadLightData(), _loadPrivileges()]);
   }
 
+  Color _accentColor(bool isDark) =>
+      isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+  Color _glassFill(bool isDark) => isDark
+      ? const Color(0xFF16253D).withValues(alpha: 0.56)
+      : Colors.white.withValues(alpha: 0.44);
+
+  Color _glassBorder(bool isDark) => isDark
+      ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+      : Colors.white.withValues(alpha: 0.72);
+
+  Widget _buildWaterDivider(bool isDark, {double verticalMargin = 20}) {
+    final lineColor = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      height: 1,
+      margin: EdgeInsets.symmetric(vertical: verticalMargin),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.transparent, lineColor, Colors.transparent],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalHairline(bool isDark) {
+    final color = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : AppTheme.primaryColor.withValues(alpha: 0.14);
+    return Container(
+      width: 1,
+      height: 36,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, color, Colors.transparent],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 12;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 32;
+    final accent = _accentColor(isDark);
+
     return Scaffold(
-      backgroundColor: _screenBackground,
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '灯火守护',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新灯火状态',
+            onPressed: _refreshAll,
+          ),
+        ],
+      ),
       body: Stack(
         children: [
-          _buildBackground(),
-          SafeArea(
-            child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppTheme.vipGold),
-                  )
-                : !_hasConfirmedStatus
-                    ? _buildStatusFailureState()
-                    : RefreshIndicator(
-                        onRefresh: _refreshAll,
-                        color: AppTheme.vipGoldDark,
-                        backgroundColor: _isLightActive
-                            ? const Color(0xFFFFF7E5)
-                            : const Color(0xFF102131),
-                        child: ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-                          children: [
-                            _buildTopBar(),
-                            if (_statusErrorMessage != null) ...[
-                              const SizedBox(height: 8),
-                              _buildMessageBanner(
-                                icon: Icons.error_outline,
-                                color: Colors.orangeAccent,
-                                message: _statusErrorMessage!,
-                                onRetry: _loadLightData,
-                              ),
-                            ],
-                            if (_isLightActive) ...[
-                              const SizedBox(height: 6),
-                              _buildLitBanner(),
-                            ],
-                            const SizedBox(height: 14),
-                            _buildHeroCard(),
-                            const SizedBox(height: 16),
-                            _buildSummaryRow(),
-                            const SizedBox(height: 20),
-                            _buildPrivilegesSection(),
-                            const SizedBox(height: 20),
-                            _buildGuideSection(),
-                          ],
-                        ),
-                      ),
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
           ),
+          if (_isLoading)
+            Center(
+              child: CircularProgressIndicator(
+                color: _isLightActive ? AppTheme.vipGold : accent,
+                strokeWidth: 2.2,
+              ),
+            )
+          else if (!_hasConfirmedStatus)
+            _buildStatusFailureState(topPad, bottomPad)
+          else
+            RefreshIndicator(
+              onRefresh: _refreshAll,
+              edgeOffset: topPad,
+              color: _isLightActive ? AppTheme.vipGold : accent,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(20, topPad, 20, bottomPad),
+                children: [
+                  if (_statusErrorMessage != null) ...[
+                    _buildMessageBanner(
+                      isDark: isDark,
+                      icon: Icons.error_outline_rounded,
+                      color: AppTheme.warningColor,
+                      message: _statusErrorMessage!,
+                      onRetry: _loadLightData,
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  _buildOpenWaterHero(isDark),
+                  const SizedBox(height: 20),
+                  _buildStatusGlassStrip(isDark),
+                  _buildWaterDivider(isDark, verticalMargin: 22),
+                  _buildPrivilegesSection(isDark),
+                  _buildWaterDivider(isDark, verticalMargin: 22),
+                  _buildGuideSection(isDark),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildStatusFailureState() {
+  Widget _buildStatusFailureState(double topPad, double bottomPad) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: EdgeInsets.fromLTRB(28, topPad, 28, bottomPad),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const Icon(
+              Icons.workspace_premium_rounded,
+              color: AppTheme.vipGold,
+              size: 38,
+            ),
+            const SizedBox(height: 12),
             Text(
               _statusErrorMessage ?? '加载灯火状态失败',
               textAlign: TextAlign.center,
-              style: TextStyle(color: _primaryText, fontSize: 15),
+              style: TextStyle(color: titleColor, fontSize: 14.5),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             FilledButton(
               onPressed: _refreshAll,
-              style: FilledButton.styleFrom(
-                backgroundColor: _warmAccent,
-                foregroundColor: const Color(0xFF5E3D12),
-              ),
               child: const Text('重试'),
             ),
           ],
@@ -297,342 +350,185 @@ class _VIPScreenState extends State<VIPScreen>
     );
   }
 
-  Widget _buildBackground() {
-    final backgroundColors = _isLightActive
-        ? const [Color(0xFFFFF5CB), Color(0xFFFFE8B0), Color(0xFFE2F5FF)]
-        : const [Color(0xFF142F43), Color(0xFF1B3D56), Color(0xFF172D40)];
+  /// 开放水域主视觉：克制灯火金点缀，无厚重金色盒子、无同心描边环
+  Widget _buildOpenWaterHero(bool isDark) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final statusAccent = _isLightActive ? AppTheme.vipGold : accent;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: backgroundColors,
-        ),
-      ),
-      child: Stack(
-        children: [
-          if (_isLightActive)
-            Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _animController,
-                builder: (context, child) {
-                  final aura = 0.16 + (_animController.value * 0.16);
-                  return IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0, -0.8),
-                          radius: 1.15,
-                          colors: [
-                            const Color(0xFFFFF2C9).withValues(alpha: aura),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          Positioned(
-            top: -120,
-            right: -80,
-            child: _glowCircle(
-              300,
-              _isLightActive
-                  ? const Color(0x90FFE2A8)
-                  : const Color(0x2CE8BC72),
-            ),
-          ),
-          Positioned(
-            top: 220,
-            left: -90,
-            child: _glowCircle(
-              240,
-              _isLightActive
-                  ? const Color(0x75BDEBFF)
-                  : const Color(0x3043B4E8),
-            ),
-          ),
-          if (_isLightActive)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.18),
-                        Colors.transparent,
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _glowCircle(double size, Color color) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color,
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.65),
-              blurRadius: 56,
-              spreadRadius: 12,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopBar() {
-    return Row(
-      children: [
-        IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: _isLightActive ? const Color(0xFF7A5A26) : Colors.white,
-          ),
-        ),
-        Expanded(
-          child: Text(
-            '灯火守护',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _primaryText,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: _refreshAll,
-          icon: Icon(
-            Icons.refresh_rounded,
-            color: _isLightActive ? const Color(0xFF8A6A38) : Colors.white70,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLitBanner() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFFFFF1C7).withValues(alpha: 0.96),
-            const Color(0xFFEAF7FF).withValues(alpha: 0.9),
-          ],
-        ),
-        border: Border.all(color: const Color(0xFFE8C47A)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66FFD98E),
-            blurRadius: 20,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.wb_incandescent_rounded,
-              color: Color(0xFFD39A2C), size: 18),
-          SizedBox(width: 8),
-          Text(
-            '灯已点亮，正在为你持续照明',
-            style: TextStyle(
-              color: Color(0xFF6B4917),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroCard() {
     return AnimatedBuilder(
       animation: _animController,
       builder: (context, _) {
-        final glow = _isLightActive
-            ? 0.22 + (_animController.value * 0.22)
-            : 0.08 + (_animController.value * 0.1);
-        final pulse = 0.92 + (_animController.value * 0.12);
-        final cardColors = _isLightActive
-            ? const [Color(0xFFFFFCE8), Color(0xFFFFE8AF), Color(0xFFFFD37C)]
-            : const [Color(0xFF1C2E42), Color(0xFF2A3E54), Color(0xFF364E67)];
+        final glowAlpha = _isLightActive
+            ? (isDark ? 0.24 : 0.20) + (_animController.value * 0.10)
+            : (isDark ? 0.18 : 0.14) + (_animController.value * 0.06);
 
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: cardColors,
-            ),
-            border: Border.all(
-              color: _isLightActive
-                  ? const Color(0xFFE7C072)
-                  : Colors.white.withValues(alpha: 0.14),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: _isLightActive
-                    ? const Color(0x55E7B85E)
-                    : Colors.black.withValues(alpha: 0.2),
-                offset: const Offset(0, 10),
-                blurRadius: _isLightActive ? 24 : 18,
+        return Column(
+          children: [
+            const SizedBox(height: 6),
+            Container(
+              width: 86,
+              height: 86,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    statusAccent.withValues(alpha: glowAlpha),
+                    statusAccent.withValues(alpha: 0.02),
+                  ],
+                ),
               ),
-              if (_isLightActive)
-                BoxShadow(
-                  color: const Color(0x88FFD98B).withValues(alpha: glow),
-                  blurRadius: 48,
-                  spreadRadius: 6,
+              child: Icon(
+                _isLightActive
+                    ? Icons.workspace_premium_rounded
+                    : Icons.lightbulb_outline_rounded,
+                size: 42,
+                color: statusAccent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            // 状态胶囊
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusAccent.withValues(alpha: isDark ? 0.18 : 0.12),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: statusAccent.withValues(alpha: isDark ? 0.36 : 0.28),
+                  width: 0.85,
                 ),
-              if (_isLightActive)
-                BoxShadow(
-                  color: const Color(0x8894D7FF).withValues(alpha: glow * 0.62),
-                  blurRadius: 24,
-                  spreadRadius: 1,
-                ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _statusPill(
-                    _isLightActive ? '点亮中' : '待点亮',
+                  Icon(
                     _isLightActive
-                        ? Icons.flash_on_rounded
-                        : Icons.dark_mode_rounded,
+                        ? Icons.wb_incandescent_rounded
+                        : Icons.nights_stay_outlined,
+                    size: 14,
+                    color: statusAccent,
                   ),
-                  const Spacer(),
-                  Transform.scale(
-                    scale: pulse,
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _isLightActive
-                            ? const Color(0xFFFFF6DE)
-                            : Colors.white.withValues(alpha: 0.14),
-                        border: Border.all(
-                          color: _isLightActive
-                              ? const Color(0xFFE6BF72)
-                              : Colors.white.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Icon(
-                        _isLightActive
-                            ? Icons.lightbulb_rounded
-                            : Icons.lightbulb_outline_rounded,
-                        color: _isLightActive
-                            ? const Color(0xFFE0A73D)
-                            : Colors.white,
-                        size: 38,
-                      ),
+                  const SizedBox(width: 5),
+                  Text(
+                    _isLightActive ? '灯火点亮中 · 持续照明' : '灯火待点亮',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: statusAccent,
+                      letterSpacing: 0.4,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Text(
-                _isLightActive ? '灯已点亮' : '灯未点亮',
-                style: TextStyle(
-                  color: _primaryText,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _isLightActive ? '灯已点亮' : '灯未点亮',
+              style: TextStyle(
+                color: titleColor,
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                height: 1.15,
               ),
-              const SizedBox(height: 8),
-              Text(
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
                 _isLightActive
                     ? '你当前处于灯火守护中，可直接使用完整守护权益。'
                     : '当系统检测到你需要关怀时，会自动点亮灯火并开放权益。',
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _secondaryText,
-                  fontSize: 13,
-                  height: 1.45,
+                  color: subtitleColor,
+                  fontSize: 13.5,
+                  height: 1.5,
                 ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _heroMetric(
-                      icon: Icons.schedule_rounded,
-                      label: '剩余时长',
-                      value:
-                          _isLightActive ? (_isPermanentLight ? '长期点亮' : '$_daysLeft 天') : '-',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _heroMetric(
-                      icon: Icons.verified_rounded,
-                      label: '权益状态',
-                      value: _isLightActive ? '已解锁' : '未解锁',
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );
   }
 
-  Widget _statusPill(String text, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        color: _isLightActive
-            ? const Color(0x33FFFFFF)
-            : Colors.black.withValues(alpha: 0.2),
-        border: Border.all(
-          color: _isLightActive
-              ? const Color(0xFFE5BF74)
-              : Colors.white.withValues(alpha: 0.24),
+  /// 单行柔和玻璃指标条（替代多张状态卡）
+  Widget _buildStatusGlassStrip(bool isDark) {
+    final accent = _accentColor(isDark);
+    final highlightColor = _isLightActive ? AppTheme.vipGold : accent;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          decoration: BoxDecoration(
+            color: _glassFill(isDark),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: _isLightActive
+                  ? AppTheme.vipGold.withValues(alpha: isDark ? 0.28 : 0.34)
+                  : _glassBorder(isDark),
+              width: 0.9,
+            ),
+          ),
+          child: Row(
+            children: [
+              _buildMetricColumn(
+                label: '守护状态',
+                value: _isLightActive ? '守护中' : '未激活',
+                valueColor: highlightColor,
+              ),
+              _buildVerticalHairline(isDark),
+              _buildMetricColumn(
+                label: '剩余时长',
+                value: _isLightActive
+                    ? (_isPermanentLight ? '长期点亮' : '$_daysLeft 天')
+                    : '—',
+                valueColor: AppTheme.adaptiveTitleColor(context),
+              ),
+              _buildVerticalHairline(isDark),
+              _buildMetricColumn(
+                label: '权益状态',
+                value: _isLightActive ? '已解锁' : '待解锁',
+                valueColor: highlightColor,
+              ),
+            ],
+          ),
         ),
       ),
-      child: Row(
+    );
+  }
+
+  Widget _buildMetricColumn({
+    required String label,
+    required String value,
+    required Color valueColor,
+  }) {
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    return Expanded(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: Colors.white),
-          const SizedBox(width: 4),
           Text(
-            text,
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: _isLightActive ? const Color(0xFF6D4A18) : Colors.white,
-              fontSize: 11,
+              color: valueColor,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: subtitleColor,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -640,56 +536,152 @@ class _VIPScreenState extends State<VIPScreen>
     );
   }
 
-  Widget _heroMetric({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        color: _isLightActive
-            ? const Color(0x73FFFFFF)
-            : Colors.black.withValues(alpha: 0.14),
-        border: Border.all(
-          color: _isLightActive
-              ? const Color(0xFFE6C273)
-              : Colors.white.withValues(alpha: 0.2),
+  /// 灯火权益开放水域列表（无重卡片嵌套）
+  Widget _buildPrivilegesSection(bool isDark) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final sectionIconColor = _isLightActive ? AppTheme.vipGold : accent;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.auto_awesome_rounded,
+              size: 18,
+              color: sectionIconColor,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '灯火权益',
+              style: TextStyle(
+                color: titleColor,
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              _isLightActive ? '全部可用' : '点亮后自动解锁',
+              style: TextStyle(
+                color: _isLightActive ? AppTheme.vipGold : subtitleColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            size: 16,
-            color: _isLightActive ? const Color(0xFF8F6A2A) : Colors.white,
+        const SizedBox(height: 12),
+        if (_privilegesErrorMessage != null) ...[
+          _buildMessageBanner(
+            isDark: isDark,
+            icon: Icons.warning_amber_rounded,
+            color: AppTheme.warningColor,
+            message: _privilegesErrorMessage!,
+            onRetry: _loadPrivileges,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(height: 12),
+        ],
+        if (_privilegesLoading)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: CircularProgressIndicator(
+                color: sectionIconColor,
+                strokeWidth: 2,
+              ),
+            ),
+          )
+        else if (_privileges.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: Text(
+                '当前没有可展示的灯火权益配置',
+                style: TextStyle(
+                  color: subtitleColor,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          )
+        else
+          ..._privileges.asMap().entries.map((entry) {
+            final index = entry.key;
+            final item = entry.value;
+            return Column(
+              children: [
+                _buildPrivilegeRow(item, isDark, titleColor, subtitleColor),
+                if (index < _privileges.length - 1)
+                  _buildWaterDivider(isDark, verticalMargin: 4),
+              ],
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildPrivilegeRow(
+    _PrivilegeItem item,
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final accent = _accentColor(isDark);
+    final iconColor = _isLightActive ? AppTheme.vipGold : accent;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: isDark ? 0.16 : 0.11),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(item.icon, size: 19, color: iconColor),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label,
+                  item.title,
                   style: TextStyle(
-                    color: _isLightActive
-                        ? const Color(0xFF8D6A33)
-                        : Colors.white.withValues(alpha: 0.84),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: _primaryText,
-                    fontSize: 13,
+                    color: titleColor,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                const SizedBox(height: 3),
+                Text(
+                  item.desc,
+                  style: TextStyle(
+                    color: subtitleColor,
+                    fontSize: 12.5,
+                    height: 1.45,
+                  ),
+                ),
               ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Icon(
+              _isLightActive
+                  ? Icons.check_circle_rounded
+                  : Icons.lock_outline_rounded,
+              size: 18,
+              color: _isLightActive
+                  ? AppTheme.vipGold
+                  : subtitleColor.withValues(alpha: 0.65),
             ),
           ),
         ],
@@ -697,306 +689,163 @@ class _VIPScreenState extends State<VIPScreen>
     );
   }
 
-  Widget _buildSummaryRow() {
-    return Row(
+  /// 点亮机制说明（开放水域步骤排版）
+  Widget _buildGuideSection(bool isDark) {
+    final accent = _accentColor(isDark);
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final stepAccent = _isLightActive ? AppTheme.vipGold : accent;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: _summaryCard(
-            '状态',
-            _isLightActive ? '守护中' : '未激活',
-            Icons.favorite_rounded,
-            _isLightActive ? _warmAccent : const Color(0xFF9AA7B4),
+        Row(
+          children: [
+            Icon(
+              Icons.tips_and_updates_outlined,
+              color: stepAccent,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '点亮机制说明',
+              style: TextStyle(
+                color: titleColor,
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _stepItem(
+          isDark: isDark,
+          stepNumber: '1',
+          icon: Icons.insights_rounded,
+          title: '情绪识别',
+          content: '系统根据你的公开互动与情绪信号进行综合判断。',
+          accent: stepAccent,
+          titleColor: titleColor,
+          subtitleColor: subtitleColor,
+        ),
+        const SizedBox(height: 14),
+        _stepItem(
+          isDark: isDark,
+          stepNumber: '2',
+          icon: Icons.wb_incandescent_outlined,
+          title: '自动点亮',
+          content: '当检测到你需要关怀时，灯火会自动开启，不需要手动申请。',
+          accent: stepAccent,
+          titleColor: titleColor,
+          subtitleColor: subtitleColor,
+        ),
+        const SizedBox(height: 14),
+        _stepItem(
+          isDark: isDark,
+          stepNumber: '3',
+          icon: Icons.volunteer_activism_outlined,
+          title: '守护生效',
+          content: '点亮后可即时使用咨询、AI关怀与优先互动等权益。',
+          accent: stepAccent,
+          titleColor: titleColor,
+          subtitleColor: subtitleColor,
+        ),
+      ],
+    );
+  }
+
+  Widget _stepItem({
+    required bool isDark,
+    required String stepNumber,
+    required IconData icon,
+    required String title,
+    required String content,
+    required Color accent,
+    required Color titleColor,
+    required Color subtitleColor,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+          ),
+          child: Text(
+            stepNumber,
+            style: TextStyle(
+              color: accent,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
-          child: _summaryCard(
-            '时长',
-            _isLightActive ? (_isPermanentLight ? '长期' : '$_daysLeft天') : '-',
-            Icons.timelapse_rounded,
-            const Color(0xFF70D6FF),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _summaryCard(
-            '权限',
-            _isLightActive ? '全开' : '待解锁',
-            Icons.auto_awesome_rounded,
-            const Color(0xFFC792EA),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 15, color: accent),
+                  const SizedBox(width: 6),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: titleColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                content,
+                style: TextStyle(
+                  color: subtitleColor,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _summaryCard(String title, String value, IconData icon, Color accent) {
-    return Container(
-      height: 106,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: _isLightActive
-            ? const Color(0xD9FFFFFF)
-            : _panelBase.withValues(alpha: 0.48),
-        border: Border.all(
-          color: _isLightActive
-              ? const Color(0xFFE6C171)
-              : Colors.white.withValues(alpha: 0.16),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: accent),
-          const Spacer(),
-          Text(
-            title,
-            style: TextStyle(
-              color: _isLightActive
-                  ? const Color(0xFF8D6A33)
-                  : Colors.white.withValues(alpha: 0.7),
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              color: _primaryText,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPrivilegesSection() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: _isLightActive
-            ? const Color(0xD9FFFFFF)
-            : _panelBase.withValues(alpha: 0.52),
-        border: Border.all(
-          color: _isLightActive
-              ? const Color(0xFFE6C171)
-              : Colors.white.withValues(alpha: 0.16),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '灯火权益',
-            style: TextStyle(
-              color: _primaryText,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _isLightActive ? '当前权益全部可用' : '点亮后自动解锁全部权益',
-            style: TextStyle(
-              color: _secondaryText,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (_privilegesErrorMessage != null) ...[
-            _buildMessageBanner(
-              icon: Icons.warning_amber_rounded,
-              color: Colors.orangeAccent,
-              message: _privilegesErrorMessage!,
-              onRetry: _loadPrivileges,
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (_privilegesLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(
-                child: CircularProgressIndicator(
-                  color: _warmAccent,
-                  strokeWidth: 2,
-                ),
-              ),
-            )
-          else if (_privileges.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Center(
-                child: Text(
-                  '当前没有可展示的灯火权益配置',
-                  style: TextStyle(
-                    color: _secondaryText,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            )
-          else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _privileges.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 1.26,
-              ),
-              itemBuilder: (context, index) {
-                final item = _privileges[index];
-                return _privilegeCard(item);
-              },
-            ),
-          const SizedBox(height: 10),
-        ],
-      ),
-    );
-  }
-
-  Widget _privilegeCard(_PrivilegeItem item) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        color: _isLightActive
-            ? const Color(0xF2FFF8E9)
-            : Colors.white.withValues(alpha: 0.07),
-        border: Border.all(color: item.color.withValues(alpha: 0.35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(item.icon, size: 20, color: item.color),
-              const Spacer(),
-              Icon(
-                _isLightActive
-                    ? Icons.check_circle_rounded
-                    : Icons.lock_outline_rounded,
-                size: 16,
-                color:
-                    _isLightActive ? const Color(0xFFD79A34) : Colors.white54,
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: _primaryText,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            item.desc,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: _secondaryText,
-              fontSize: 11,
-              height: 1.3,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGuideSection() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: _isLightActive
-            ? const Color(0xE6FFF7E4)
-            : _panelBase.withValues(alpha: 0.58),
-        border: Border.all(
-          color: _isLightActive
-              ? const Color(0xFFE3BB6C)
-              : _warmAccent.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.tips_and_updates_rounded,
-                color: _isLightActive ? const Color(0xFFD69A35) : _warmAccent,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '点亮机制说明',
-                style: TextStyle(
-                  color: _primaryText,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _stepItem(
-            icon: Icons.auto_graph_rounded,
-            title: '1. 情绪识别',
-            content: '系统根据你的公开互动与情绪信号进行综合判断。',
-          ),
-          const SizedBox(height: 8),
-          _stepItem(
-            icon: Icons.local_fire_department_rounded,
-            title: '2. 自动点亮',
-            content: '当检测到你需要关怀时，灯火会自动开启，不需要手动申请。',
-          ),
-          const SizedBox(height: 8),
-          _stepItem(
-            icon: Icons.volunteer_activism_rounded,
-            title: '3. 守护生效',
-            content: '点亮后可即时使用咨询、AI关怀与优先互动等权益。',
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildMessageBanner({
+    required bool isDark,
     required IconData icon,
     required Color color,
     required String message,
     required Future<void> Function() onRetry,
   }) {
+    final titleColor = AppTheme.adaptiveTitleColor(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.34)),
+        color: color.withValues(alpha: isDark ? 0.16 : 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.34 : 0.26),
+        ),
       ),
       child: Row(
         children: [
           Icon(icon, color: color, size: 18),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                color: _primaryText,
-                fontSize: 12,
+                color: titleColor,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -1006,57 +855,6 @@ class _VIPScreenState extends State<VIPScreen>
               onRetry();
             },
             child: const Text('重试'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _stepItem({
-    required IconData icon,
-    required String title,
-    required String content,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: _isLightActive
-            ? const Color(0xF2FFFFFF)
-            : Colors.white.withValues(alpha: 0.05),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            icon,
-            size: 18,
-            color: _isLightActive ? const Color(0xFFD69A35) : _warmAccent,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: _primaryText,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  content,
-                  style: TextStyle(
-                    color: _secondaryText,
-                    fontSize: 12,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

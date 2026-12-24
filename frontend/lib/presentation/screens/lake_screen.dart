@@ -1,26 +1,27 @@
 // 观湖主页面
 //
-// 心湖核心页面，展示石头列表和湖面气象数据。
+// 心湖核心页面：包含「湖光视窗」情绪氛围画布、心情筛选胶囊和石头流。
 
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../domain/entities/stone.dart';
+import '../../utils/app_theme.dart';
+import '../../utils/mood_colors.dart';
 import '../widgets/stone_card/stone_card.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
 import '../widgets/animations/ripple_effect.dart';
 import '../widgets/animations/staggered_list.dart';
+import '../widgets/shimmer_loading.dart';
 import '../widgets/status_view.dart';
 import 'notification_screen.dart';
 import 'lake_god_chat_screen.dart';
-import 'discover_screen.dart';
 import '../providers/notification_provider.dart';
 import '../providers/stone_provider.dart';
 
 /// 观湖主页面 - 心湖的核心浏览界面
-///
-/// 以瀑布流形式展示湖中的石头，支持下拉刷新和上拉加载更多。
-/// 背景使用水波纹动画营造湖面氛围。
-/// 运行态数据统一由 [StoneProvider] 承载，页面只负责展示和交互分发。
 class LakeScreen extends StatefulWidget {
   const LakeScreen({super.key});
 
@@ -30,11 +31,26 @@ class LakeScreen extends StatefulWidget {
 
 /// 观湖页面的状态管理
 ///
-/// 维护滚动、刷新与通知入口。
 /// State 声明为 public（LakeScreenState）以便 HomeScreen 通过 GlobalKey 调用 [refreshStones]。
 class LakeScreenState extends State<LakeScreen> {
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollProgress = ValueNotifier<double>(0.0);
   late final StoneProvider _stoneProvider;
+
+  /// 当前选中的情绪筛选（null 表示全部）
+  MoodType? _selectedMoodFilter;
+
+  /// 情绪筛选条默认收起隐藏，点击顶栏筛选按钮后展开
+  bool _showMoodFilter = false;
+
+  static const List<MoodType?> _filterOptions = [
+    null,
+    MoodType.calm,
+    MoodType.happy,
+    MoodType.sad,
+    MoodType.anxious,
+    MoodType.confused,
+  ];
 
   @override
   void initState() {
@@ -49,12 +65,7 @@ class LakeScreenState extends State<LakeScreen> {
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-  }
-
-  /// 延迟到下一帧加载通知未读数，避免在 initState 中直接访问 InheritedWidget
+  /// 延迟到下一帧加载通知未读数
   void _loadNotificationCount() {
     Future.delayed(Duration.zero, () {
       if (!mounted) return;
@@ -72,121 +83,103 @@ class LakeScreenState extends State<LakeScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _scrollProgress.dispose();
     _stoneProvider.deactivateLakeRealtime();
     super.dispose();
   }
 
-  /// 滚动监听回调，距离底部 200px 时触发加载更多
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-            _scrollController.position.maxScrollExtent - 200 &&
-        !_stoneProvider.isLoadingMore &&
-        _stoneProvider.hasMore) {
-      _stoneProvider.loadMore();
+    if (_scrollController.hasClients) {
+      final p = (_scrollController.position.pixels / 136.0).clamp(0.0, 1.0);
+      if ((p - _scrollProgress.value).abs() > 0.004) {
+        _scrollProgress.value = p;
+      }
+      if (_showMoodFilter && _scrollController.position.pixels > 8) {
+        setState(() => _showMoodFilter = false);
+      }
+      if (_scrollController.position.pixels >=
+              _scrollController.position.maxScrollExtent - 200 &&
+          !_stoneProvider.isLoadingMore &&
+          _stoneProvider.hasMore) {
+        _stoneProvider.loadMore();
+      }
     }
   }
 
-  /// 下拉刷新回调，刷新成功后触发轻触觉反馈
   Future<void> _onRefresh() async {
     await _stoneProvider.refreshFeed(includeWeather: false);
-    // 刷新成功且没有错误时，触发震动
     if (mounted && _stoneProvider.errorMessage == null) {
       HapticFeedback.lightImpact();
     }
   }
 
+  List<Stone> _applyFilter(List<Stone> stones) {
+    final filter = _selectedMoodFilter;
+    if (filter == null) return stones;
+    return stones.where((stone) {
+      final resolved =
+          MoodColors.resolve(stone.moodType, stone.sentimentScore) ??
+              MoodType.neutral;
+      return resolved == filter;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeFilterConfig = _selectedMoodFilter == null
+        ? null
+        : MoodColors.getConfig(_selectedMoodFilter!);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('心湖',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        foregroundColor: Colors.white,
-        leading: IconButton(
-          icon: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  Colors.cyan.shade400,
-                  Colors.blue.shade600,
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.cyan.withValues(alpha: 0.4),
-                  blurRadius: 8,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-            child: const Icon(Icons.water_drop, color: Colors.white, size: 20),
-          ),
+      appBar: LakeTopDock(
+        title: '心湖',
+        titleWidget: _buildWarmDockTitle(context),
+        collapseProgress: _scrollProgress,
+        leading: LakeDockActionButton(
           tooltip: '湖神',
-          onPressed: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const LakeGodChatScreen())),
+          icon: Icons.auto_awesome_outlined,
+          iconColor: isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor,
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const LakeGodChatScreen()),
+          ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.explore_outlined),
-            tooltip: '共鸣',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const DiscoverScreen())),
+          LakeDockActionButton(
+            tooltip: _showMoodFilter ? '收起心情筛选' : '按心情筛选',
+            icon: Icons.tune_rounded,
+            iconColor: _showMoodFilter || activeFilterConfig != null
+                ? (activeFilterConfig?.adaptiveAccentColor(
+                        Theme.of(context).brightness) ??
+                    (isDark
+                        ? AppTheme.primaryLightColor
+                        : AppTheme.primaryColor))
+                : null,
+            indicatorDotColor: activeFilterConfig?.primary,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              setState(() => _showMoodFilter = !_showMoodFilter);
+            },
           ),
-          // 通知按钮带红点
           Consumer<NotificationProvider>(
             builder: (context, notificationProvider, child) {
-              return Stack(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.notifications_outlined),
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const NotificationScreen(),
-                        ),
-                      );
-                      // 返回后刷新未读数
-                      notificationProvider.loadUnreadCount();
-                    },
-                  ),
-                  if (notificationProvider.hasUnread)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.red,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
-                        ),
-                        constraints: const BoxConstraints(
-                          minWidth: 16,
-                          minHeight: 16,
-                        ),
-                        child: Text(
-                          notificationProvider.unreadCount > 99
-                              ? '99+'
-                              : notificationProvider.unreadCount.toString(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+              return LakeDockActionButton(
+                tooltip: '消息通知',
+                icon: Icons.notifications_none_rounded,
+                badgeCount: notificationProvider.hasUnread
+                    ? notificationProvider.unreadCount
+                    : 0,
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const NotificationScreen(),
                     ),
-                ],
+                  );
+                  notificationProvider.loadUnreadCount();
+                },
               );
             },
           ),
@@ -194,91 +187,312 @@ class LakeScreenState extends State<LakeScreen> {
       ),
       body: Stack(
         children: [
-          // 动态水面背景
-          const Positioned.fill(child: WaterBackground()),
-
-          // 浮动粒子增强氛围
+          Positioned.fill(
+            child: WaterBackground(
+              showHorizon: true,
+              horizonRatio: 0.145,
+              moodTint: activeFilterConfig?.primary,
+            ),
+          ),
           Positioned.fill(
             child: IgnorePointer(
               child: FloatingParticles(
-                count: 12,
-                color: Colors.white.withValues(alpha: 0.6),
+                count: 6,
+                color: (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
+                    .withValues(alpha: isDark ? 0.16 : 0.12),
               ),
             ),
           ),
-
-          // 内容区域
           _buildContent(),
+          if (_showMoodFilter)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => setState(() => _showMoodFilter = false),
+              ),
+            ),
+          // 可折叠悬浮水玻璃心情筛选抽屉（默认隐藏，点击顶栏筛选按钮优雅展开）
+          Positioned(
+            top: MediaQuery.of(context).padding.top + kLakeTopDockHeight + 4,
+            left: 14,
+            right: 14,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SizeTransition(
+                  sizeFactor: anim,
+                  axisAlignment: -1.0,
+                  child: child,
+                ),
+              ),
+              child: _showMoodFilter
+                  ? _buildMoodFilterOverlay(context)
+                  : const SizedBox.shrink(),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// 根据数据状态构建内容区域：loading / error / empty / 石头列表
+  /// 顶栏中央的暖心寄语（随整个液态玻璃顶栏一起向中心收缩并消隐）
+  Widget _buildWarmDockTitle(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hour = DateTime.now().hour;
+    final warmMessage = isDark
+        ? '星光落湖，安心入眠'
+        : (hour >= 5 && hour < 11
+            ? '晨光落湖，不必赶路'
+            : hour >= 11 && hour < 17
+                ? '微风拂湖，放下心事'
+                : hour >= 17 && hour < 20
+                    ? '晚风正轻，靠岸歇息'
+                    : '晴空落湖，慢慢呼吸');
+
+    return Text(
+      warmMessage,
+      maxLines: 1,
+      overflow: TextOverflow.fade,
+      softWrap: false,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.adaptiveTitleColor(context),
+        letterSpacing: 0.9,
+      ),
+    );
+  }
+
+  /// 悬浮玻璃心情筛选抽屉（点击顶栏筛选按钮展开，选中即收起）
+  Widget _buildMoodFilterOverlay(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return ClipRRect(
+      key: const ValueKey('mood_filter_tray'),
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: isDark
+                  ? [
+                      const Color(0xFF1E304F).withValues(alpha: 0.86),
+                      const Color(0xFF132036).withValues(alpha: 0.82),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: 0.82),
+                      const Color(0xFFEAF3FF).withValues(alpha: 0.72),
+                    ],
+            ),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
+                  : Colors.white.withValues(alpha: 0.88),
+              width: 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (isDark ? Colors.black : const Color(0xFF1B52A8))
+                    .withValues(alpha: isDark ? 0.34 : 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: _filterOptions.map((mood) {
+              final selected = _selectedMoodFilter == mood;
+              final config = mood == null ? null : MoodColors.getConfig(mood);
+              final label = config?.name ?? '全部';
+              final chipColor = config?.primary ?? colorScheme.primary;
+              final onChipColor = chipColor.computeLuminance() > 0.35
+                  ? const Color(0xFF0A1525)
+                  : Colors.white;
+
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    _selectedMoodFilter = mood;
+                    _showMoodFilter = false;
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? chipColor
+                        : (isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.white.withValues(alpha: 0.65)),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: selected
+                          ? Colors.transparent
+                          : (isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : const Color(0xFFD6E4F7)),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (config != null) ...[
+                        Container(
+                          width: 6.5,
+                          height: 6.5,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? onChipColor
+                                : config.adaptiveAccentColor(
+                                    Theme.of(context).brightness),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected
+                              ? onChipColor
+                              : AppTheme.adaptiveTitleColor(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 顶栏下方克制留白（紧贴顶栏进入心石流，不再留大块空白）
+  Widget _buildLakeHorizonHeader(BuildContext context, int totalCount) {
+    return const SizedBox(height: 6);
+  }
+
+  /// 根据数据状态构建内容区域：skeleton / error / empty / 石头列表
   Widget _buildContent() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
     final stoneProvider = context.watch<StoneProvider>();
-    final stones = stoneProvider.stones;
-    // 1. 只有在没有生据且正在加载时，显示全屏Loading
-    if (stones.isEmpty && stoneProvider.isLoading) {
-      return const StatusView(
-          type: StatusType.loading, loadingMessage: '正在倾听湖面的声音...');
+    final allStones = stoneProvider.stones;
+    final stones = _applyFilter(allStones);
+    final topInset = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 8;
+
+    if (allStones.isEmpty && stoneProvider.isLoading) {
+      return Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: const StoneSkeletonList(itemCount: 4),
+      );
     }
 
-    // 2. 只有在没有数据且出错时，显示错状态
-    if (stones.isEmpty && stoneProvider.errorMessage != null) {
+    if (allStones.isEmpty && stoneProvider.errorMessage != null) {
       return StatusView(
         type: StatusType.error,
-        errorMessage: stoneProvider.errorMessage, // 可选：显示具体错误信息
+        errorMessage: stoneProvider.errorMessage,
         onRetry: () => stoneProvider.refreshFeed(includeWeather: false),
       );
     }
 
-    // 3. 只有在没有数据且不在加载、没出错时，显示空状态
-    if (stones.isEmpty) {
+    if (allStones.isEmpty) {
       return StatusView(
         type: StatusType.empty,
         onRetry: () => stoneProvider.refreshFeed(includeWeather: false),
       );
     }
 
-    // 4. 有数据，显示列表（带下拉刷新）
     return RefreshIndicator(
       onRefresh: _onRefresh,
-      color: Colors.blue[900],
-      backgroundColor: isDark ? const Color(0xFF1B2838) : Colors.white,
+      color: colorScheme.primary,
+      backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
       child: ListView.builder(
         controller: _scrollController,
         padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + kToolbarHeight + 16,
-          bottom: 20,
+          top: topInset,
+          bottom: 104,
           left: 16,
           right: 16,
         ),
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: stones.length + (stoneProvider.hasMore ? 1 : 0),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        itemCount: stones.isEmpty
+            ? 2
+            : stones.length + 1 + (stoneProvider.hasMore ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index == stones.length) {
-            // 底部加载更多指示器
-            return stoneProvider.isLoadingMore
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(
-                        child: CircularProgressIndicator(color: Colors.white)),
-                  )
-                : const SizedBox(height: 50);
+          if (index == 0) {
+            return _buildLakeHorizonHeader(context, allStones.length);
           }
 
+          if (stones.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 32),
+              child: Center(
+                child: Text(
+                  '暂无该心情的石头',
+                  style: TextStyle(
+                    color: AppTheme.adaptiveSubtitleColor(context),
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final stoneIndex = index - 1;
+          if (stoneIndex == stones.length) {
+            return stoneProvider.isLoadingMore
+                ? Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox(height: 40);
+          }
+
+          final stone = stones[stoneIndex];
           return StaggeredListItem(
-            index: index,
+            index: stoneIndex.clamp(0, 6),
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 20),
+              padding: const EdgeInsets.only(bottom: 4),
               child: StoneCard(
-                key: ValueKey(stones[index].stoneId),
-                stone: stones[index],
+                key: ValueKey(stone.stoneId),
+                stone: stone,
                 onInteractionCountsChanged: (rippleCount, boatCount) {
                   context.read<StoneProvider>().applyServerInteractionCounts(
-                        stones[index].stoneId,
+                        stone.stoneId,
                         rippleCount: rippleCount,
                         boatCount: boatCount,
                       );
@@ -286,7 +500,7 @@ class LakeScreenState extends State<LakeScreen> {
                 onDeleted: () {
                   context
                       .read<StoneProvider>()
-                      .removeStoneLocally(stones[index].stoneId);
+                      .removeStoneLocally(stone.stoneId);
                 },
               ),
             ),
@@ -296,3 +510,4 @@ class LakeScreenState extends State<LakeScreen> {
     );
   }
 }
+

@@ -13,6 +13,26 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var voice: VoiceChannel? = null
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == VoiceChannel.REQUEST_MIC) {
+            voice?.onPermission(results.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        }
+    }
+
+    override fun onStop() {
+        voice?.cancel()
+        super.onStop()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        voice?.close()
+        voice = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     @Suppress("DEPRECATION")
     private fun buildNumber(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
@@ -20,6 +40,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        voice = VoiceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heartlake/updates")
             .setMethodCallHandler { call, result ->
                 try {

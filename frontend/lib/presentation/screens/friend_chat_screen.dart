@@ -1,57 +1,110 @@
-// 好友聊天界面
+// 好友富媒体聊天界面
 //
-// 与好友的实时消息收发页面。
+// 支持文本、图片（相册/拍摄 + 放大预览）、视频（相册/拍摄 + 播放）、语音消息录制与发送，
+// 采用澄澈湖蓝开放水面与 Apple HIG Liquid Glass 悬浮顶栏及底部液态玻璃输入坞。
+
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../data/datasources/voice_service.dart';
+import '../../utils/app_config.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
-import '../../utils/app_error.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../data/datasources/friend_service.dart';
+import '../../data/datasources/media_service.dart';
 import '../../data/datasources/social_payload_normalizer.dart';
 import '../../data/datasources/websocket_manager.dart';
 import '../../di/service_locator.dart';
-import '../../utils/storage_util.dart';
-import '../../utils/input_validator.dart';
+import '../../utils/app_error.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/chat_media_codec.dart';
+import '../../utils/input_validator.dart';
+import '../../utils/storage_util.dart';
+import '../widgets/lake_top_dock.dart';
 import '../widgets/water_background.dart';
+import 'user_detail_screen.dart';
 
-/// 好友聊天页面
-///
-/// 与指定好友的一对一实时聊天，基于 WebSocket 收发消息。
-/// 消息内容经过 [InputValidator] 校验和 sanitize 处理。
-/// 支持加载历史消息、实时接收新消息、自动滚动到底部。
 class FriendChatScreen extends StatefulWidget {
   final String friendId;
   final String? friendName;
 
-  const FriendChatScreen({super.key, required this.friendId, this.friendName});
+  /// 可选预置消息（用于测试或离线演示）
+  final List<Map<String, dynamic>>? initialMessages;
+
+  /// 可选初始展开媒体抽屉（默认收起）
+  final bool initialShowMediaTray;
+
+  const FriendChatScreen({
+    super.key,
+    required this.friendId,
+    this.friendName,
+    this.initialMessages,
+    this.initialShowMediaTray = false,
+  });
 
   @override
   State<FriendChatScreen> createState() => _FriendChatScreenState();
 }
 
-/// 好友聊天页面的状态管理
-///
-/// 通过 [FriendService] 收发消息，[WebSocketManager] 实时接收新消息。
-/// 仅在服务端确认成功后写入本地列表，避免乐观状态漂移。
-class _FriendChatScreenState extends State<FriendChatScreen> {
+class _FriendChatScreenState extends State<FriendChatScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final FriendService _friendService = sl<FriendService>();
+  final MediaService _mediaService = sl<MediaService>();
   final WebSocketManager _wsManager = WebSocketManager();
+  final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
   final List<Map<String, dynamic>> _messages = [];
   bool _isLoading = true;
   bool _isSending = false;
+  bool _isUploading = false;
+  double _uploadProgress = 0.0;
+  String _uploadingLabel = '';
+  bool _showMediaTray = false;
+  bool _voiceMode = false;
+  bool _isRecordingVoice = false;
+  int _recordSeconds = 0;
+  Timer? _recordTimer;
+
+  String? _playingVoiceId;
+  final _voice = VoiceService();
+  bool _voiceBusy = false;
+  VoiceClip? _draft;
+  int _voiceSession = 0;
+  int _playSession = 0;
+
+  bool get _androidVoice =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   String? _currentUserId;
   String? _loadError;
   String? _friendIdError;
+  late final AnimationController _waveController;
 
   @override
   void initState() {
     super.initState();
-    _init();
-    _wsManager.on('new_friend_message', _onNewMessage);
+    WidgetsBinding.instance.addObserver(this);
+    _showMediaTray = widget.initialShowMediaTray;
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+
+    if (widget.initialMessages != null) {
+      _messages.addAll(widget.initialMessages!);
+      _isLoading = false;
+    } else {
+      _init();
+      _wsManager.on('new_friend_message', _onNewMessage);
+    }
   }
 
-  /// 初始化流程：先获取当前用户ID，校验好友ID合法性后加载历史消息
   Future<void> _init() async {
     await _initCurrentUser();
     _friendIdError = _validateFriendId(widget.friendId);
@@ -68,7 +121,15 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
 
   @override
   void dispose() {
-    _wsManager.off('new_friend_message', _onNewMessage);
+    if (widget.initialMessages == null) {
+      _wsManager.off('new_friend_message', _onNewMessage);
+    }
+    _recordTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _voiceSession++;
+    _playSession++;
+    if (_androidVoice) unawaited(_releaseVoice());
+    _waveController.dispose();
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -94,12 +155,10 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     return message;
   }
 
-  /// 从本地存储读取当前登录用户ID，用于判断消息归属
   Future<void> _initCurrentUser() async {
     _currentUserId = await StorageUtil.getUserId();
   }
 
-  /// WebSocket 新消息回调，仅处理来自当前聊天好友的消息
   String? _pendingContent;
   String? _pendingId;
 
@@ -120,7 +179,6 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     _scrollToBottom();
   }
 
-  /// 从后端加载历史消息，并根据 sender_id 计算 is_mine 字段
   Future<void> _loadMessages() async {
     if (_friendIdError != null) {
       if (mounted) {
@@ -141,13 +199,6 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
             _loadError = result['message']?.toString() ?? '加载消息失败';
           }
         });
-        if (_messages.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message']?.toString() ?? '加载消息失败'),
-            ),
-          );
-        }
         return;
       }
 
@@ -176,34 +227,37 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
             _loadError = '加载消息失败，请重试';
           }
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加载消息失败，请下拉重试')),
-        );
       }
     }
   }
 
-  /// 在下一帧将消息列表滚动到底部
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
         );
       }
     });
   }
 
-  /// 发送消息，只在服务端确认成功后写入本地列表
-  Future<void> _sendMessage() async {
+  void _showSnack(String text, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: isError ? AppTheme.errorColor : null,
+      ),
+    );
+  }
+
+  Future<void> _sendTextMessage() async {
     final content = _controller.text.trim();
     if (content.isEmpty || _isSending) return;
     if (_friendIdError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_friendIdError!)),
-      );
+      _showSnack(_friendIdError!, isError: true);
       return;
     }
 
@@ -216,91 +270,502 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
         _pendingId = const Uuid().v4();
       }
       final result = await _friendService.sendMessage(
-        widget.friendId, content, clientMessageId: _pendingId,
+        widget.friendId,
+        content,
+        clientMessageId: _pendingId,
       );
-
-      if (mounted) {
-        if (result['success'] != true || result['data'] is! Map) {
-          setState(() {
-            _isSending = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-                content: Text(result['message'] ?? '发送失败'),
-                backgroundColor: Colors.red),
-          );
-          return;
-        }
-
-        final payload =
-            _normalizeChatMessage(result['data'] as Map, isMine: true);
-        setState(() {
-          _isSending = false;
-          _addMessage(payload);
-        });
-        _pendingId = null;
-        _pendingContent = null;
-        if (_controller.text.trim() == content) _controller.clear();
-        _scrollToBottom();
+      if (!mounted) return;
+      if (result['success'] != true || result['data'] is! Map) {
+        setState(() => _isSending = false);
+        _showSnack(result['message']?.toString() ?? '发送失败', isError: true);
+        return;
       }
+
+      final payload =
+          _normalizeChatMessage(result['data'] as Map, isMine: true);
+      setState(() {
+        _isSending = false;
+        _addMessage(payload);
+      });
+      _pendingId = null;
+      _pendingContent = null;
+      if (_controller.text.trim() == content) _controller.clear();
+      _scrollToBottom();
     } catch (error, stackTrace) {
-      reportAppError(error, stackTrace, 'FriendChatScreen._sendMessage');
+      reportAppError(error, stackTrace, 'FriendChatScreen._sendTextMessage');
       if (mounted) {
-        setState(() {
-          _isSending = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
-            ),
-            backgroundColor: Colors.red,
-          ),
+        setState(() => _isSending = false);
+        _showSnack(
+          error.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
+          isError: true,
         );
       }
     }
   }
 
+  Future<void> _pickAndSendImage(ImageSource source) async {
+    if (_isUploading || _isSending || _isRecordingVoice || _voiceBusy) return;
+    setState(() => _showMediaTray = false);
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 84,
+      );
+      if (picked == null || !mounted) return;
+
+      final fileName = _ensureExtension(picked.name, 'jpg');
+      await _uploadAndSendMedia(
+        mediaType: ChatMediaType.image,
+        label: '正在上传图片',
+        fileName: fileName,
+        allowedExtensions: MediaService.imageExtensions,
+        maxMB: 5,
+        pickedFile: picked,
+      );
+    } catch (e) {
+      _showSnack('无法选择图片，请检查相册或相机权限', isError: true);
+    }
+  }
+
+  Future<void> _pickAndSendVideo(ImageSource source) async {
+    if (_isUploading || _isSending || _isRecordingVoice || _voiceBusy) return;
+    setState(() => _showMediaTray = false);
+    try {
+      final picked = await _imagePicker.pickVideo(
+        source: source,
+        maxDuration: const Duration(minutes: 2),
+      );
+      if (picked == null || !mounted) return;
+
+      final fileName = _ensureExtension(picked.name, 'mp4');
+      await _uploadAndSendMedia(
+        mediaType: ChatMediaType.video,
+        label: '正在上传视频',
+        fileName: fileName,
+        allowedExtensions: MediaService.videoExtensions,
+        maxMB: 50,
+        pickedFile: picked,
+      );
+    } catch (e) {
+      _showSnack('无法选择视频，请检查相册或相机权限', isError: true);
+    }
+  }
+
+  Future<void> _uploadAndSendMedia({
+    required ChatMediaType mediaType,
+    required String label,
+    required String fileName,
+    required List<String> allowedExtensions,
+    required int maxMB,
+    XFile? pickedFile,
+    Uint8List? rawBytes,
+    int durationSeconds = 0,
+  }) async {
+    if (_friendIdError != null) {
+      _showSnack(_friendIdError!, isError: true);
+      return;
+    }
+
+    setState(() {
+      _isUploading = true;
+      _uploadProgress = 0.05;
+      _uploadingLabel = label;
+    });
+
+    try {
+      void onProgress(int sent, int total) {
+        if (!mounted || total <= 0) return;
+        setState(() {
+          _uploadProgress = (sent / total).clamp(0.05, 0.98);
+        });
+      }
+
+      Map<String, dynamic> uploadResult;
+      if (rawBytes != null) {
+        uploadResult = await _mediaService.uploadBytes(
+          bytes: rawBytes,
+          fileName: fileName,
+          allowedExtensions: allowedExtensions,
+          maxMB: maxMB,
+          onProgress: onProgress,
+        );
+      } else if (pickedFile != null) {
+        if (kIsWeb) {
+          final bytes = await pickedFile.readAsBytes();
+          uploadResult = await _mediaService.uploadBytes(
+            bytes: bytes,
+            fileName: fileName,
+            allowedExtensions: allowedExtensions,
+            maxMB: maxMB,
+            onProgress: onProgress,
+          );
+        } else {
+          uploadResult = await _mediaService.uploadFilePath(
+            filePath: pickedFile.path,
+            fileName: fileName,
+            allowedExtensions: allowedExtensions,
+            maxMB: maxMB,
+            onProgress: onProgress,
+          );
+        }
+      } else {
+        setState(() => _isUploading = false);
+        return;
+      }
+
+      if (!mounted) return;
+      if (uploadResult['success'] != true) {
+        setState(() => _isUploading = false);
+        _showSnack(
+          uploadResult['message']?.toString() ?? '媒体上传失败',
+          isError: true,
+        );
+        return;
+      }
+
+      final url = uploadResult['url']?.toString() ?? '';
+      final sendResult = await _friendService.sendMediaMessage(
+        friendId: widget.friendId,
+        mediaType: mediaType,
+        mediaUrl: url,
+        mediaId: uploadResult['data']?['media_id']?.toString(),
+        fileName: fileName,
+        durationSeconds: durationSeconds,
+      );
+
+      if (!mounted) return;
+      if (sendResult['success'] != true || sendResult['data'] is! Map) {
+        setState(() => _isUploading = false);
+        _showSnack(
+          sendResult['message']?.toString() ?? '消息发送失败',
+          isError: true,
+        );
+        return;
+      }
+
+      final payload =
+          _normalizeChatMessage(sendResult['data'] as Map, isMine: true);
+      setState(() {
+        _isUploading = false;
+        _uploadProgress = 0.0;
+        _addMessage(payload);
+      });
+      _scrollToBottom();
+    } catch (error, stackTrace) {
+      reportAppError(error, stackTrace, 'FriendChatScreen._uploadAndSendMedia');
+      if (mounted) {
+        setState(() => _isUploading = false);
+        _showSnack('媒体发送失败，请重试', isError: true);
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && mounted && _androidVoice) {
+      _cancelVoiceRecording();
+    }
+  }
+
+  Future<void> _releaseVoice() async {
+    try {
+      await _voice.cancel();
+    } catch (error, stack) {
+      reportAppError(error, stack, 'FriendChatScreen.releaseVoice');
+    }
+  }
+
+  Future<void> _startVoiceRecording() async {
+    if (_isUploading || _isSending || _isRecordingVoice || _voiceBusy) return;
+    if (!_androidVoice) {
+      _showSnack('当前平台暂不支持录音', isError: true);
+      return;
+    }
+    final session = ++_voiceSession;
+    _playSession++;
+    _waveController.stop();
+    setState(() {
+      _playingVoiceId = null;
+      _voiceBusy = true;
+      _voiceMode = true;
+      _showMediaTray = false;
+    });
+    try {
+      await _voice.start();
+      if (!mounted || session != _voiceSession) return;
+      setState(() {
+        _isRecordingVoice = true;
+        _recordSeconds = 0;
+      });
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted || session != _voiceSession) {
+          timer.cancel();
+          return;
+        }
+        setState(() => _recordSeconds = timer.tick.clamp(0, 60));
+        if (timer.tick >= 60) {
+          unawaited(_finishAndSendVoiceRecording(hold: true));
+        }
+      });
+    } on PlatformException catch (e) {
+      if (mounted && session == _voiceSession && e.code != 'CANCELLED') {
+        _showSnack(e.message ?? '无法开始录音', isError: true);
+      }
+    } finally {
+      if (mounted && session == _voiceSession) {
+        setState(() => _voiceBusy = false);
+      }
+    }
+  }
+
+  void _cancelVoiceRecording() {
+    _voiceSession++;
+    _playSession++;
+    _recordTimer?.cancel();
+    _waveController.stop();
+    setState(() {
+      _playingVoiceId = null;
+      _isRecordingVoice = false;
+      _voiceBusy = false;
+      _recordSeconds = 0;
+      _draft = null;
+    });
+    unawaited(_releaseVoice());
+  }
+
+  Future<void> _finishAndSendVoiceRecording({bool hold = false}) async {
+    if (!_isRecordingVoice || _voiceBusy || _isUploading) return;
+    final session = _voiceSession;
+    _recordTimer?.cancel();
+    setState(() => _voiceBusy = true);
+    try {
+      final clip = _draft ?? await _voice.finish();
+      if (!mounted || session != _voiceSession) return;
+      if (hold) {
+        setState(() => _draft = clip);
+        return;
+      }
+      setState(() {
+        _draft = null;
+        _isRecordingVoice = false;
+        _recordSeconds = 0;
+      });
+      await _uploadAndSendMedia(
+        mediaType: ChatMediaType.voice,
+        label: '正在发送语音',
+        fileName: 'voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+        allowedExtensions: MediaService.audioExtensions,
+        maxMB: 20,
+        rawBytes: clip.bytes,
+        durationSeconds: clip.seconds,
+      );
+    } catch (e) {
+      if (mounted && session == _voiceSession) {
+        _cancelVoiceRecording();
+        _showSnack(e is PlatformException ? e.message ?? '录音失败' : '录音无效，请重试',
+            isError: true);
+      }
+    } finally {
+      if (mounted && session == _voiceSession) {
+        setState(() => _voiceBusy = false);
+      }
+    }
+  }
+
+  Future<void> _toggleVoicePlayback(
+      String messageKey, ChatMediaPayload media) async {
+    if (_isRecordingVoice || _voiceBusy) return;
+    final url = MediaService.resolveMediaUrl(media.url ?? '');
+    if (!_androidVoice) return _openExternalMedia(url, '语音');
+    final session = ++_playSession;
+    try {
+      if (_playingVoiceId == messageKey) {
+        await _voice.stop();
+        return;
+      }
+      setState(() => _playingVoiceId = messageKey);
+      _waveController.repeat(reverse: true);
+      await _voice.play(url, appConfig.apiBaseUrl);
+    } catch (error, stack) {
+      reportAppError(error, stack, 'FriendChatScreen.playVoice');
+      if (mounted && session == _playSession) {
+        _showSnack('语音播放失败，请检查网络', isError: true);
+      }
+    } finally {
+      if (mounted && session == _playSession) {
+        _waveController.stop();
+        setState(() => _playingVoiceId = null);
+      }
+    }
+  }
+
+  Future<void> _openExternalMedia(String url, String fallbackLabel) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
+      _showSnack('$fallbackLabel地址无效', isError: true);
+      return;
+    }
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      _showSnack('暂时无法打开该$fallbackLabel', isError: true);
+    }
+  }
+
+  void _openImageLightbox(String url, String? fileName) {
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: Colors.black.withValues(alpha: 0.90),
+        pageBuilder: (context, _, __) {
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Stack(
+              children: [
+                GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: Center(
+                    child: InteractiveViewer(
+                      minScale: 0.8,
+                      maxScale: 4.0,
+                      child: Image.network(
+                        url,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white70,
+                          size: 56,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 12,
+                  right: 16,
+                  child: LakeDockActionButton(
+                    icon: Icons.close_rounded,
+                    tooltip: '关闭预览',
+                    iconColor: Colors.white,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+                if (fileName != null && fileName.isNotEmpty)
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: MediaQuery.of(context).padding.bottom + 20,
+                    child: Text(
+                      fileName,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _ensureExtension(String rawName, String defaultExt) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'media_${DateTime.now().millisecondsSinceEpoch}.$defaultExt';
+    }
+    if (trimmed.contains('.')) return trimmed;
+    return '$trimmed.$defaultExt';
+  }
+
+  String _formatTime(dynamic raw) {
+    if (raw == null) return '';
+    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return '';
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final topPad = MediaQuery.of(context).padding.top + kLakeTopDockHeight + 8;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.friendName ?? '聊天'),
-        backgroundColor:
-            isDark ? const Color(0xFF1A1A2E) : AppTheme.primaryColor,
-        foregroundColor: Colors.white,
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: widget.friendName ?? '湖畔私聊',
+        showBack: true,
+        actions: [
+          LakeDockActionButton(
+            icon: Icons.person_outline_rounded,
+            tooltip: '查看资料',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => UserDetailScreen(
+                    userId: widget.friendId,
+                    nickname: widget.friendName,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: Stack(
         children: [
-          const Positioned.fill(child: WaterBackground()),
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
+          ),
           Column(
             children: [
               Expanded(
                 child: _isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: isDark
+                              ? AppTheme.primaryLightColor
+                              : AppTheme.primaryColor,
+                        ),
+                      )
                     : _loadError != null
                         ? Center(
                             child: Padding(
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 24),
+                                  const EdgeInsets.symmetric(horizontal: 28),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    _loadError!,
-                                    style: TextStyle(
-                                      color: isDark
-                                          ? Colors.white70
-                                          : const Color(0xFF1A1A2E),
-                                      fontSize: 14,
-                                    ),
-                                    textAlign: TextAlign.center,
+                                  Icon(
+                                    Icons.water_drop_outlined,
+                                    size: 36,
+                                    color: subtitleColor,
                                   ),
                                   const SizedBox(height: 12),
-                                  ElevatedButton(
+                                  Text(
+                                    _loadError!,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: titleColor,
+                                      fontSize: 14.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  FilledButton(
                                     onPressed: _loadMessages,
-                                    child: const Text('重试'),
+                                    child: const Text('重新加载'),
                                   ),
                                 ],
                               ),
@@ -308,24 +773,54 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                           )
                         : _messages.isEmpty
                             ? Center(
-                                child: Text(
-                                  '还没有消息，说点什么吧~',
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.grey.shade700,
+                                child: Padding(
+                                  padding: EdgeInsets.only(top: topPad * 0.4),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.sailing_outlined,
+                                        size: 38,
+                                        color: (isDark
+                                                ? AppTheme.primaryLightColor
+                                                : AppTheme.primaryColor)
+                                            .withValues(alpha: 0.72),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        '发一句问候，或分享一张照片、一段语音',
+                                        style: TextStyle(
+                                          color: subtitleColor,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               )
-                            : ListView.builder(
-                                controller: _scrollController,
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _messages.length,
-                                itemBuilder: (context, index) =>
-                                    _buildMessageBubble(_messages[index]),
+                            : GestureDetector(
+                                onTap: () {
+                                  FocusScope.of(context).unfocus();
+                                  if (_showMediaTray) {
+                                    setState(() => _showMediaTray = false);
+                                  }
+                                },
+                                child: ListView.builder(
+                                  controller: _scrollController,
+                                  padding: EdgeInsets.only(
+                                    top: topPad,
+                                    bottom: 14,
+                                    left: 16,
+                                    right: 16,
+                                  ),
+                                  itemCount: _messages.length,
+                                  itemBuilder: (context, index) =>
+                                      _buildMessageRow(_messages[index], index),
+                                ),
                               ),
               ),
-              _buildInputBar(),
+              if (_isUploading) _buildUploadBanner(isDark, titleColor),
+              _buildFloatingComposer(isDark, titleColor, subtitleColor),
             ],
           ),
         ],
@@ -333,83 +828,1007 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     );
   }
 
-  /// 构建单条消息气泡，用户消息靠右蓝色、好友消息靠左灰色
-  Widget _buildMessageBubble(Map<String, dynamic> message) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isMe = message['is_mine'] == true;
-    return Align(
-      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.7),
-        decoration: BoxDecoration(
-          color: isMe
-              ? AppTheme.primaryColor
-              : isDark
-                  ? const Color(0xFF16213E)
-                  : Colors.grey[200],
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          message['content'] ?? '',
-          style: TextStyle(
-              color: isMe
-                  ? Colors.white
-                  : isDark
-                      ? Colors.white
-                      : Colors.black87,
-              fontSize: 15),
+  Widget _buildUploadBanner(bool isDark, Color titleColor) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final pct = (_uploadProgress * 100).round();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF16253D).withValues(alpha: 0.78)
+                  : Colors.white.withValues(alpha: 0.68),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.white.withValues(alpha: 0.85),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$_uploadingLabel · $pct%',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: _uploadProgress,
+                    minHeight: 3,
+                    backgroundColor: accent.withValues(alpha: 0.16),
+                    valueColor: AlwaysStoppedAnimation<Color>(accent),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  /// 构建底部消息输入栏，包含文本输入框和发送按钮
-  Widget _buildInputBar() {
+  Widget _buildMessageRow(Map<String, dynamic> message, int index) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMe = message['is_mine'] == true;
+    final payload = ChatMediaCodec.decodeMessage(message);
+    final timeStr = _formatTime(message['created_at']);
+    final msgKey = message['id']?.toString() ??
+        message['message_id']?.toString() ??
+        'msg_$index';
+
+    final maxBubbleWidth = MediaQuery.of(context).size.width * 0.74;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment:
+            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+            child: _buildBubbleContent(
+              payload: payload,
+              isMe: isMe,
+              isDark: isDark,
+              messageKey: msgKey,
+            ),
+          ),
+          if (timeStr.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 6, right: 6),
+              child: Text(
+                timeStr,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppTheme.adaptiveSubtitleColor(context)
+                      .withValues(alpha: 0.72),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBubbleContent({
+    required ChatMediaPayload payload,
+    required bool isMe,
+    required bool isDark,
+    required String messageKey,
+  }) {
+    switch (payload.type) {
+      case ChatMediaType.image:
+        return _buildImageBubble(payload, isMe, isDark);
+      case ChatMediaType.video:
+        return _buildVideoBubble(payload, isMe, isDark);
+      case ChatMediaType.voice:
+        return _buildVoiceBubble(payload, isMe, isDark, messageKey);
+      case ChatMediaType.text:
+        return _buildTextBubble(payload.text, isMe, isDark);
+    }
+  }
+
+  Widget _buildTextBubble(String text, bool isMe, bool isDark) {
+    final borderRadius = BorderRadius.only(
+      topLeft: const Radius.circular(20),
+      topRight: const Radius.circular(20),
+      bottomLeft: Radius.circular(isMe ? 20 : 6),
+      bottomRight: Radius.circular(isMe ? 6 : 20),
+    );
+
+    if (isMe) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: isDark
+                ? const [Color(0xFF3B82F6), Color(0xFF2563C4)]
+                : const [Color(0xFF397EE3), Color(0xFF235DC0)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1E56B0)
+                  .withValues(alpha: isDark ? 0.28 : 0.18),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            height: 1.48,
+          ),
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            color: isDark
+                ? const Color(0xFF16253D).withValues(alpha: 0.70)
+                : Colors.white.withValues(alpha: 0.66),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
+                  : Colors.white.withValues(alpha: 0.86),
+            ),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: AppTheme.adaptiveTitleColor(context),
+              fontSize: 15,
+              height: 1.48,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageBubble(
+    ChatMediaPayload payload,
+    bool isMe,
+    bool isDark,
+  ) {
+    final url = MediaService.resolveMediaUrl(payload.url ?? '');
+    return GestureDetector(
+      onTap: () => _openImageLightbox(url, payload.fileName),
+      child: Container(
+        width: 216,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.white.withValues(alpha: 0.88),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF102A4C)
+                  .withValues(alpha: isDark ? 0.34 : 0.12),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(19),
+          child: Stack(
+            children: [
+              AspectRatio(
+                aspectRatio: 4 / 3,
+                child: Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return _buildImageFallbackArt(isDark, loading: true);
+                  },
+                  errorBuilder: (_, __, ___) =>
+                      _buildImageFallbackArt(isDark, loading: false),
+                ),
+              ),
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0A1426).withValues(alpha: 0.56),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.photo_outlined, size: 12, color: Colors.white),
+                      SizedBox(width: 4),
+                      Text(
+                        '图片',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageFallbackArt(bool isDark, {required bool loading}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF16213E).withValues(alpha: 0.95)
-            : Colors.white.withValues(alpha: 0.95),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 4,
-            offset: const Offset(0, -2),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [Color(0xFF1B3358), Color(0xFF11213A)]
+              : const [Color(0xFFCDE2FC), Color(0xFF9AC3F5)],
+        ),
+      ),
+      child: Center(
+        child: loading
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: isDark ? Colors.white70 : AppTheme.primaryColor,
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.landscape_outlined,
+                    size: 32,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.72)
+                        : AppTheme.primaryDarkColor.withValues(alpha: 0.78),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '点击查看大图',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.72)
+                          : AppTheme.primaryDarkColor.withValues(alpha: 0.78),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildVideoBubble(
+    ChatMediaPayload payload,
+    bool isMe,
+    bool isDark,
+  ) {
+    final url = MediaService.resolveMediaUrl(payload.url ?? '');
+    return GestureDetector(
+      onTap: () => _openExternalMedia(url, '视频'),
+      child: Container(
+        width: 232,
+        height: 146,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF163159), Color(0xFF0A182E)],
+          ),
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFF93C5FD).withValues(alpha: 0.24)
+                : Colors.white.withValues(alpha: 0.85),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0C1E38)
+                  .withValues(alpha: isDark ? 0.40 : 0.16),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            // 柔和湖光高光
+            Positioned(
+              right: -24,
+              top: -24,
+              child: Container(
+                width: 110,
+                height: 110,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFF60A5FA).withValues(alpha: 0.28),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.22),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.75),
+                    width: 1.2,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 30,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 10,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.videocam_outlined,
+                    size: 14,
+                    color: Colors.white70,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      payload.fileName ?? '视频片段',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (payload.durationSeconds > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        payload.formattedDuration,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVoiceBubble(
+    ChatMediaPayload payload,
+    bool isMe,
+    bool isDark,
+    String messageKey,
+  ) {
+    final isPlaying = _playingVoiceId == messageKey;
+    final duration = payload.durationSeconds > 0 ? payload.durationSeconds : 4;
+    final url = MediaService.resolveMediaUrl(payload.url ?? '');
+    final fg = isMe ? Colors.white : AppTheme.adaptiveTitleColor(context);
+    final accent = isMe
+        ? Colors.white
+        : (isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor);
+
+    final borderRadius = BorderRadius.only(
+      topLeft: const Radius.circular(20),
+      topRight: const Radius.circular(20),
+      bottomLeft: Radius.circular(isMe ? 20 : 6),
+      bottomRight: Radius.circular(isMe ? 6 : 20),
+    );
+
+    final width = (158.0 + duration * 4.5).clamp(168.0, 240.0);
+
+    final inner = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: accent.withValues(alpha: isMe ? 0.22 : 0.14),
+          ),
+          child: Icon(
+            isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
+            size: 20,
+            color: accent,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SizedBox(
+            height: 22,
+            child: AnimatedBuilder(
+              animation: _waveController,
+              builder: (context, _) {
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(12, (i) {
+                    final base = 0.28 + ((i * 37 + 13) % 10) / 15.0;
+                    final anim = isPlaying
+                        ? (0.35 +
+                            0.65 *
+                                (0.5 +
+                                    0.5 *
+                                        math.sin((_waveController.value *
+                                                2 *
+                                                math.pi) +
+                                            i * 0.65)))
+                        : base;
+                    return Container(
+                      width: 2.6,
+                      height: (20 * anim).clamp(4.0, 20.0),
+                      decoration: BoxDecoration(
+                        color: fg.withValues(alpha: isPlaying ? 0.92 : 0.62),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          '$duration"',
+          style: TextStyle(
+            color: fg,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(width: 4),
+        GestureDetector(
+          onTap: () => _openExternalMedia(url, '语音'),
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: Icon(
+              Icons.open_in_new_rounded,
+              size: 14,
+              color: fg.withValues(alpha: 0.65),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return GestureDetector(
+      onTap: () => _toggleVoicePlayback(messageKey, payload),
+      child: isMe
+          ? Container(
+              width: width,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: borderRadius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDark
+                      ? const [Color(0xFF3B82F6), Color(0xFF2563C4)]
+                      : const [Color(0xFF397EE3), Color(0xFF235DC0)],
+                ),
+              ),
+              child: inner,
+            )
+          : ClipRRect(
+              borderRadius: borderRadius,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  width: width,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: borderRadius,
+                    color: isDark
+                        ? const Color(0xFF16253D).withValues(alpha: 0.70)
+                        : Colors.white.withValues(alpha: 0.66),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
+                          : Colors.white.withValues(alpha: 0.86),
+                    ),
+                  ),
+                  child: inner,
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildFloatingComposer(
+    bool isDark,
+    Color titleColor,
+    Color subtitleColor,
+  ) {
+    final bottomSafe = MediaQuery.of(context).padding.bottom;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 6, 12, bottomSafe + 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: isDark
+                        ? [
+                            const Color(0xFF1F314F).withValues(alpha: 0.84),
+                            const Color(0xFF132036).withValues(alpha: 0.78),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: 0.74),
+                            const Color(0xFFEAF3FF).withValues(alpha: 0.56),
+                          ],
+                  ),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFFBFDBFE).withValues(alpha: 0.18)
+                        : Colors.white.withValues(alpha: 0.88),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark
+                          ? Colors.black.withValues(alpha: 0.36)
+                          : const Color(0xFF1B52A8).withValues(alpha: 0.10),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    // 语音 / 键盘模式切换
+                    _buildComposerIconButton(
+                      icon: _voiceMode
+                          ? Icons.keyboard_alt_outlined
+                          : Icons.mic_none_rounded,
+                      tooltip: _voiceMode ? '切换文字输入' : '语音消息',
+                      color: _voiceMode ? accent : titleColor,
+                      onTap: () {
+                        if (_isRecordingVoice || _voiceBusy) {
+                          _cancelVoiceRecording();
+                        }
+                        setState(() {
+                          _voiceMode = !_voiceMode;
+                          if (_voiceMode) {
+                            FocusScope.of(context).unfocus();
+                            _showMediaTray = false;
+                          }
+                        });
+                      },
+                    ),
+                    // 输入区或语音录制条
+                    Expanded(
+                      child: _voiceMode
+                          ? _buildVoiceRecorderBar(isDark, accent, titleColor)
+                          : TextField(
+                              controller: _controller,
+                              minLines: 1,
+                              maxLines: 4,
+                              style: TextStyle(
+                                color: titleColor,
+                                fontSize: 15,
+                                height: 1.4,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: '写点什么，轻轻发过去…',
+                                hintStyle: TextStyle(
+                                  color: subtitleColor.withValues(alpha: 0.78),
+                                  fontSize: 14.5,
+                                ),
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 11),
+                              ),
+                              onTap: () {
+                                if (_showMediaTray) {
+                                  setState(() => _showMediaTray = false);
+                                }
+                              },
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (_) => _sendTextMessage(),
+                            ),
+                    ),
+                    // 富媒体抽屉开关
+                    _buildComposerIconButton(
+                      icon: _showMediaTray
+                          ? Icons.close_rounded
+                          : Icons.add_rounded,
+                      tooltip: '图片 / 视频 / 语音',
+                      color: _showMediaTray ? accent : titleColor,
+                      onTap: () {
+                        FocusScope.of(context).unfocus();
+                        setState(() {
+                          _showMediaTray = !_showMediaTray;
+                        });
+                      },
+                    ),
+                    if (!_voiceMode) ...[
+                      const SizedBox(width: 2),
+                      GestureDetector(
+                        onTap: _isSending ? null : _sendTextMessage,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: isDark
+                                  ? const [Color(0xFF60A5FA), Color(0xFF2563C4)]
+                                  : const [
+                                      Color(0xFF3B82E6),
+                                      Color(0xFF1F58BA)
+                                    ],
+                            ),
+                          ),
+                          child: Center(
+                            child: _isSending
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.arrow_upward_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 220),
+            firstCurve: Curves.easeOutCubic,
+            secondCurve: Curves.easeOutCubic,
+            crossFadeState: _showMediaTray
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: const SizedBox.shrink(),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: _buildMediaTray(isDark, titleColor),
+            ),
           ),
         ],
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              decoration: const InputDecoration(
-                hintText: '说点什么...',
-                border: InputBorder.none,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    );
+  }
+
+  Widget _buildVoiceRecorderBar(bool isDark, Color accent, Color titleColor) {
+    if (!_isRecordingVoice) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Material(
+          color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _startVoiceRecording,
+            child: SizedBox(
+              height: 38,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.graphic_eq_rounded, size: 18, color: accent),
+                  const SizedBox(width: 8),
+                  Text(
+                    '轻触开始录制语音',
+                    style: TextStyle(
+                      color: titleColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
-              maxLines: null,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _sendMessage(),
             ),
           ),
-          IconButton(
-            icon: _isSending
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.send, color: AppTheme.primaryColor),
-            onPressed: _isSending ? null : _sendMessage,
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: _cancelVoiceRecording,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: AppTheme.errorColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              alignment: Alignment.center,
+              child: const Text(
+                '取消',
+                style: TextStyle(
+                  color: AppTheme.errorColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.errorColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _draft == null
+                      ? '录制中 ${_recordSeconds}s'
+                      : '已录制 ${_draft!.seconds}s',
+                  style: TextStyle(
+                    color: titleColor,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          GestureDetector(
+            onTap: _finishAndSendVoiceRecording,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              alignment: Alignment.center,
+              child: const Text(
+                '发送',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMediaTray(bool isDark, Color titleColor) {
+    final items = [
+      (
+        icon: Icons.photo_library_outlined,
+        label: '相册图片',
+        onTap: () => _pickAndSendImage(ImageSource.gallery),
+      ),
+      (
+        icon: Icons.photo_camera_outlined,
+        label: '拍摄照片',
+        onTap: () => _pickAndSendImage(ImageSource.camera),
+      ),
+      (
+        icon: Icons.video_library_outlined,
+        label: '选择视频',
+        onTap: () => _pickAndSendVideo(ImageSource.gallery),
+      ),
+      (
+        icon: Icons.videocam_outlined,
+        label: '拍摄视频',
+        onTap: () => _pickAndSendVideo(ImageSource.camera),
+      ),
+      (
+        icon: Icons.mic_none_rounded,
+        label: '语音消息',
+        onTap: _startVoiceRecording,
+      ),
+    ];
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            color: isDark
+                ? const Color(0xFF15243C).withValues(alpha: 0.80)
+                : Colors.white.withValues(alpha: 0.68),
+            border: Border.all(
+              color: isDark
+                  ? const Color(0xFFBFDBFE).withValues(alpha: 0.16)
+                  : Colors.white.withValues(alpha: 0.86),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: items.map((item) {
+              return InkWell(
+                onTap: item.onTap,
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: (isDark
+                                  ? AppTheme.primaryLightColor
+                                  : AppTheme.primaryColor)
+                              .withValues(alpha: isDark ? 0.18 : 0.11),
+                          border: Border.all(
+                            color: (isDark
+                                    ? AppTheme.primaryLightColor
+                                    : AppTheme.primaryColor)
+                                .withValues(alpha: isDark ? 0.28 : 0.18),
+                          ),
+                        ),
+                        child: Icon(
+                          item.icon,
+                          size: 21,
+                          color: isDark
+                              ? AppTheme.primaryLightColor
+                              : AppTheme.primaryColor,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.label,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: titleColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposerIconButton({
+    required IconData icon,
+    required String tooltip,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(icon, size: 22, color: color),
+          ),
+        ),
       ),
     );
   }

@@ -239,9 +239,10 @@ class _EmotionPulseWidgetState extends State<EmotionPulseWidget>
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        _moodEmoji,
-                        style: const TextStyle(fontSize: 28),
+                      Icon(
+                        _moodIcon,
+                        size: 28,
+                        color: Colors.white.withValues(alpha: 0.94),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -284,28 +285,28 @@ class _EmotionPulseWidgetState extends State<EmotionPulseWidget>
     );
   }
 
-  String get _moodEmoji {
-    const emojis = {
-      'joy': '☀️',
-      'happy': '☀️',
-      'hopeful': '☀️',
-      'grateful': '✨',
-      'gratitude': '✨',
-      'sadness': '🌧️',
-      'sad': '🌧️',
-      'lonely': '🌧️',
-      'anger': '🌋',
-      'angry': '🌋',
-      'fear': '🌙',
-      'fearful': '🌙',
-      'anxious': '🌫️',
-      'confused': '🪵',
-      'calm': '💧',
-      'surprise': '⭐',
-      'surprised': '⭐',
-      'neutral': '🌊',
+  IconData get _moodIcon {
+    const icons = {
+      'joy': Icons.wb_sunny_outlined,
+      'happy': Icons.wb_sunny_outlined,
+      'hopeful': Icons.wb_sunny_outlined,
+      'grateful': Icons.auto_awesome_outlined,
+      'gratitude': Icons.auto_awesome_outlined,
+      'sadness': Icons.water_drop_outlined,
+      'sad': Icons.water_drop_outlined,
+      'lonely': Icons.water_drop_outlined,
+      'anger': Icons.local_fire_department_outlined,
+      'angry': Icons.local_fire_department_outlined,
+      'fear': Icons.nights_stay_outlined,
+      'fearful': Icons.nights_stay_outlined,
+      'anxious': Icons.air_rounded,
+      'confused': Icons.cloud_outlined,
+      'calm': Icons.water_outlined,
+      'surprise': Icons.auto_awesome_outlined,
+      'surprised': Icons.auto_awesome_outlined,
+      'neutral': Icons.waves_rounded,
     };
-    return emojis[_dominantMood] ?? '🌊';
+    return icons[_dominantMood] ?? Icons.waves_rounded;
   }
 
   String get _moodLabel {

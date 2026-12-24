@@ -160,7 +160,7 @@ class _HeartLakeAppState extends State<HeartLakeApp> {
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
           return MaterialApp.router(
-            title: '心湖 Heart Lake',
+            title: '心湖',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,

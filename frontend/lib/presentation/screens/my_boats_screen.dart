@@ -12,6 +12,8 @@ import '../../utils/app_theme.dart';
 import '../../utils/mood_colors.dart';
 import '../../utils/payload_contract.dart';
 import '../../domain/entities/stone.dart';
+import '../widgets/lake_top_dock.dart';
+import '../widgets/water_background.dart';
 import 'stone_detail_screen.dart';
 
 /// 我发出的纸船列表页面
@@ -205,7 +207,7 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
             child: const Text('删除'),
           ),
         ],
@@ -222,14 +224,14 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
         messenger.showSnackBar(
           const SnackBar(
             content: Text('已轻轻放下'),
-            backgroundColor: AppTheme.skyBlue,
+            backgroundColor: AppTheme.primaryColor,
           ),
         );
       } else {
         messenger.showSnackBar(
           SnackBar(
             content: Text(result['message'] ?? '删除失败'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }
@@ -245,315 +247,444 @@ class _MyBoatsScreenState extends State<MyBoatsScreen> {
     return MoodColors.getConfig(MoodType.neutral);
   }
 
+  void _openStoneDetail(Map<String, dynamic> boat) {
+    final stoneId = boat['stone_id']?.toString();
+    if (stoneId == null || stoneId.isEmpty) return;
+    try {
+      final stone = Stone.fromBoatReference(boat);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StoneDetailScreen(stone: stone),
+        ),
+      );
+    } catch (error, stackTrace) {
+      reportAppError(
+        error,
+        stackTrace,
+        'MyBoatsScreen.openStoneDetail',
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('关联石头数据损坏，暂时无法打开'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildWaterDivider(bool isDark) {
+    return Container(
+      height: 1,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            (isDark ? const Color(0xFF93C5FD) : AppTheme.primaryColor)
+                .withValues(alpha: isDark ? 0.16 : 0.14),
+            Colors.transparent,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(
+    BuildContext context, {
+    required bool isDark,
+    required double topPadding,
+    required double bottomPadding,
+  }) {
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(24, topPadding, 24, bottomPadding),
+      children: [
+        SizedBox(
+          height: MediaQuery.of(context).size.height * 0.62,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: glassFill,
+                    border: Border.all(color: glassBorder, width: 1),
+                  ),
+                  child: Icon(
+                    Icons.sailing_outlined,
+                    size: 32,
+                    color: accent.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '尚未放飞纸船',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '试着给湖面上的陌生人送去一程回响',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: subtitleColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBoatRow(
+    BuildContext context, {
+    required Map<String, dynamic> boat,
+    required int index,
+    required bool isDark,
+  }) {
+    final brightness = Theme.of(context).brightness;
+    final moodConfig = _getMoodConfig(boat);
+    final moodAccent = moodConfig.adaptiveAccentColor(brightness);
+    final boatId = boat['boat_id']?.toString() ?? '';
+    final titleColor = AppTheme.adaptiveTitleColor(context);
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final glassFill = isDark
+        ? const Color(0xFF16253D).withValues(alpha: 0.56)
+        : Colors.white.withValues(alpha: 0.44);
+    final glassBorder = isDark
+        ? const Color(0xFFBFDBFE).withValues(alpha: 0.14)
+        : Colors.white.withValues(alpha: 0.72);
+
+    return Dismissible(
+      key: Key(boatId),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          color: AppTheme.errorColor.withValues(alpha: isDark ? 0.28 : 0.14),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.delete_outline_rounded,
+              color: isDark ? const Color(0xFFFCA5A5) : AppTheme.errorColor,
+              size: 20,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '删除',
+              style: TextStyle(
+                color: isDark ? const Color(0xFFFCA5A5) : AppTheme.errorColor,
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('删除纸船'),
+            content: const Text('确定要删除这条纸船吗？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                style:
+                    TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
+                child: const Text('删除'),
+              ),
+            ],
+          ),
+        );
+      },
+      onDismissed: (direction) async {
+        final removedBoat = Map<String, dynamic>.from(boat);
+        final removedIndex = index;
+        setState(() {
+          _removeBoatById(boatId);
+        });
+        final result = await _interactionService.deleteBoat(boatId);
+        if (!context.mounted) return;
+
+        if (result['success'] == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('已轻轻放下')),
+          );
+          return;
+        }
+
+        setState(() {
+          _insertBoatAt(removedIndex, removedBoat);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result['message'] ?? '删除失败'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+      },
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(-0.85, -0.7),
+            radius: 0.9,
+            colors: [
+              moodConfig.primary.withValues(alpha: isDark ? 0.12 : 0.10),
+              moodConfig.primary.withValues(alpha: 0.0),
+            ],
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => _openStoneDetail(boat),
+            onLongPress: () => _deleteBoat(boatId),
+            splashColor: moodConfig.primary.withValues(alpha: 0.08),
+            highlightColor: moodConfig.primary.withValues(alpha: 0.04),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 15, 4, 15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: glassFill,
+                              border: Border.all(color: glassBorder, width: 1),
+                            ),
+                            child: Icon(
+                              Icons.sailing_outlined,
+                              color: moodAccent,
+                              size: 17,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '我的纸船',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: titleColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: moodConfig.adaptiveTintColor(brightness),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              moodConfig.name,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: moodAccent,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            boat['created_at']?.toString() ?? '',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: subtitleColor,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              color: subtitleColor.withValues(alpha: 0.72),
+                              size: 19,
+                            ),
+                            tooltip: '删除纸船',
+                            onPressed: () => _deleteBoat(boatId),
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 11),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              width: 2.5,
+                              margin: const EdgeInsets.only(left: 15, right: 14),
+                              decoration: BoxDecoration(
+                                color: moodAccent.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  boat['content']?.toString() ?? '',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    height: 1.55,
+                                    color: titleColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _buildWaterDivider(isDark),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppTheme.primaryLightColor : AppTheme.primaryColor;
+    final subtitleColor = AppTheme.adaptiveSubtitleColor(context);
+    final mediaPadding = MediaQuery.of(context).padding;
+    final topClearance = mediaPadding.top + kLakeTopDockHeight + 12;
+    final bottomClearance = mediaPadding.bottom + 24;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('我的纸船'),
-        centerTitle: true,
-        backgroundColor: isDark ? const Color(0xFF16213E) : null,
-        foregroundColor: isDark ? Colors.white : null,
+      extendBodyBehindAppBar: true,
+      appBar: LakeTopDock(
+        title: '我的纸船',
+        showBack: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
+          LakeDockActionButton(
+            icon: Icons.refresh_rounded,
+            tooltip: '刷新',
             onPressed: _loadMyBoats,
           ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark
-                ? [const Color(0xFF0D1B2E), const Color(0xFF1A1A2E)]
-                : [const Color(0xFFFFF8F0), const Color(0xFFFAF0E8)],
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: WaterBackground(showHorizon: false),
           ),
-        ),
-        child: RefreshIndicator(
-          onRefresh: _loadMyBoats,
-          child: _isLoading
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 16),
-                  Text('正在追踪纸船的漂流...',
-                      style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFF9AA0A6)
-                              : Colors.grey[600]))
-                ]))
-              : _boats.isEmpty
-                  ? ListView(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.7,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.sailing_outlined,
-                                  size: 80,
-                                  color: isDark
-                                      ? Colors.white24
-                                      : Colors.grey[300],
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  '还没有纸船，试着给陌生人送去温暖',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: isDark
-                                        ? const Color(0xFF9AA0A6)
-                                        : Colors.grey[600],
-                                  ),
-                                ),
-                              ],
+          RefreshIndicator(
+            onRefresh: _loadMyBoats,
+            edgeOffset: mediaPadding.top + kLakeTopDockHeight,
+            color: accent,
+            backgroundColor: isDark ? AppTheme.nightSurface : Colors.white,
+            child: _isLoading && _boats.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: topClearance * 0.5),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: accent,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '正在追踪纸船的漂流...',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: subtitleColor,
                             ),
                           ),
-                        ),
-                      ],
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _boats.length,
-                      itemBuilder: (context, index) {
-                        final boat = _boats[index];
-                        final moodConfig = _getMoodConfig(boat);
-                        final boatId = boat['boat_id']?.toString() ?? '';
-
-                        return Dismissible(
-                          key: Key(boatId),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            color: Colors.red,
-                            child:
-                                const Icon(Icons.delete, color: Colors.white),
-                          ),
-                          confirmDismiss: (direction) async {
-                            return await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('删除纸船'),
-                                content: const Text('确定要删除这条纸船吗？'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('取消'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    style: TextButton.styleFrom(
-                                        foregroundColor: Colors.red),
-                                    child: const Text('删除'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                          onDismissed: (direction) async {
-                            final removedBoat = Map<String, dynamic>.from(boat);
-                            final removedIndex = index;
-                            setState(() {
-                              _removeBoatById(boatId);
-                            });
-                            final result =
-                                await _interactionService.deleteBoat(boatId);
-                            if (!context.mounted) return;
-
-                            if (result['success'] == true) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('已轻轻放下')),
-                              );
-                              return;
-                            }
-
-                            setState(() {
-                              _insertBoatAt(removedIndex, removedBoat);
-                            });
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(result['message'] ?? '删除失败'),
-                              ),
-                            );
-                          },
-                          child: Card(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(
-                                color:
-                                    moodConfig.primary.withValues(alpha: 0.4),
-                                width: 2,
-                              ),
-                            ),
-                            elevation: 3,
-                            shadowColor:
-                                moodConfig.primary.withValues(alpha: 0.2),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () {
-                                final stoneId = boat['stone_id']?.toString();
-                                if (stoneId != null && stoneId.isNotEmpty) {
-                                  try {
-                                    final stone = Stone.fromBoatReference(boat);
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            StoneDetailScreen(stone: stone),
-                                      ),
-                                    );
-                                  } catch (error, stackTrace) {
-                                    reportAppError(
-                                      error,
-                                      stackTrace,
-                                      'MyBoatsScreen.openStoneDetail',
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('关联石头数据损坏，暂时无法打开'),
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              onLongPress: () => _deleteBoat(boatId),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      isDark
-                                          ? const Color(0xFF1B2838)
-                                          : Colors.white,
-                                      moodConfig.primary
-                                          .withValues(alpha: 0.05),
-                                    ],
-                                  ),
-                                ),
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        // 治愈风格图标
-                                        Container(
-                                          padding: const EdgeInsets.all(2),
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            gradient: LinearGradient(
-                                              colors: [
-                                                moodConfig.primary
-                                                    .withValues(alpha: 0.6),
-                                                moodConfig.rippleColor
-                                                    .withValues(alpha: 0.4),
-                                              ],
-                                            ),
-                                          ),
-                                          child: CircleAvatar(
-                                            radius: 14,
-                                            backgroundColor: isDark
-                                                ? const Color(0xFF1B2838)
-                                                : Colors.white,
-                                            child: Icon(
-                                              Icons.sailing,
-                                              color: moodConfig.primary,
-                                              size: 16,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          '我的纸船',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: moodConfig.primary,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                        // 删除按钮
-                                        IconButton(
-                                          icon: Icon(
-                                            Icons.delete_outline,
-                                            color: isDark
-                                                ? Colors.white30
-                                                : Colors.grey[400],
-                                            size: 20,
-                                          ),
-                                          onPressed: () => _deleteBoat(boatId),
-                                          padding: EdgeInsets.zero,
-                                          constraints: const BoxConstraints(),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    // 内容区域带治愈边框
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: moodConfig.primary
-                                            .withValues(alpha: 0.05),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: moodConfig.primary
-                                              .withValues(alpha: 0.15),
-                                          width: 1,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Icon(
-                                            Icons.format_quote,
-                                            size: 16,
-                                            color: moodConfig.primary
-                                                .withValues(alpha: 0.4),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              boat['content'] ?? '',
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                height: 1.5,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      boat['created_at'] ?? '',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: isDark
-                                            ? Colors.white38
-                                            : Colors.grey[500],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                        ],
+                      ),
                     ),
-        ),
+                  )
+                : _boats.isEmpty
+                    ? _buildEmptyState(
+                        context,
+                        isDark: isDark,
+                        topPadding: topClearance,
+                        bottomPadding: bottomClearance,
+                      )
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          topClearance,
+                          16,
+                          bottomClearance,
+                        ),
+                        itemCount: _boats.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                              child: Text(
+                                '已放飞 ${_boats.length} 只纸船 · 左滑或长按可删除',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: subtitleColor,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            );
+                          }
+                          final boatIndex = index - 1;
+                          return _buildBoatRow(
+                            context,
+                            boat: _boats[boatIndex],
+                            index: boatIndex,
+                            isDark: isDark,
+                          );
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }
